@@ -15,6 +15,10 @@ pub(super) fn declaration<'a>(f: &'a Json, keys: &mut Vec<&'a str>) -> String {
             let t = &c["target"];
             let target = if let Some(slot) = t.get("local") {
                 format!(".cell {}", slot[0].as_u64().expect("local capture"))
+            } else if let Some(origin) = t.get("module") {
+                let code = symbol(&origin["declaration_sha256"], keys);
+                let offset = origin["offset"].as_u64().expect("module binding offset");
+                format!(".moduleCell {code} {offset}")
             } else if let Some(binding) = t.get("imported") {
                 let (source, import) = initialize::import(binding, keys);
                 format!(".imported {source} {import}")
@@ -29,12 +33,36 @@ pub(super) fn declaration<'a>(f: &'a Json, keys: &mut Vec<&'a str>) -> String {
     format!("⟨{name},{code},{arity},{asynchronous},[{captures}]⟩")
 }
 
-pub(super) fn claim<'a>(
-    i: usize,
-    layouts: &'a Json,
-    keys: &mut Vec<&'a str>,
-    script: &mut String,
-) -> String {
+#[derive(Default)]
+pub(super) struct Layouts<'a> {
+    seen: Vec<(&'a Json, Vec<&'a str>)>,
+}
+
+impl<'a> Layouts<'a> {
+    pub(super) fn claim(
+        &mut self,
+        layouts: &'a Json,
+        keys: &mut Vec<&'a str>,
+        script: &mut String,
+    ) -> String {
+        let index = if let Some(i) = self
+            .seen
+            .iter()
+            .position(|(prev, prefix)| *prev == layouts && prefix.starts_with(keys))
+        {
+            keys.clone_from(&self.seen[i].1);
+            i
+        } else {
+            let i = self.seen.len();
+            render(i, layouts, keys, script);
+            self.seen.push((layouts, keys.clone()));
+            i
+        };
+        format!("Captures.Agree layoutA{index} layoutB{index}")
+    }
+}
+
+fn render<'a>(i: usize, layouts: &'a Json, keys: &mut Vec<&'a str>, script: &mut String) {
     for (j, side) in ["A", "B"].iter().enumerate() {
         if j == 1 && layouts[0] == layouts[1] {
             writeln!(script, "private def layoutB{i} := layoutA{i}")
@@ -70,5 +98,4 @@ pub(super) fn claim<'a>(
         )
         .expect("capture layout");
     }
-    format!("Captures.Agree layoutA{i} layoutB{i}")
 }

@@ -129,7 +129,13 @@ pub(super) fn extend<'a>(
     };
     let plans = &init["plans"];
     plan(&plans[0], keys, &format!("A{i}"), script);
-    plan(&plans[1], keys, &format!("B{i}"), script);
+    if plans[0] == plans[1] {
+        for name in ["init", "live", "slots"] {
+            writeln!(script, "private def {name}B{i} := {name}A{i}").expect("shared initializer");
+        }
+    } else {
+        plan(&plans[1], keys, &format!("B{i}"), script);
+    }
     let mut path = "none".to_owned();
     let mut extra = None;
     if let Some(n) = init.get("remaining_fragments") {

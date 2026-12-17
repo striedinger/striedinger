@@ -885,6 +885,7 @@
         "config",
         "supplied",
         "reference",
+        "entry_status",
         "config_lowered"
       ],
       "properties": {
@@ -908,6 +909,31 @@
         },
         "reference": {
           "$ref": "#/$defs/asyncSpan"
+        },
+        "entry_status": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": [
+                "planned",
+                "config_unavailable",
+                "no_export",
+                "unsupported_caller",
+                "no_final_return",
+                "missing_layout",
+                "unsupported_statement",
+                "unsupported_path"
+              ]
+            },
+            "source": { "$ref": "#/$defs/asyncSpan" }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": { "kind": { "enum": ["planned", "config_unavailable", "no_export"] } }
+          },
+          "then": { "properties": { "source": false } },
+          "else": { "required": ["source"] }
         },
         "config_lowered": {
           "type": "boolean"
@@ -1561,6 +1587,7 @@
               "role": {
                 "enum": [
                   "declaration",
+                  "effect",
                   "factory",
                   "tag",
                   "element",
@@ -1605,7 +1632,7 @@
                         "required": ["slot", "callee"],
                         "properties": {
                           "slot": { "$ref": "#/$defs/asyncSpan" },
-                          "callee": { "$ref": "#/$defs/argExpr" }
+                          "callee": { "$ref": "#/$defs/argExpr", "required": ["read"] }
                         },
                         "additionalProperties": false
                       }
@@ -1870,6 +1897,22 @@
                   { "const": "global" },
                   {
                     "type": "object",
+                    "required": ["module"],
+                    "properties": {
+                      "module": {
+                        "type": "object",
+                        "required": ["declaration_sha256", "offset"],
+                        "properties": {
+                          "offset": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                          "declaration_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
                     "required": ["local"],
                     "properties": { "local": { "$ref": "#/$defs/asyncSpan" } },
                     "additionalProperties": false
@@ -1934,7 +1977,21 @@
         "sites",
         "evaluation"
       ],
+      "oneOf": [{ "required": ["flow"] }, { "required": ["flow_blocker"] }],
       "properties": {
+        "flow_blocker": {
+          "enum": [
+            "missing_entry",
+            "capture_mismatch",
+            "path_shape",
+            "missing_inputs",
+            "input_mismatch",
+            "fragment",
+            "action_mismatch",
+            "capture_slots",
+            "config_mismatch"
+          ]
+        },
         "capture_layout": {
           "type": "array",
           "items": {
@@ -2116,6 +2173,15 @@
       },
       "dependentSchemas": {
         "entry": {
+          "properties": {
+            "sites": {
+              "items": {
+                "properties": {
+                  "entry_status": { "properties": { "kind": { "const": "planned" } } }
+                }
+              }
+            }
+          },
           "if": {
             "properties": {
               "entry": {
@@ -2267,12 +2333,7 @@
                     "actions": {
                       "items": {
                         "properties": {
-                          "operation": {
-                            "type": "object",
-                            "properties": {
-                              "call": false
-                            }
-                          }
+                          "operation": { "type": "object" }
                         }
                       }
                     }
@@ -2306,11 +2367,11 @@
           "const": "Initialization and flow start with corresponding argument lists and external states. Entry starts after caller parameter initialization in corresponding states. Otherwise both calls must be reached with corresponding bindings for from_bindings or mapped_bindings or paired field results and choices for paired_values."
         },
         "observable_equivalence": {
-          "const": "Equal bindings, defaults and ordered rest at invocation. Binding and flow proofs preserve config entries, effects and early throws. Closure creation preserves deferred code and lexical bindings. Array bindings preserve iterator effects and early close. Hoists cover allocation only. Capture layouts preserve declaration code and lexical targets independently of caller reachability. No claim about actual dispatch, scheduling or subsequent application behavior. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry and flow additionally preserve reaching the config, bypass at a guard or earlier throw."
+          "const": "Equal bindings, defaults and ordered rest at invocation. Binding and flow proofs preserve config entries, effects and early throws. Closure creation preserves deferred code and lexical bindings. Array bindings preserve iterator effects and early close. Hoists cover allocation only. Capture layouts preserve declaration code and lexical targets independently of caller reachability. No claim about actual dispatch, scheduling or subsequent application behavior. Linked bodies preserve ordered reads, abstract external calls, return or throw. Initialization preserves ordered binding values or the first throw. Entry and flow retain expression statement effects and discard normal values. They additionally preserve reaching the config, bypass at a guard or earlier throw."
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Identifier calls use undefined receivers. Methods preserve their base. Assume corresponding terminating calls, global Boolean and Math reads, IsStrictlyEqual, arithmetic, relational comparison, computed access and template conversions, including identity, effects and throws. Allocation-only functions assume corresponding environments and fresh identities without body verification. Mutable let reads require corresponding live transitions and cannot derive flow. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flat array patterns assume corresponding GetIterator, cached next calls, result tests, property access, GetMethod, return calls and TypeErrors, including effects and throws. Use the same elision behavior on both sides, either skipping value per ECMAScript or reading it as observed in Bun 1.4.5. Hoisted functions allocate corresponding fresh opaque values. Any subsequent call requires an assumed transition. Capture layouts compare binding origins, named imports and global names. They assume corresponding external environments and do not prove cell values or function behavior. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Flow assumes corresponding live reads and calls for every zero-argument named import initializer, even when separate initialization evidence links a body. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Identifier calls use undefined receivers. Methods preserve their base. Assume corresponding terminating calls, global Boolean and Math reads, IsStrictlyEqual, arithmetic, relational comparison, computed access and template conversions, including identity, effects and throws. Allocation-only functions assume corresponding environments and fresh identities without body verification. Mutable let reads require corresponding live transitions and cannot derive flow. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flat array patterns assume corresponding GetIterator, cached next calls, result tests, property access, GetMethod, return calls and TypeErrors, including effects and throws. Use the same elision behavior on both sides, either skipping value per ECMAScript or reading it as observed in Bun 1.4.5. Hoisted functions allocate corresponding fresh opaque values. Any subsequent call requires an assumed transition. Capture layouts compare binding origins, named imports, stable module declaration bytes and offsets, and global names. Assume corresponding module cells including initialization state and transitive dependencies. They assume corresponding external environments and do not prove cell values or function behavior. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -2324,10 +2385,10 @@
           ]
         },
         "model_sha256": {
-          "const": "8eebf9ef318d6fbb7ddeebe7e770cb93a23b0282f9c9795e15c4d2b4aa7fcd35"
+          "const": "3f495c89b50cc9c0a8841b9d91e873f8c16455c9815c6de461217dd52313c35c"
         },
         "schema_version": {
-          "const": "parity.prop-links.v13"
+          "const": "parity.prop-links.v14"
         },
         "checked_during_emission": {
           "const": false

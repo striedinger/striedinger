@@ -76,6 +76,8 @@ struct Link {
     #[serde(skip_serializing_if = "Option::is_none")]
     flow: Option<[flow::Inputs; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    flow_blocker: Option<flow::Blocker>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     slot_map: Option<slots::Mapping>,
     #[serde(skip_serializing_if = "Option::is_none")]
     initialization: Option<initialize::Initialization>,
@@ -94,6 +96,7 @@ struct Site {
     reference: Bytes,
     supplied: Shape,
     config_lowered: bool,
+    entry_status: entry::Status,
     #[serde(skip)]
     plan: Option<Config>,
     #[serde(skip)]
@@ -193,13 +196,16 @@ fn site(
     let layout = captures::Layout::lower(sem, call.span);
     let frame = Frame::new(sem, call.span);
     let (plan, frame) = evaluation::config(sem, obj, frame).unzip();
-    let (entry, path) = plan
+    let (entry_status, entry, path) = match plan
         .as_ref()
+        .ok_or(entry::Status::ConfigUnavailable)
         .and_then(|_| entry::entry(sem, call, obj.span.start, layout.as_ref()))
-        .unzip();
+    {
+        Ok((entry, path)) => (entry::Status::Planned, Some(entry), path),
+        Err(reason) => (reason, None, None),
+    };
     let frame = frame.flatten();
     let flow = path
-        .flatten()
         .as_ref()
         .and_then(|p| flow::lower(sem, p, frame.as_ref()?));
     let initialization = entry
@@ -214,6 +220,7 @@ fn site(
         config: range(obj.span),
         supplied,
         config_lowered: plan.is_some(),
+        entry_status,
         plan,
         frame,
         initialization,
@@ -417,7 +424,10 @@ fn pair_sites(
                 None
             };
             let capture_layout = captures::Layout::pair(x.layout.take(), y.layout.take(), sources);
-            let flow = flow::pair(&mut x, &mut y, capture_layout.as_ref());
+            let (flow, flow_blocker) = match flow::pair(&mut x, &mut y, capture_layout.as_ref()) {
+                Ok(inputs) => (Some(inputs), None),
+                Err(reason) => (None, Some(reason)),
+            };
             let arguments = if direct || flow.is_some() || slot_map.is_some() {
                 x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b])
             } else {
@@ -449,6 +459,7 @@ fn pair_sites(
                 arguments,
                 slot_map,
                 flow,
+                flow_blocker,
                 initialization,
                 entry,
                 capture_layout,

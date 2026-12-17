@@ -2,6 +2,7 @@ namespace Parity.PropLinks
 
 inductive Role where
   | declaration
+  | effect
   | factory
   | tag
   | field
@@ -13,6 +14,7 @@ inductive Role where
 inductive Target where
   | cell (slot : Nat)
   | imported (specifier name : Nat)
+  | moduleCell (code offset : Nat)
   | globalName
 
 structure Declaration where
@@ -27,7 +29,7 @@ inductive Operation where
   | storeSlot (slot : Nat) (value : Expr)
   | hoist (slot : Nat) (info : Declaration)
   | iterate (slots : List (Option Nat)) (value : Expr)
-  | call0 (slot : Nat) (callee : Expr)
+  | call0 (slot callee : Nat)
   | fragment
 
 structure Action where
@@ -59,7 +61,7 @@ def perform (m : Machine S V) (effects : Effects S V) (external : Fragments S V)
     next (eval m s e) fun t v =>
       next (effects.iterator.bindPattern m effects.storeSlot t v slots) fun u _ => (u, .ok v)
   | .call0 slot callee =>
-    next (eval m s callee) fun t f =>
+    next (m.read s callee) fun t f =>
       next (effects.call0 t f) fun u v => (effects.storeSlot u slot v, .ok v)
   | .fragment => external a s
 
@@ -68,7 +70,7 @@ def continues (m : Machine S V) (role : Role) (v : V) : Bool :=
   | .truthy => takeRight m v .andThen
   | .falsy => takeRight m v .orElse
   | .nullish => takeRight m v .nullish
-  | .declaration | .factory | .tag | .field | .element => true
+  | .declaration | .effect | .factory | .tag | .field | .element => true
 
 inductive Route where
   | reached

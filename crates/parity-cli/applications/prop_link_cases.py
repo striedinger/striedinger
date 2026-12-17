@@ -416,7 +416,7 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
     source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "Iterator.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "Captures.lean", "CallerFlow.lean"))
-    if hashlib.sha256(source).hexdigest() != "8eebf9ef318d6fbb7ddeebe7e770cb93a23b0282f9c9795e15c4d2b4aa7fcd35":
+    if hashlib.sha256(source).hexdigest() != "3f495c89b50cc9c0a8841b9d91e873f8c16455c9815c6de461217dd52313c35c":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
@@ -810,6 +810,40 @@ export function Panel({data, enabled = true}) {
                           ("left?.disabled", "left.disabled"), ("|", ":"), ("data.stop()", "data.other()")]:
         (roots[1] / "parent.tsx").write_text(EXPRESSIONS.replace(before, after))
         run("--check-lean", "UNSUPPORTED", flow=True)
+    statements = """import {Button as View} from "./button.js";
+import {read, useEffect} from "./store.js";
+const label = "current";
+export function Panel(data) {
+    function onChange() { return data.update(label) }
+    const current = read();
+    data.observe(current);
+    useEffect(function subscribe() { data.watch(current); }, [current]);
+    return <View title={current.title} onChange={onChange}/>;
+}
+"""
+    shifted = statements.replace("const label", "export const version = 2; const label")
+    for root, source in zip(roots, (statements, shifted), strict=True):
+        (root / "parent.tsx").write_text(source)
+    proof = folder / "ordered-statements.lean"
+    result = run("--emit-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", flow=True)
+    row, = result["binding"]["prop_links"]["analysis"]["matches"]
+    if ("flow_blocker" in row or row["assumed_expression_calls"] != 2
+            or [a["role"] for a in row["entry"][0]["actions"]][:4] != ["declaration", "declaration", "effect", "effect"]
+            or not all(site["entry_status"] == {"kind": "planned"} for site in row["sites"])):
+        raise RuntimeError("Ordered statement evidence missing")
+    row["flow_blocker"] = "missing_entry"
+    if proofs.is_valid(result):
+        raise RuntimeError("Contradictory caller flow result")
+    for before, after in [("data.observe", "data.changed"), ("current = read()", "current = data"),
+                          ("data.watch", "data.other"), ('"current"', '"previous"'),
+                          ("data.observe(current);", ""), ("./store.js", "./replaced.js")]:
+        (roots[1] / "parent.tsx").write_text(shifted.replace(before, after))
+        report = run("--check-lean", "UNSUPPORTED", flow=True)
+        blocked, = report["binding"]["prop_links"]["analysis"]["matches"]
+        if not blocked.get("flow_blocker") or "flow" in blocked:
+            raise RuntimeError("Missing caller flow blocker")
+    print("Checked earlier statement effects, live import calls and stable module captures")
     print("Checked methods, comparisons, optional getters, templates, live globals and deferred allocations")
     print("Checked captures across changed callers, parameter order, live imports and shifted slots")
     print("Checked iterator steps, abrupt completion, close and hoisted function allocation")

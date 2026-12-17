@@ -14,6 +14,7 @@ inductive Code where
   | hoist (info : Declaration) (rest : Code)
   | iterate (pattern : List (Option Unit)) (value : Expr) (rest : Code)
   | bind (value : Expr) (rest : Code)
+  | callImport (index : Nat) (rest : Code)
 
 structure Program where
   parameters : List Init.Pattern
@@ -28,9 +29,9 @@ def bindings : List Action → List Nat
   | [] => []
   | a :: rest =>
     match a.op with
-    | .storeSlot i _ | .hoist i _ => i :: bindings rest
+    | .storeSlot i _ | .hoist i _ | .call0 i _ => i :: bindings rest
     | .iterate pattern _ => pattern.filterMap id ++ bindings rest
-    | .fragment | .evaluate _ | .call0 _ _ => bindings rest
+    | .fragment | .evaluate _ => bindings rest
 
 def lower (imports : List Nat) (config : Config) (locals : List Nat) :
     List Action → Option Code
@@ -61,7 +62,11 @@ def lower (imports : List Nat) (config : Config) (locals : List Nat) :
         (lower imports config (locals ++ added) tail).map
           (.iterate mask (renameExpr (Init.locate slots) e))
       else none
-    | .fragment | .call0 _ _ => none
+    | .call0 i callee =>
+      if !slots.contains i && imports.contains callee then
+        (lower imports config (locals ++ [i]) tail).map (.callImport (Init.locate slots callee))
+      else none
+    | .fragment => none
 
 def compile (p : Plan) : Option Program :=
   let imports := p.imports.map Prod.fst
@@ -88,6 +93,10 @@ def execute (m : Machine S V) (io : Init.Inputs S V) (effects : Effects S V)
     next (eval (Init.environment m io imports vs) s e) fun t v =>
       next (effects.iterator.bindPattern m (fun u _ _ => u) t v pattern) fun u values =>
         execute m io effects imports (vs ++ values) u rest
+  | .callImport index rest =>
+    next ((Init.environment m io imports vs).read s index) fun t callee =>
+      next (effects.call0 t callee) fun u v =>
+        execute m io effects imports (vs ++ [v]) u rest
   | .bind e rest =>
     next (eval (Init.environment m io imports vs) s e) fun t v =>
       execute m io effects imports (vs ++ [v]) t rest

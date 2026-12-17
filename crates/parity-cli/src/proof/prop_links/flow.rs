@@ -36,7 +36,12 @@ pub(super) fn claim<'a>(
                 )
             })
             .collect::<Vec<_>>();
-        let path = actions(&item["entry"][side], keys);
+        let path = if item["evaluation"] == "from_bindings" {
+            let name = ["left", "right"][side];
+            format!("{name}{i}")
+        } else {
+            actions(&item["entry"][side], keys)
+        };
         writeln!(script,"private def flow{label}{i} : Flow.Plan := ⟨[{parameters}], {slots:?}, {imports:?}, {path}, {config}{i}⟩").expect("flow plan");
     }
     (
