@@ -1,3 +1,4 @@
+mod application;
 mod arrays;
 mod async_probes;
 mod batch;
@@ -23,6 +24,11 @@ use std::{
 };
 
 pub(crate) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+    if let [flag, rest @ ..] = args
+        && flag == "--application"
+    {
+        return application::run(rest, report);
+    }
     if let [flag, rest @ ..] = args
         && matches!(flag.as_str(), "--closed-esm" | "--package-esm")
     {

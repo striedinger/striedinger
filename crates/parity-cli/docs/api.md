@@ -15,6 +15,7 @@ The command line is the integration interface for scripts, CI and coding agents.
 | `check --against REV --root path`           | What happens across the Git application snapshots?                                                     | [Application](../application.schema.json)                          |
 | `project before after`                      | How do local resolution, project graph and reachable modules affect that comparison?                   | [Application](../application.schema.json)                          |
 | `changes before after`                      | Which source edits can the supported change rules discharge?                                           | [Changes](../changes.schema.json)                                  |
+| `emission --application before after`       | Can all paths compose under the [fixed ESM host](../../parity-core/docs/application-graph.md)?         | [Application graph](../application-graph.schema.json)              |
 | `emission before after`                     | Which differences survive the pinned TypeScript compiler profile?                                      | [Emission](../emission.schema.json)                                |
 | `emission --runtime before after`           | Which emitted changes preserve the modeled runtime observations?                                       | [Runtime](../runtime.schema.json)                                  |
 | `verify-proof certificate.json`             | Does the approved proof check again?                                                                   | [Result](../result.schema.json)                                    |
@@ -46,6 +47,10 @@ Use `prove-NAME --emit-lean fresh.lean before after` to generate and check a sco
 | Component inputs and UI decisions | [prove-props](../prop-proof.schema.json), [prove-choices](../choice-proof.schema.json), [prove-forms](../form-proof.schema.json), [prove-controls](../control-proof.schema.json), [prove-interactions](../interaction-proof.schema.json) |
 | Rendering and server output       | [prove-hosts](../host-proof.schema.json), [prove-pages](../page-proof.schema.json), [prove-scripts](../script-proof.schema.json), [prove-stderr](../stderr-proof.schema.json)                                                            |
 | Loading and registration          | [prove-loaders](../loader-proof.schema.json), [prove-registrations](../registration-proof.schema.json)                                                                                                                                   |
+
+## Gate every emitted module
+
+`emission --application [--bundler-urls]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits `parity.application-graph.v1`. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes and the intended `bundler_urls` setting. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
 
 ## Walk through a JSX proof
 

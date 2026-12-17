@@ -1,0 +1,200 @@
+use parity_core::{ProjectFile, application_graph};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+fn check(original: &[(&str, &str)], candidate: &[(&str, &str)]) -> Value {
+    let files = [original, candidate].map(|modules| {
+        modules
+            .iter()
+            .map(|&(path, source)| {
+                (
+                    path.to_owned(),
+                    ProjectFile {
+                        path,
+                        text: Some(source),
+                    },
+                )
+            })
+            .collect::<BTreeMap<_, _>>()
+    });
+    json!(application_graph([&files[0], &files[1]], &BTreeMap::new(), false).unwrap())
+}
+
+fn pair(left: &str, right: &str) -> Value {
+    check(&[("a.js", left)], &[("a.js", right)])
+}
+
+#[test]
+fn ordered_effects_in_continuations() {
+    for (before, after, rewrite) in [
+        (
+            "const r = await obj[key()](...args()); return r;",
+            "return await obj[key()](...args());",
+            "return_value",
+        ),
+        (
+            "if (read()) {return obj.f(a++);} return stop();",
+            "return read() ? obj.f(a++) : stop();",
+            "conditional",
+        ),
+        (
+            "useEffect(() => {register();return;}, []);",
+            "useEffect(() => {register();}, []);",
+            "fallthrough",
+        ),
+        ("return;", "", "fallthrough"),
+    ] {
+        let [left, right] =
+            [before, after].map(|s| format!("export async function call(obj){{{s}}}"));
+        for (side, graph) in [pair(&left, &right), pair(&right, &left)]
+            .iter()
+            .enumerate()
+        {
+            let plan = &graph["modules"]["a.js"]["plan"];
+            assert_eq!(plan["rewrite"], rewrite, "{graph}");
+            assert_eq!(plan["expanded_side"], side);
+            assert_eq!(graph["boundaries"], 0);
+        }
+    }
+}
+
+#[test]
+fn refusals_include_scope_and_scheduling_changes() {
+    for (left, right) in [
+        ("const x = f(x); return x;", "return f(x);"),
+        ("const x = f(() => x); return x;", "return f(() => x);"),
+        ("read(x);const x = f();return x;", "read(x);return f();"),
+        ("const x = await f(); return x;", "return f();"),
+        ("const x = f(); return x;", "return await f();"),
+        ("const x = a.f(); return x;", "return (0,a.f)();"),
+        ("const x = a.f(b(),c()); return x;", "return a.f(c(),b());"),
+        ("if(t()) return a();return b();", "return t()?b():a();"),
+        ("get(); return;", "set();"),
+        ("get(); return false;", "get();"),
+        ("return\nget();", "return get();"),
+    ] {
+        let [a, b] = [left, right].map(|s| format!("async function f(){{{s}}}"));
+        assert_eq!(pair(&a, &b)["unresolved"], 1, "{left}");
+    }
+}
+
+#[test]
+fn relocation_excludes_writes_capture_and_observable_defaults() {
+    for (pattern, body, accepted) in [
+        ("{x = 0, ...r}", "return () => [x,r,arguments];", true),
+        ("{x}", "x++;return x;", false),
+        ("{x}", "({x}=other);return x;", false),
+        ("{x}", "for(x of items){} return x;", false),
+        ("{x}", "return () => input;", false),
+        ("{x = hit()}", "return x;", false),
+    ] {
+        let left = format!("export function View({pattern}){{{body}}}");
+        let right = format!("export function View(input){{const {pattern}=input;{body}}}");
+        let report = pair(&left, &right);
+        assert_eq!(report["unresolved"] == 0, accepted, "{report}");
+    }
+}
+
+#[test]
+fn moved_helper_must_be_private_stable_and_closed() {
+    for (pre, body, post, ok) in [
+        (
+            "",
+            "return a.run();",
+            "export function g(a){return f(a)}",
+            true,
+        ),
+        ("let state=0;", "return ++state;", "f();", false),
+        ("", "return a.run();", "export {f as shared};", false),
+        ("", "return a.run();", "register(f);", false),
+        ("", "return a.run();", "f = x;", false),
+        ("", "return a.run();", "f();", true),
+    ] {
+        let f = format!("function f(a){{{body}}}");
+        let owner = format!("{pre}{f}{post}");
+        let importer = format!("import {{f}} from './new.js';{pre}{post}");
+        let helper = format!("export {f}");
+        let report = check(
+            &[("a.js", &owner)],
+            &[("a.js", &importer), ("new.js", &helper)],
+        );
+        assert_eq!(report["unresolved"] == 0, ok, "{report}");
+        let changed = format!("initialize();{helper}");
+        assert_ne!(
+            check(
+                &[("a.js", &owner)],
+                &[("a.js", &importer), ("new.js", &changed)]
+            )["unresolved"],
+            0
+        );
+    }
+}
+
+#[test]
+fn json_requests_preserve_the_import_attribute_and_default_interface() {
+    let import = "import data from 'lib/package.json' with {type:'json'}";
+    assert_eq!(pair(import, import)["boundaries"], 0);
+    let named = "import {version} from 'lib/package.json' with {type:'json'}";
+    assert_eq!(pair(named, named)["boundaries"], 2);
+    let changed = "import data from 'lib/package.json'";
+    assert_eq!(pair(import, changed)["unresolved"], 1);
+}
+
+#[test]
+fn linking_requires_unique_live_targets() {
+    let entry = (
+        "main.js",
+        "import {read} from './bridge.js'; export function run(){return read()}",
+    );
+    let base = (
+        "base.js",
+        "export let f=()=>0; export function replace(next){f=next}",
+    );
+    let alias = ("bridge.js", "export {f as read} from './base.js'");
+    let valid = [entry, base, alias];
+    assert_eq!(check(&valid, &valid)["boundaries"], 0);
+    for text in [
+        "export * from './base.js'",
+        "export {missing as read} from './base.js'",
+        "export {read} from './bridge.js'",
+        "export * from './a.js'; export * from './b.js'",
+    ] {
+        let invalid = [
+            entry,
+            base,
+            ("bridge.js", text),
+            ("a.js", "export const read = 1"),
+            ("b.js", "export const read = 2"),
+        ];
+        let result = check(&invalid, &invalid);
+        assert_eq!(
+            result["trees"][0]["main.js"]["unresolved_bindings"],
+            json!([["./bridge.js", "read"]])
+        );
+    }
+}
+
+#[test]
+fn graph_accounts_for_cycles_reexports_and_order() {
+    let a = (
+        "a.js",
+        "export * from './b.js';export function load(){return import('./b.js')}",
+    );
+    let b = ("b.js", "import './a.js';import 'lib'; export let value=1;");
+    let graph = check(&[a, b], &[a, b]);
+    assert_eq!(graph["unresolved"], 0);
+    assert_eq!(graph["boundaries"], 0);
+    assert_eq!(graph["trees"][0]["a.js"]["requests"][1]["target"], "b.js");
+    let changed = ("b.js", "import 'lib';import './a.js'; export let value=1;");
+    assert_eq!(check(&[a, b], &[a, changed])["unresolved"], 1);
+    assert_eq!(check(&[a, b], &[a])["boundaries"], 1);
+    for src in [
+        "import(x)",
+        "import.meta.url",
+        "import './missing.js'",
+        "eval('1')",
+        "import './x.js' with {type:'json'}",
+    ] {
+        assert_eq!(pair(src, src)["boundaries"], 2, "{src}");
+    }
+}

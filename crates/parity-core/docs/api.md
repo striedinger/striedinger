@@ -4,6 +4,10 @@
 
 The Rust API follows the workspace revision. Add `parity-core = { path = "../parity-core" }` under `[dependencies]` in a sibling crate. From the repository root, `cargo doc --locked -p parity-core --no-deps` generates the searchable reference at `target/doc/parity_core/index.html`. Run `cargo test --locked -p parity-core --doc` to check this example.
 
+## Inspect a pair of emitted graphs
+
+`application_graph([&before, &after], &fixed_assets, false)` accepts two `BTreeMap<String, ProjectFile>` values keyed by normalized emitted JavaScript path and a shared `BTreeMap<String, String>` of exact non-module asset paths to SHA-256 digests. Store the exact source path in each `ProjectFile` and the emitted text in `text`. Validate the shared assets against both manifests first. The final parameter enables the additional bundler URL contract when true. `ApplicationGraph` serializes both trees and a rule or gap for every module path. `unresolved` counts missing rules and `boundaries` counts blocked module instances. The library returns an analysis plan. The CLI additionally checks the source manifests, runs the pinned compiler and audits Lean. See the [composition rules and trust boundary](application-graph.md).
+
 ## Find a change in behavior
 
 Changing `x || 100` to `x ?? 100` changes the meaning of zero. Both operators return an operand. The first takes the fallback when the left operand is falsy. The second takes it only for `null` and `undefined`.

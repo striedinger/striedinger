@@ -4,6 +4,8 @@ Parity asks whether a JavaScript or TypeScript rewrite preserves a specific obse
 
 [CLI quickstart](../parity-cli/README.md) · [Commands and JSON](../parity-cli/docs/api.md) · [Rust API](docs/api.md) · [Supported subset](#supported-subset) · [Contributing a rule](#contributing-a-rule)
 
+For whole-tree checks, the [application graph guide](docs/application-graph.md) follows a private helper extraction, an effectful async call and a JSX parameter change through the compiler, binding resolver and Lean rules.
+
 ## How a comparison works
 
 Consider replacing `x || 100` with `x ?? 100`. At `x = 0` the first expression takes the fallback and the second preserves zero. A test suite that used only positive numbers could miss this change.

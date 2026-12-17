@@ -4,6 +4,10 @@ Parity compares two versions of JavaScript or TypeScript and reports what it cou
 
 [Command and JSON API](docs/api.md) · [Rust library](../parity-core/docs/api.md) · [Supported language](../parity-core/README.md#supported-subset) · [Application examples](applications/README.md) · [Benchmarks](benchmarks/README.md)
 
+## Check a whole emitted tree
+
+Run `target/release/parity emission --application before after` to compare every original module and account for every candidate file. Use `--against REV --candidate REV --root path` in place of the directories for Git snapshots. This mode checks local imports, live bindings, selected effectful rewrites and unchanged assets under a fixed host and external packages. It blocks on unsupported changes. See the [worked examples, host assumptions and failure diagnostics](../parity-core/docs/application-graph.md) before using it as a gate. A successful check covers the pinned TypeScript output. Framework builds and deployments require separate validation.
+
 ## Build from source
 
 Run the examples from the monorepo root in a trusted Linux x86-64 checkout. Use the repository's Rust toolchain, Node and pnpm versions. The CLI invokes external tools by name. Use a trusted `PATH`.
