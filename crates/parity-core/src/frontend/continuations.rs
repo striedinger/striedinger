@@ -4,11 +4,11 @@ mod join;
 pub use join::JoinPath;
 mod predicate;
 pub use predicate::{KeyProbe, RenderPath};
-mod completion;
+pub(super) mod completion;
 mod producer;
 pub use producer::ProducerProbe;
 mod registration;
-mod wrapper;
+pub(super) mod wrapper;
 use super::{
     bindings, modules, parse_bounded,
     project::{self, ProjectFile},

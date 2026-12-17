@@ -1,14 +1,52 @@
 use super::{
     BTreeMap, BTreeSet, Json, Snapshot, changes, compiler, identity, initial_report, json,
 };
-use parity_core::{ECMA262_REVISION, application_graph};
+use parity_core::{ApplicationHost, ECMA262_REVISION, application_graph_with_host};
 use std::time::Instant;
+
+const REPLAY: &str = include_str!("consumption.js.fixture");
+
+fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
+    let sites = report["graph"]["consumption"]["sites"]
+        .as_array()
+        .expect("indexed sites");
+    if sites.iter().all(|s| s["original"].is_null()) {
+        return Ok(false);
+    }
+    let direct = sites
+        .iter()
+        .position(|s| s["direct_export"].is_string())
+        .filter(|_| closed);
+    let replay = super::probes::execute(REPLAY, "", report)?;
+    let trials = parity_core::promise::consumption::trials();
+    if !replay["node"].is_string() || replay["rows"] != json!(trials) {
+        return Err("Node disagreed with the Promise job model".into());
+    }
+    report["promise_replay"] = json!({
+        "scope":"Fixed protocol trials only. A site requires the exact exported forwarding form for an application witness. Other matches do not establish caller reachability, handler behavior or input values.",
+        "inputs":"Native fulfillment 1 or rejection 2, throwing own then getter on a native fulfilled promise, throwing getter on a plain object or synchronously resolving thenable. Handlers return 7 or throw the string handler. FIFO checkpoints start after observer registration. Standard same-realm intrinsics.",
+        "sha256":super::sha256(REPLAY.as_bytes()),"node":replay["node"],"trials":trials
+    });
+    if let Some(index) = direct {
+        let s = &report["graph"]["consumption"]["sites"][index];
+        let trial = replay["rows"]
+            .as_array()
+            .expect("checked replay")
+            .iter()
+            .find(|r| r["input"] == "fulfilled" && r["handlers"] == s["handlers"])
+            .expect("fulfilled trial");
+        report["counterexample"] =
+            json!({"site":index,"entry":s["caller"],"export":s["direct_export"],"trial":trial});
+        return Ok(true);
+    }
+    Ok(false)
+}
 
 fn configure(report: &mut Json) {
     *report = initial_report();
     report.as_object_mut().expect("report").remove("changes");
-    report["schema_version"] = json!("parity.application-graph.v1");
-    report["semantic_model"] = json!("contextual-esm-v1");
+    report["schema_version"] = json!("parity.application-graph.v2");
+    report["semantic_model"] = json!("contextual-esm-v2");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["scope"] = json!(
         "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
@@ -20,7 +58,7 @@ fn configure(report: &mut Json) {
         "Same initialization order of observable actions, live exports, effects, alias relationships, completions and divergence under corresponding schedules. Includes calls, JSX dispatch and deferred execution through unchanged contexts."
     );
     report["assumptions"] = json!([
-        "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New single-consumer helpers are private to the recorded graph.",
+        "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
         "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
         "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
         "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
@@ -28,8 +66,13 @@ fn configure(report: &mut Json) {
     report["trusted_computing_base"] = json!([
         "Git, filesystem, SHA-256, pinned TypeScript compiler and libraries, Oxc parser and binding resolution",
         "Parity dependency resolution, source alignment, contextual rule selection and composition, correspondence to ECMAScript and the host contract",
-        "Lean 4.36.0 kernel and toolchain for generic laws only"
+        "Lean 4.36.0 kernel and toolchain for generic laws only",
+        "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses"
     ]);
+    report["resource_budget"]["artifact_limits"] = super::artifacts::limits();
+    report["resource_budget"]["consumer_modules"] = json!(512);
+    report["resource_budget"]["consumer_sites"] = json!(4096);
+    report["resource_budget"]["replay_seconds"] = json!(5);
     report["resource_budget"]["requests_per_tree"] = json!(100_000);
     report["resource_budget"]["link_steps_per_name"] = json!(256);
     report["resource_budget"]["link_steps_per_tree"] = json!(1_000_000);
@@ -72,6 +115,20 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if bundler_urls {
         report["assumptions"].as_array_mut().expect("assumptions").push(json!("Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."));
     }
+    let (bundler_json, args) = match args {
+        [flag, rest @ ..] if flag == "--bundler-json" => (true, rest),
+        _ => (false, args),
+    };
+    report["bundler_json"] = json!(bundler_json);
+    if bundler_json {
+        report["assumptions"].as_array_mut().expect("assumptions").push(json!("Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."));
+    }
+    let (assets_match, args) = match args {
+        [flag, a, b, rest @ ..] if flag == "--artifacts" => {
+            (super::artifacts::check([a, b], report)?, rest)
+        }
+        _ => (true, args),
+    };
     let (origin, trees) = changes::snapshots(args)?;
     report["origin"] = origin;
     report["snapshot_sha256"] = json!(trees.each_ref().map(identity));
@@ -102,13 +159,28 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .map(|(_, file)| (file.path.clone(), file.digest.clone()))
         .collect();
     let started = Instant::now();
-    let graph = application_graph([&inputs[0], &inputs[1]], &fixed_assets, bundler_urls)?;
+    let graph = application_graph_with_host(
+        [&inputs[0], &inputs[1]],
+        &fixed_assets,
+        ApplicationHost {
+            bundler_urls,
+            bundler_json,
+        },
+    )?;
     report["analysis_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
     report["coverage"] = json!({"modules":inputs.each_ref().map(BTreeMap::len),"unresolved":graph.unresolved,"blocked_module_sides":graph.boundaries,"artifact_gaps":gaps.len()});
     report["artifact_gaps"] = json!(gaps);
     report["graph"] = json!(graph);
     report["status"] = json!("INCONCLUSIVE");
     crate::proof::application::check(report)?;
+    if graph.unresolved != 0 && replay(report, graph.boundaries == 0 && gaps.is_empty())? {
+        report["status"] = json!("NOT_EQUIVALENT");
+        return Ok(());
+    }
+    if !assets_match {
+        report["status"] = json!("UNSUPPORTED");
+        return Err("build artifacts differ under the required byte identity policy".into());
+    }
     if graph.unresolved != 0 || graph.boundaries != 0 || !gaps.is_empty() {
         report["status"] = json!("UNSUPPORTED");
         return Err("unresolved module, dependency boundary or artifact mismatch".into());

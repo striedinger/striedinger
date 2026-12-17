@@ -6,7 +6,9 @@ The Rust API follows the workspace revision. Add `parity-core = { path = "../par
 
 ## Inspect a pair of emitted graphs
 
-`application_graph([&before, &after], &fixed_assets, false)` accepts two `BTreeMap<String, ProjectFile>` values keyed by normalized emitted JavaScript path and a shared `BTreeMap<String, String>` of exact non-module asset paths to SHA-256 digests. Store the exact source path in each `ProjectFile` and the emitted text in `text`. Validate the shared assets against both manifests first. The final parameter enables the additional bundler URL contract when true. `ApplicationGraph` serializes both trees and a rule or gap for every module path. `unresolved` counts missing rules and `boundaries` counts blocked module instances. The library returns an analysis plan. The CLI additionally checks the source manifests, runs the pinned compiler and audits Lean. See the [composition rules and trust boundary](application-graph.md).
+`application_graph([&before, &after], &fixed_assets, false)` accepts two `BTreeMap<String, ProjectFile>` values keyed by normalized emitted JavaScript path and a shared `BTreeMap<String, String>` of exact non-module asset paths to SHA-256 digests. Store the exact source path in each `ProjectFile` and the emitted text in `text`. Validate the shared assets against both manifests first. The final parameter enables the additional bundler URL contract when true. For a separate choice of JSON loading policy, call `application_graph_with_host([&before, &after], &fixed_assets, ApplicationHost { bundler_urls: true, bundler_json: true })`. Both fields default to false. Only enable the assumptions your host satisfies. The original function always leaves `bundler_json` off.
+
+`ApplicationGraph` serializes both trees and a rule or gap for every module path. `unresolved` counts missing rules and `boundaries` counts blocked module instances. The library returns an analysis plan. The CLI additionally checks the source manifests, runs the pinned compiler and audits Lean. See the [composition rules and trust boundary](application-graph.md).
 
 ## Find a change in behavior
 

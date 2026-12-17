@@ -22,6 +22,26 @@ Numbers are independent medians of three consecutive warm-filesystem trials afte
 
 The full comparison left 430 changed executions, 142 dependency changes and eight new modules unmatched, plus four artifact gaps. The two importer runs differ by the [URL host contract](../../parity-core/docs/application-graph.md#follow-worker-requests) covering 13 module URL sites. The controlled result does not extend to the full rewrite or to a production build.
 
+## Shared continuations
+
+Run this from the repository root after building the release CLI with the [pinned tools](../README.md#build-from-source). Both Git objects from the application graph benchmark must be present. Use a fresh output directory.
+
+```sh
+python3 -B crates/parity-cli/benchmarks/shared-continuations.py /tmp/parity-continuations
+```
+
+The [driver](shared-continuations.py) first compares the actual historical snapshots with both bundler contracts. It then creates a controlled baseline **from the later revision**. Each of the 66 direct importers gets its own private copy of the existing await helper in place of the import. The provider file is omitted on that side. The candidate retains the exact later revision. Fixture generation replaces one exact import per owner selected from compiler edges. The verification pipeline reparses both trees and checks all candidate module digests against the original compilation.
+
+| Comparison                                                                                                  | Original → candidate modules | Result                                                                                |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------: | ------------------------------------------------------------------------------------- |
+| Historical, both contracts                                                                                  |                2,647 → 2,655 | Unsupported. 580 unresolved paths, 12 blocked module instances and four artifact gaps |
+| Controlled, 468 reverse-reachable modules including the helper and their forward dependencies, URL contract |                2,363 → 2,364 | All obligations closed                                                                |
+| Controlled, every emitted module outside `scripts/` and all requested local assets, both contracts          |                2,643 → 2,644 | 2,577 identities, 66 extractions and one shared provider                              |
+
+The last row ran in 7,827, 7,428 and 6,740 ms. Median reported duration was 7,428 ms with separate medians of 3,876 ms for both compiler invocations combined, 269 ms for graph analysis and 779 ms for Lean. The graph and snapshot hashes agreed across all three runs. Durations come from the CLI before final output serialization and exclude fixture construction. Measurements used a shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota, Rust 1.100.1 release, TypeScript 7.0.2, Node 26.13.1 and Lean 4.36.0. Each sample starts a fresh process without clearing the filesystem cache. These are measurements for one extraction with substantial unchanged code.
+
+The historical input includes 72 new direct calls aligned to earlier `.then` sites. For 61 the handler comparison found a common prefix with conditional undefined completion. Eleven remain unresolved at that step. No such match proves that the surrounding schedule, bindings or observations agree. The controlled web comparison excludes 11 script modules and unrequested assets. It establishes the extraction under the [reported host assumptions](../../parity-core/docs/application-graph.md). It does not certify the historical rewrite or a production deployment.
+
 ## Mixed proof replay
 
 [Four paired trials](proof-batch.json) at `b02417d` measured a **2.74× speedup** for the same four source-bound proofs in one invocation. Both modes verified current file contents and grammars. The samples included a factored mask, a complemented bitwise conjunction and two boolean control-flow rewrites.

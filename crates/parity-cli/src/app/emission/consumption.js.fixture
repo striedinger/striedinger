@@ -1,0 +1,65 @@
+"use strict";
+
+async function consumeResult(pending, consume, reject) {
+  let value;
+  try {
+    value = await pending;
+  } catch (error) {
+    if (!reject) throw error;
+    reject(error);
+    return;
+  }
+  await consume(value);
+}
+
+async function trial(input, handlers, wrapper) {
+  const events = [];
+  let tick = 0;
+  function record(event) {
+    events.push([event, tick]);
+  }
+  function invoke(name) {
+    record(name);
+    if (input === "throwing_handler" || input === "throwing_reject_handler") throw "handler";
+    return 7;
+  }
+  function getter() {
+    record("get_then");
+    if (input !== "synchronous_thenable") throw "getter";
+    return function then(ok) {
+      record("then_call");
+      return Promise.resolve(ok(1));
+    };
+  }
+  const pending = input === "throwing_getter" || input === "synchronous_thenable"
+    ? Object.defineProperty({}, "then", {get:getter})
+    : input === "rejected" || input === "throwing_reject_handler" ? Promise.reject(2) : Promise.resolve(1);
+  if (input === "own_then_getter") Object.defineProperty(pending,"then",{get:getter});
+  const ok = value => invoke("consume_"+value);
+  const reject = handlers === 2 ? error => invoke("reject_"+error) : undefined;
+  let result;
+  try {
+    result = wrapper ? consumeResult(pending, ok, reject) : pending.then(ok, reject);
+    record("returned");
+  } catch (error) {
+    record("throw_"+error);
+    return events;
+  }
+  const done = result.then(v => record("fulfilled_"+v), e => record("rejected_"+e));
+  queueMicrotask(function checkpoint() {
+    if (++tick < 6) queueMicrotask(checkpoint);
+  });
+  await done;
+  return events;
+}
+
+(async () => {
+  const rows = [];
+  for (const handlers of [1,2]) {
+    for (const input of ["fulfilled","rejected","throwing_handler","throwing_reject_handler","own_then_getter","throwing_getter","synchronous_thenable"]) {
+      if (handlers === 1 && input === "throwing_reject_handler") continue;
+      rows.push({input,handlers,then:await trial(input,handlers,false),consumer:await trial(input,handlers,true)});
+    }
+  }
+  console.log(JSON.stringify({node:process.version,rows}));
+})();

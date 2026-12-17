@@ -1,5 +1,7 @@
 # Checking application logic
 
+To check a whole tree without picking functions, start with the [application graph CLI](../docs/api.md#gate-every-emitted-module). The [application integration tests](application_graph_cases.py) compile both sides of a shared-helper, JSX and effect rewrite. They exercise recovery, getters, method receivers and microtasks on Node and Bun, then use React and jsdom on Node to check cleanup during updates and unmount. They also mutate dependencies, await boundaries and build files to check rejection. The [larger benchmark](../benchmarks/README.md#shared-continuations) keeps historical changes separate from controlled extractions.
+
 | Goal                   | Starting point                                                         | How to read the outcome                                                       |
 | ---------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Learn how proofs work  | [Two-file JSX tutorial](../docs/api.md#walk-through-a-jsx-proof)       | Inspect the binding, the caller path and what stays assumed.                  |

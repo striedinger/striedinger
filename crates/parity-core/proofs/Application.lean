@@ -124,4 +124,164 @@ theorem insertInert (s : S) (prior suffix : List (S → Step S V Unit)) :
 #print axioms awaitMethod
 #print axioms select
 #print axioms insertInert
+
+theorem inlineReceiver (base : Step S V V) (get : S → V → Step S V V)
+    (args : S → Step S V (List V)) (call : S → V → V → List V → Step S V V) :
+    method (temporary base) get args call = method base get args call := by
+  rw [eliminate]
+
+def guardStep (test : Step S V Bool) (body : S → Step S V A) (empty : A) :=
+  next test fun t b => if b then body t else .done t empty
+
+theorem guardResult (test : Step S V Bool) (body : S → Step S V A) (empty : A) :
+    guardStep test body empty =
+      (match test with
+       | .done s true => body s
+       | .done s false => .done s empty
+       | .thrown s e => .thrown s e
+       | .diverged s => .diverged s) := by
+  cases test with
+  | done _ b => cases b <;> rfl
+  | _ => rfl
+
+theorem skipEffect (test : Step S V Bool) (body : S → Step S V Unit) :
+    guardStep test body () =
+      next (next test fun t b => .done t (!b)) (fun s skip => if skip then .done s () else body s) := by
+  cases test with
+  | done _ b => cases b <;> rfl
+  | _ => rfl
+
+inductive Phase (V : Type) where
+  | input
+  | consume (value : V)
+  | waitResult (value : V)
+  | reject (reason : V)
+  | fulfilled
+  | failed (reason : V)
+
+inductive Reply (V : Type) where
+  | pending
+  | normal (value : V)
+  | abrupt (reason : V)
+
+def resume (positive hasReject : Bool) (phase : Phase V) (reply : Reply V) : Phase V :=
+  match phase with
+  | .input =>
+    match reply with
+    | .pending => .input
+    | .normal v => .consume v
+    | .abrupt e =>
+      bif positive then
+        bif hasReject then .reject e else .failed e
+      else
+        bif !hasReject then .failed e else .reject e
+  | .consume v =>
+    match reply with
+    | .pending => .consume v
+    | .normal result => .waitResult result
+    | .abrupt e => .failed e
+  | .reject _ | .waitResult _ =>
+    match reply with
+    | .pending => phase
+    | .normal _ => .fulfilled
+    | .abrupt e => .failed e
+  | .failed _ | .fulfilled => phase
+
+def schedule (positive hasReject : Bool) (host : S → Phase V → S × Reply V) :
+    Nat → S → Phase V → List (S × Phase V)
+  | 0, s, p => [(s,p)]
+  | n+1, s, p =>
+    let (t, reply) := host s p
+    (s,p) :: schedule positive hasReject host n t (resume positive hasReject p reply)
+
+theorem rejectionOrder (h : Bool) (p : Phase V) (r : Reply V) :
+    resume true h p r = resume false h p r := by
+  cases p <;> cases r <;> cases h <;> rfl
+
+theorem consumerSchedule (hasReject : Bool) (host : S → Phase V → S × Reply V)
+    (n : Nat) (s : S) (p : Phase V) :
+    schedule true hasReject host n s p = schedule false hasReject host n s p := by
+  induction n generalizing s p with
+  | zero => rfl
+  | succ n ih =>
+    let input := host s p
+    change (s,p) :: schedule true hasReject host n input.1 (resume true hasReject p input.2) =
+      (s,p) :: schedule false hasReject host n input.1 (resume false hasReject p input.2)
+    rw [rejectionOrder]
+    exact congrArg (List.cons _) (ih _ _)
+
+def history (invoke : Nat → S → Step S V A) (host : S → Nat × S)
+    (follow : Step S V A → Option S) : Nat → S → List (Step S V A)
+  | 0, _ => []
+  | n+1, s =>
+    let (i,t) := host s
+    let result := invoke i t
+    result :: match follow result with
+              | none => []
+              | some u => history invoke host follow n u
+
+theorem share (localCalls : Nat → S → Step S V A) (shared : S → Step S V A)
+    (same : ∀ i t, localCalls i t = shared t)
+    (host : S → Nat × S) (follow : Step S V A → Option S) (n : Nat) (s : S) :
+    history localCalls host follow n s = history (fun _ => shared) host follow n s := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    simp only [history, same]
+    cases follow (shared (host s).2) with
+    | none => rfl
+    | some t => exact congrArg (List.cons _) (ih t)
+
+inductive Effect where
+  | keep
+  | commit
+  | unmount
+
+def priorCleanup (dispose : S → V → Step S V Unit) (active : Option V) (s : S) :=
+  match active with
+  | some v => dispose s v
+  | none => .done s ()
+
+def lifecycle (install : S → Step S V (Option V)) (dispose : S → V → Step S V Unit)
+    (s : S) (active : Option V) : List Effect → Step S V (Option V)
+  | [] => .done s active
+  | .keep :: rest => lifecycle install dispose s active rest
+  | .commit :: rest =>
+    next (priorCleanup dispose active s) fun t _ =>
+      next (install t) fun u value => lifecycle install dispose u value rest
+  | .unmount :: rest =>
+    next (priorCleanup dispose active s) fun t _ => lifecycle install dispose t none rest
+
+theorem sameLifecycle (left right : S → Step S V (Option V))
+    (same : ∀ s, left s = right s) (dispose : S → V → Step S V Unit)
+    (s : S) (active : Option V) (events : List Effect) :
+    lifecycle left dispose s active events = lifecycle right dispose s active events := by
+  induction events generalizing s active with
+  | nil => rfl
+  | cons event rest ih =>
+    cases event with
+    | keep => exact ih s active
+    | unmount =>
+      simp only [lifecycle]
+      cases priorCleanup dispose active s with
+      | done t _ => exact ih t none
+      | _ => rfl
+    | commit =>
+      simp only [lifecycle]
+      cases priorCleanup dispose active s with
+      | done t _ =>
+        change next (left t) (fun u value => lifecycle left dispose u value rest) =
+          next (right t) (fun u value => lifecycle right dispose u value rest)
+        rw [same t]
+        cases right t with
+        | done u value => exact ih u value
+        | _ => rfl
+      | _ => rfl
+
+#print axioms inlineReceiver
+#print axioms guardResult
+#print axioms skipEffect
+#print axioms consumerSchedule
+#print axioms share
+#print axioms sameLifecycle
 end Parity.Application

@@ -4,7 +4,7 @@ Parity asks whether a JavaScript or TypeScript rewrite preserves a specific obse
 
 [CLI quickstart](../parity-cli/README.md) · [Commands and JSON](../parity-cli/docs/api.md) · [Rust API](docs/api.md) · [Supported subset](#supported-subset) · [Contributing a rule](#contributing-a-rule)
 
-For whole-tree checks, the [application graph guide](docs/application-graph.md) follows a private helper extraction, an effectful async call and a JSX parameter change through the compiler, binding resolver and Lean rules.
+For whole-tree checks, the [application graph guide](docs/application-graph.md) follows shared helper extraction, async calls, JSX and effect cleanup through the compiler, binding resolver and Lean rules. It explains why moving an existing await helper can pass while replacing a direct `.then` with that helper can change the result.
 
 ## How a comparison works
 

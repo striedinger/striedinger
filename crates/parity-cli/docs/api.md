@@ -50,7 +50,17 @@ Use `prove-NAME --emit-lean fresh.lean before after` to generate and check a sco
 
 ## Gate every emitted module
 
-`emission --application [--bundler-urls]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits `parity.application-graph.v1`. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes and the intended `bundler_urls` setting. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
+`emission --application [--bundler-urls] [--bundler-json] [--artifacts OLD NEW]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits [`parity.application-graph.v2`](../application-graph.schema.json). Use the [archived v1 schema](../application-graph-v1.schema.json) for old reports. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes and both approved host flags and any required artifact root digests. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
+
+The flags precede the source inputs in the order shown. The two bundler contracts are independent. With `--artifacts`, require `artifacts.changed == 0`, both tree manifests and trusted provenance. A directory mismatch blocks success even when `coverage.unresolved == 0`. The list of differences is capped at 128. A scan failure can omit the manifests. A source witness remains a failure regardless of artifacts.
+
+```sh
+target/release/parity emission --application --bundler-urls --bundler-json --artifacts old/out new/out old/src new/src > report.json
+jq '.status, .coverage, .artifacts, .counterexample' report.json
+jq '.graph.consumption.sites[] | {caller, call, original, handler_alignment}' report.json
+```
+
+`graph.consumption` tracks direct imports from recognized await helpers in changed callers. `original` is nullable. Alignments describe syntax or an equivalent trailing undefined completion under the global undefined assumption. A site alone never closes an obligation. Check `truncated` and `skipped_modules` before counting matches. `promise_replay.trials` lists event and FIFO checkpoint pairs from fixed probes. For a direct exported forwarder, exit 1 and `NOT_EQUIVALENT` include `counterexample.site` as a zero-based index, its entry, export and a concrete trial. Other unsupported changes exit 2. Validate the schema, bind the inputs and rerun on the approved toolchain. Report fields are unauthenticated.
 
 ## Walk through a JSX proof
 

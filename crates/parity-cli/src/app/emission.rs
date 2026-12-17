@@ -1,5 +1,6 @@
 mod application;
 mod arrays;
+mod artifacts;
 mod async_probes;
 mod batch;
 mod compiler;

@@ -1,3 +1,4 @@
+pub mod consumption;
 use crate::async_exit::{AsyncExit, Completion, MAX_AWAITS};
 use serde::Serialize;
 
