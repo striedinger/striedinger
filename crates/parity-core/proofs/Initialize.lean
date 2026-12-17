@@ -87,7 +87,7 @@ def withoutCalls (actions : List Action) : Bool :=
   actions.foldr (fun a rest => match a.op with
     | .call0 _ _ => false
     | .evaluate _ => rest
-    | .storeSlot _ _ => rest
+    | .storeSlot _ _ | .hoist _ _ | .iterate _ _ => rest
     | .fragment => rest) true
 
 theorem prepared (m : Machine S V) (io : Inputs S V) (e f : Effects S V)

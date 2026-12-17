@@ -34,7 +34,23 @@ end Parity.PropLinks.Trace
 
 namespace Parity.PropLinks.Trace
 
+def iterators (stop : Nat) : IteratorOps (List Key) Nat where
+  readElision := false
+  openIterator s v := (s ++ [1, v], if stop == 1 then .error 1 else .ok (7, 8))
+  callNext s it method := (s ++ [2, it, method],
+    if stop == 2 then .error 2 else .ok (if stop == 12 then 0 else 9))
+  isObject v := v == 9
+  done s _ := (s ++ [3], if stop == 3 then .error 3 else .ok (if stop == 13 then 42 else 0))
+  value s _ := (s ++ [4], if stop == 4 then .error 4 else .ok s.length)
+  getReturn s it := (s ++ [5, it], if stop == 5 then .error 5 else
+    .ok (if stop == 15 then none else some 10))
+  callReturn s it method := (s ++ [6, it, method],
+    if stop == 6 then .error 6 else .ok (if stop == 16 then 0 else 9))
+  typeError s := (s ++ [90], 91)
+
 def effects (take : Nat) : Effects (List Key) Nat where
+  iterator := iterators take
+  declare s info := (s ++ [info.name], 88)
   storeSlot s slot v := s ++ [slot, v]
   call0 s _ := (s ++ [10], if take == 2 then .error 10 else .ok take)
 
@@ -246,5 +262,47 @@ def simulate (args : List Nat) (stop : Nat) :=
 example : simulate [] 0 = some ([], .ok none) := rfl
 example : simulate [1] 5 = some ([5], .error 5) := rfl
 example : simulate [1] 0 = some ([5, 8, 8], .ok (some [(7, 1), (8, 11)])) := rfl
+
+end Parity.PropLinks.Trace
+namespace Parity.PropLinks.Trace
+
+def destructure (stop : Nat) (slots : List (Option Nat)) :=
+  (iterators stop).bindPattern (machine 0 0) (effects stop).storeSlot [] 42 slots
+
+example : destructure 0 [] = ([1,42,5,7,6,7,10], .ok []) := rfl
+example : destructure 0 [some 20,none,some 30] =
+    ([1,42,2,7,8,3,4,20,6,2,7,8,3,2,7,8,3,4,30,17,5,7,6,7,10], .ok [6,17]) := rfl
+example : destructure 13 [none,some 20,some 30] =
+    ([1,42,2,7,8,3,20,0,30,0], .ok [0,0]) := rfl
+example : destructure 1 [] = ([1,42], .error 1) := rfl
+example : destructure 2 [none] = ([1,42,2,7,8], .error 2) := rfl
+example : destructure 12 [some 20] = ([1,42,2,7,8,90], .error 91) := rfl
+example : destructure 3 [some 20] = ([1,42,2,7,8,3], .error 3) := rfl
+example : destructure 4 [some 20] = ([1,42,2,7,8,3,4], .error 4) := rfl
+example : destructure 4 [none] = ([1,42,2,7,8,3,5,7,6,7,10], .ok []) := rfl
+example : { iterators 4 with readElision := true }.bindPattern
+    (machine 0 0) (effects 4).storeSlot [] 42 [none] = ([1,42,2,7,8,3,4], .error 4) := rfl
+example : { iterators 0 with readElision := true }.bindPattern
+    (machine 0 0) (effects 0).storeSlot [] 42 [none] = ([1,42,2,7,8,3,4,5,7,6,7,10], .ok []) := rfl
+example : destructure 5 [] = ([1,42,5,7], .error 5) := rfl
+example : destructure 15 [] = ([1,42,5,7], .ok []) := rfl
+example : destructure 6 [] = ([1,42,5,7,6,7,10], .error 6) := rfl
+example : destructure 16 [] = ([1,42,5,7,6,7,10,90], .error 91) := rfl
+
+def bindings (a b : Nat) : Flow.Plan :=
+  ⟨[.single], [10], [], [
+    ⟨.declaration, 20, 25, .hoist 40 ⟨50, 51, 0, true⟩⟩,
+    ⟨.declaration, 10, 19, .iterate [some a, none, some b] (.read 10)⟩],
+    .put 7 (.read b) (.put 8 (.read 40) .empty)⟩
+
+example : Flow.Agree (bindings 20 30) (bindings 30 20) [7] true :=
+  Flow.prove _ _ _ _ rfl rfl
+example : Flow.compile (bindings 20 20) = none := rfl
+example : Flow.compile (bindings 10 20) = none := rfl
+example : Flow.compile (bindings 20 40) = none := rfl
+example : (Flow.compile (bindings 20 30)).map (Flow.run (machine 0 0) inputs (effects 0) [42] []) =
+    some ([50,1,42,2,7,8,3,4,2,7,8,3,2,7,8,3,4,5,7,6,7,10], .ok (some [(7,16),(8,88)])) := rfl
+example : (Flow.compile (bindings 20 30)).map (Flow.run (machine 0 0) inputs (effects 6) [42] []) =
+    some ([50,1,42,2,7,8,3,4,2,7,8,3,2,7,8,3,4,5,7,6,7,10], .error 6) := rfl
 
 end Parity.PropLinks.Trace

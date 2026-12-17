@@ -174,9 +174,30 @@ Expect `PROVEN_EQUIVALENT caller_flow` followed by `declaration, falsy, declarat
 
 `flow[0]` and `flow[1]` describe the original and candidate parameters and live imports. Each `entry` records earlier effects, guards and stores. The `arguments` plans describe the selected configs. Lean checks each read against the bindings available at that point. An earlier error stops execution. A bypass ends the observation before the skipped arm runs. For example, changing `return null` to `return 1` on that arm is outside this proof. Use `application_status` for the separate application verdict.
 
+### Follow a destructured value
+
+With the same button files, use this caller on both sides. Change only the button implementation from the walkthrough.
+
+```tsx
+import { Button } from "./button";
+
+export function Page(items) {
+  const handler = submit;
+  const [title, , detail] = items;
+  async function submit() {
+    return detail;
+  }
+  return <Button title={title} onClick={handler} />;
+}
+```
+
+Run `prove-props --require-flow` with a fresh artifact path. Inspect `entry[0].actions` on the matched site. The first operation is `hoist` because `submit` exists before the first statement. The next operation stores that value in `handler`. The `iterate.slots` list contains the spans for `title` and `detail` with a JSON `null` for the skipped element. This marker consumes a step without binding a name. Compare the first span to the read for the title prop. Even if that read is unchanged, an error closing the iterator can prevent the button from being reached.
+
+The [iterator and declaration model](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller) assumes the same runtime behavior on each side. It covers allocation of `submit` under identical emitted caller code. It excludes invocation, including indirect invocation during initialization. Changing the body, using a rest pattern or adding an element default blocks this flow proof. A weaker site proof can still succeed, so keep the policy flag when checking the artifact.
+
 ### Read expression call evidence
 
-In `parity.prop-proof.v10`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+In `parity.prop-proof.v11`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
 
 | Field                      | Meaning                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |

@@ -10,9 +10,17 @@ inductive Role where
   | falsy
   | nullish
 
+structure Declaration where
+  name : Nat
+  code : Nat
+  arity : Nat
+  asynchronous : Bool
+
 inductive Operation where
   | evaluate (value : Expr)
   | storeSlot (slot : Nat) (value : Expr)
+  | hoist (slot : Nat) (info : Declaration)
+  | iterate (slots : List (Option Nat)) (value : Expr)
   | call0 (slot : Nat) (callee : Expr)
   | fragment
 
@@ -23,6 +31,8 @@ structure Action where
   op : Operation
 
 structure Effects (S V : Type) where
+  iterator : IteratorOps S V
+  declare : S → Declaration → S × V
   storeSlot : S → Nat → V → S
   call0 : S → V → Step S V V
 
@@ -36,6 +46,12 @@ def perform (m : Machine S V) (effects : Effects S V) (external : Fragments S V)
   | .evaluate e => eval m s e
   | .storeSlot slot e =>
     next (eval m s e) fun t v => (effects.storeSlot t slot v, .ok v)
+  | .hoist slot info =>
+    let (t, v) := effects.declare s info
+    (effects.storeSlot t slot v, .ok v)
+  | .iterate slots e =>
+    next (eval m s e) fun t v =>
+      next (effects.iterator.bindPattern m effects.storeSlot t v slots) fun u _ => (u, .ok v)
   | .call0 slot callee =>
     next (eval m s callee) fun t f =>
       next (effects.call0 t f) fun u v => (effects.storeSlot u slot v, .ok v)
@@ -138,7 +154,7 @@ theorem entry (before after : List Action) (a b : Config) (fields : List Key) (c
 
 def modeled : Operation → Bool
   | .fragment => false
-  | .evaluate _ | .storeSlot _ _ | .call0 _ _ => true
+  | .iterate _ _ | .hoist _ _ | .evaluate _ | .storeSlot _ _ | .call0 _ _ => true
 
 def closed : List Action → Bool
   | [] => true

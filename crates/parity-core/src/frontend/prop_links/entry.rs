@@ -18,11 +18,19 @@ pub(super) struct Entry {
 }
 
 impl Entry {
+    pub(super) fn has_hoists(&self) -> bool {
+        self.actions
+            .iter()
+            .any(|a| matches!(a.operation, Operation::Hoist { .. }))
+    }
+
     pub(super) fn count(&self, counts: &mut Expressions) {
         for action in &self.actions {
             match &action.operation {
-                Operation::Store { value, .. } | Operation::Evaluate(value) => counts.visit(value),
-                Operation::Fragment | Operation::Call { .. } => {}
+                Operation::Store { value, .. }
+                | Operation::Iterate { value, .. }
+                | Operation::Evaluate(value) => counts.visit(value),
+                Operation::Fragment | Operation::Hoist { .. } | Operation::Call { .. } => {}
             }
         }
     }
@@ -73,8 +81,25 @@ pub(super) enum Role {
 #[serde(rename_all = "snake_case")]
 pub(super) enum Operation {
     Evaluate(Expr),
-    Store { slot: Bytes, value: Expr },
-    Call { slot: Bytes, callee: Expr },
+    Store {
+        slot: Bytes,
+        value: Expr,
+    },
+    Iterate {
+        slots: Vec<Option<Bytes>>,
+        value: Expr,
+    },
+    Hoist {
+        slot: Bytes,
+        name: String,
+        code_sha256: String,
+        arity: usize,
+        asynchronous: bool,
+    },
+    Call {
+        slot: Bytes,
+        callee: Expr,
+    },
     Fragment,
 }
 
@@ -103,6 +128,26 @@ impl<'env> Path<'env> {
     }
 
     fn init(&mut self, pattern: &BindingPattern<'_>, value: &Expression<'_>) -> Option<Operation> {
+        if let BindingPattern::ArrayPattern(array) = pattern {
+            if array.rest.is_some() || array.elements.len() > 16 {
+                return None;
+            }
+            let mut slots = Vec::with_capacity(array.elements.len());
+            for item in &array.elements {
+                slots.push(match item {
+                    None => None,
+                    Some(BindingPattern::BindingIdentifier(id)) => {
+                        stable(self.lower.sem.scoping(), id)?;
+                        Some(range(id.span))
+                    }
+                    _ => return None,
+                });
+            }
+            return Some(Operation::Iterate {
+                slots,
+                value: self.lower.expr(value, 0)?,
+            });
+        }
         let BindingPattern::BindingIdentifier(id) = pattern else {
             return None;
         };
@@ -121,6 +166,36 @@ impl<'env> Path<'env> {
             slot,
             value: self.lower.expr(value, 0)?,
         })
+    }
+
+    fn hoist(&mut self, f: &oxc_ast::ast::Function<'_>) -> Option<()> {
+        let id = f.id.as_ref()?;
+        let sem = self.lower.sem;
+        stable(sem.scoping(), id)?;
+        if f.generator
+            || f.body.is_none()
+            || f.span.size() > 8192
+            || id.name.len() > 256
+            || f.params.rest.is_some()
+            || f.params.items.len() > 8
+            || f.params.items.iter().any(|p| {
+                p.initializer.is_some()
+                    || !matches!(p.pattern, BindingPattern::BindingIdentifier(_))
+            })
+        {
+            return None;
+        }
+        self.push(
+            Role::Declaration,
+            f.span,
+            Some(Operation::Hoist {
+                slot: range(id.span),
+                name: id.name.to_string(),
+                code_sha256: crate::sha256(f.span.source_text(sem.source_text()).as_bytes()),
+                arity: f.params.items.len(),
+                asynchronous: f.r#async,
+            }),
+        )
     }
 
     fn statement(&mut self, stmt: &Statement<'_>) -> Option<()> {
@@ -241,7 +316,14 @@ pub(super) fn entry(
         actions: Vec::new(),
     };
     for stmt in prior {
-        path.statement(stmt)?;
+        if let Statement::FunctionDeclaration(f) = stmt {
+            path.hoist(f)?;
+        }
+    }
+    for stmt in prior {
+        if !matches!(stmt, Statement::FunctionDeclaration(_)) {
+            path.statement(stmt)?;
+        }
     }
     path.descend(ret.argument.as_ref()?)?;
     let fragments = path

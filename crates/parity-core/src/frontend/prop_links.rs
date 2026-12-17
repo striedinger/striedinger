@@ -197,6 +197,7 @@ fn site(
         .and_then(|p| flow::lower(sem, p, frame.as_ref()?));
     let initialization = entry
         .as_ref()
+        .filter(|e| !e.has_hoists())
         .and_then(|_| initialize::lower(sem, frame.as_ref()?, obj.span.start));
     Some(Site {
         import,
@@ -351,6 +352,7 @@ fn pair_sites(
     [mut a, mut b]: [Uses; 2],
 ) {
     let mut hashes = None;
+    let identical = sources[0] == sources[1];
     let keys: BTreeSet<_> = a.keys().chain(b.keys()).cloned().collect();
     for key in keys {
         let left = a.remove(&key).unwrap_or_default();
@@ -406,7 +408,7 @@ fn pair_sites(
             } else {
                 None
             };
-            let flow = flow::pair(&mut x, &mut y);
+            let flow = flow::pair(&mut x, &mut y, identical);
             let arguments = if direct || flow.is_some() || slot_map.is_some() {
                 x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b])
             } else {
