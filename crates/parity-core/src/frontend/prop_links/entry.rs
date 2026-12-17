@@ -1,4 +1,4 @@
-use super::{Bytes, name, range};
+use super::{Bytes, Frame, name, range};
 use crate::frontend::emitted_jsx::{constant, constructor, exported, stable};
 use crate::{
     evaluation::{Expr, Expressions, Logic},
@@ -11,10 +11,10 @@ use serde::Serialize;
 
 #[derive(PartialEq, Serialize)]
 pub(super) struct Entry {
-    export: String,
+    pub(super) export: String,
     body_start: u32,
     fragments: usize,
-    actions: Vec<Action>,
+    pub(super) actions: Vec<Action>,
 }
 
 impl Entry {
@@ -50,15 +50,15 @@ impl Entry {
 }
 
 #[derive(PartialEq, Serialize)]
-struct Action {
-    role: Role,
+pub(super) struct Action {
+    pub(super) role: Role,
     source: Bytes,
-    operation: Operation,
+    pub(super) operation: Operation,
 }
 
 #[derive(PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Role {
+pub(super) enum Role {
     Declaration,
     Factory,
     Tag,
@@ -71,7 +71,7 @@ enum Role {
 
 #[derive(PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Operation {
+pub(super) enum Operation {
     Evaluate(Expr),
     Store { slot: Bytes, value: Expr },
     Call { slot: Bytes, callee: Expr },
@@ -220,7 +220,11 @@ impl<'env> Path<'env> {
     }
 }
 
-pub(super) fn entry(sem: &Semantic<'_>, call: &CallExpression<'_>, boundary: u32) -> Option<Entry> {
+pub(super) fn entry(
+    sem: &Semantic<'_>,
+    call: &CallExpression<'_>,
+    boundary: u32,
+) -> Option<(Entry, Option<Frame>)> {
     let f = exported(sem.nodes().program()).find(|f| f.span.contains_inclusive(call.span))?;
     let id = f.id.as_ref()?;
     if f.r#async || id.name.len() > 256 {
@@ -232,7 +236,7 @@ pub(super) fn entry(sem: &Semantic<'_>, call: &CallExpression<'_>, boundary: u32
         return None;
     };
     let mut path = Path {
-        lower: Lower::entry(sem, boundary),
+        lower: Lower::entry(sem, boundary, call.span),
         target: call.span,
         actions: Vec::new(),
     };
@@ -245,10 +249,13 @@ pub(super) fn entry(sem: &Semantic<'_>, call: &CallExpression<'_>, boundary: u32
         .iter()
         .filter(|a| matches!(a.operation, Operation::Fragment))
         .count();
-    Some(Entry {
-        export: id.name.to_string(),
-        body_start: body.span.start,
-        fragments,
-        actions: path.actions,
-    })
+    Some((
+        Entry {
+            export: id.name.to_string(),
+            body_start: body.span.start,
+            fragments,
+            actions: path.actions,
+        },
+        path.lower.into_frame(),
+    ))
 }

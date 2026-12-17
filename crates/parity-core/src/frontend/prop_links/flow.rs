@@ -1,0 +1,153 @@
+use super::{
+    Bytes, Frame, Site,
+    entry::Operation,
+    exported,
+    initialize::{Live, Pattern, parameters},
+};
+use crate::evaluation::{Expr, Part};
+use oxc_semantic::Semantic;
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub(super) struct Inputs {
+    parameters: Vec<Pattern>,
+    imports: Vec<Live>,
+}
+
+pub(super) fn lower(sem: &Semantic<'_>, path: &Frame, config: &Frame) -> Option<Inputs> {
+    let f = exported(sem.nodes().program()).find(|f| f.span == path.function)?;
+    let mut imports: Vec<Live> = Vec::new();
+    for read in path.reads.iter().chain(&config.reads) {
+        if let Some(binding) = &read.import
+            && !imports.iter().any(|i| i.slot == read.slot)
+        {
+            if imports.len() == 32 {
+                return None;
+            }
+            imports.push(Live {
+                slot: read.slot,
+                binding: binding.clone(),
+            });
+        }
+    }
+    Some(Inputs {
+        parameters: parameters(sem, f)?,
+        imports,
+    })
+}
+
+struct Definitions(Vec<(Bytes, Bytes)>);
+
+impl Definitions {
+    fn bind(&mut self, left: Bytes, right: Bytes) -> Option<()> {
+        if self.0.iter().any(|&(x, y)| x == left || y == right) {
+            return None;
+        }
+        self.0.push((left, right));
+        Some(())
+    }
+
+    fn inputs(a: &Inputs, b: &Inputs) -> Option<Self> {
+        if a.parameters.len() != b.parameters.len() || a.imports.len() != b.imports.len() {
+            return None;
+        }
+        let mut defs = Self(Vec::new());
+        for (x, y) in a.parameters.iter().zip(&b.parameters) {
+            match (x, y) {
+                (Pattern::Single(_), Pattern::Single(_)) => {}
+                (Pattern::Record(l), Pattern::Record(r))
+                    if l.len() == r.len()
+                        && l.iter()
+                            .zip(r)
+                            .all(|(p, q)| p.key == q.key && p.fallback == q.fallback) => {}
+                _ => return None,
+            }
+            for (p, q) in x.slots().zip(y.slots()) {
+                defs.bind(p, q)?;
+            }
+        }
+        for (x, y) in a.imports.iter().zip(&b.imports) {
+            if x.binding != y.binding {
+                return None;
+            }
+            defs.bind(x.slot, y.slot)?;
+        }
+        Some(defs)
+    }
+
+    fn resolve(&self, slot: &mut Bytes) -> Option<()> {
+        *slot = self.0.iter().find(|(_, y)| y == slot)?.0;
+        Some(())
+    }
+
+    fn fields(&self, parts: &mut [Part]) -> Option<()> {
+        for p in parts {
+            match p {
+                Part::Field { value, .. } => self.rename(value)?,
+                Part::Branch { test, yes, no } => {
+                    self.rename(test)?;
+                    self.fields(yes)?;
+                    self.fields(no)?;
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn rename(&self, expr: &mut Expr) -> Option<()> {
+        match expr {
+            Expr::Read(slot) => self.resolve(slot)?,
+            Expr::Literal(_) | Expr::GlobalUndefined {} => {}
+            Expr::Negate(e) | Expr::Get { base: e, .. } => self.rename(e)?,
+            Expr::Logical { left, right, .. } => {
+                self.rename(left)?;
+                self.rename(right)?;
+            }
+            Expr::Choose { test, yes, no } => {
+                self.rename(test)?;
+                self.rename(yes)?;
+                self.rename(no)?;
+            }
+            Expr::Object(fields) => self.fields(fields)?,
+            Expr::Array(items) => items.iter_mut().try_for_each(|e| self.rename(e))?,
+            Expr::Call(c) => {
+                self.resolve(&mut c.slot)?;
+                c.arguments.iter_mut().try_for_each(|e| self.rename(e))?;
+            }
+            Expr::Closure(c) => c.captures.iter_mut().try_for_each(|s| self.resolve(s))?,
+            Expr::Invoke { .. } | Expr::Local(_) => return None,
+        }
+        Some(())
+    }
+
+    fn same(&self, left: &Expr, right: &Expr) -> Option<()> {
+        let mut copy = right.clone();
+        self.rename(&mut copy)?;
+        (left == &copy).then_some(())
+    }
+}
+
+pub(super) fn pair(before: &mut Site, after: &mut Site) -> Option<[Inputs; 2]> {
+    let (left, right) = (before.entry.as_ref()?, after.entry.as_ref()?);
+    if left.export != right.export || left.actions.len() != right.actions.len() {
+        return None;
+    }
+    let inputs = [before.flow.take()?, after.flow.take()?];
+    let mut defs = Definitions::inputs(&inputs[0], &inputs[1])?;
+    for (x, y) in left.actions.iter().zip(&right.actions) {
+        if x.role != y.role {
+            return None;
+        }
+        match (&x.operation, &y.operation) {
+            (Operation::Evaluate(p), Operation::Evaluate(q)) => defs.same(p, q)?,
+            (Operation::Store { slot: i, value: p }, Operation::Store { slot: j, value: q }) => {
+                defs.same(p, q)?;
+                defs.bind(*i, *j)?;
+            }
+            _ => return None,
+        }
+    }
+    let mut copy = after.plan.as_ref()?.clone();
+    defs.fields(&mut copy)?;
+    (before.plan.as_ref()? == &copy).then_some(inputs)
+}

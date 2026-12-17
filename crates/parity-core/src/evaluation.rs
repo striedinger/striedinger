@@ -23,14 +23,14 @@ impl Named {
 
 pub(crate) type Config = Vec<Part>;
 
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Part {
     Field { key: String, value: Expr },
     Branch { test: Expr, yes: Config, no: Config },
 }
 
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Expr {
     Literal(String),
@@ -62,7 +62,7 @@ pub(crate) enum Expr {
     GlobalUndefined {},
 }
 
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 pub(crate) struct Closure {
     pub(crate) name: String,
     pub(crate) code_sha256: String,
@@ -72,14 +72,14 @@ pub(crate) struct Closure {
     pub(crate) body: Expr,
 }
 
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 pub(crate) struct Call {
     pub(crate) slot: Bytes,
     pub(crate) binding: Named,
     pub(crate) arguments: Vec<Expr>,
 }
 
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Logic {
     And,

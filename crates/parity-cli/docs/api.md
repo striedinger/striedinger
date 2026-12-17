@@ -121,6 +121,7 @@ Expect `mapped_bindings`. Each pair records the original and candidate identifie
 | `paired_values`   | The field results and spread choices after evaluation                                                                                                                                                                                                              |
 | `from_bindings`   | The lexical bindings and state before the config. An optional `entry` plan moves the starting point to caller body entry, with explicit assumptions for each unmodeled fragment.                                                                                   |
 | `mapped_bindings` | The state before the config and the transitions for each mapped read, including identity, captures and throws. Lean checks the mapping and evaluation. An optional `initialization` proof derives local reads with a separate assumption for the intervening code. |
+| `caller_flow`     | Caller arguments, external state and named import behavior. Inspect the two `flow` inputs and the ordered `entry` actions.                                                                                                                                         |
 
 By default the proof can cover a subset of references. Choose one policy before the artifact flag. Apply the intended policy on recheck, even when the artifact came from another machine.
 
@@ -130,12 +131,52 @@ By default the proof can cover a subset of references. Choose one policy before 
 | `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization                                          |
 | `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization                                 |
 | `--require-linked-calls`   | All initialization checks, at least one initializer call, linked bodies for all of them and no assumed non-JSX caller calls or deferred calls |
+| `--require-flow`           | Every observed site has a complete `flow` proof, including parameter binding and earlier effects, with no gaps or skipped inspections         |
 
-The two path policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for both path policies and for linked calls. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. All four policies reject mapped matches. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+The entry and initialization policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for both path policies and for linked calls. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. These four policies reject mapped matches. The independent `--require-flow` policy accepts a changed caller or a mapped match only with a separate checked path from arguments. Its report sets `require_flow` and leaves the other policy flags false. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
+
+### Check a changed caller
+
+Use the `button.tsx` files from the walkthrough. This change renames a local, rewrites a property read and changes a parameter's layout. The JSX element itself stays the same.
+
+```sh
+cat > "$work/before/page.tsx" <<'TS'
+import { Button } from "./button";
+export function Page({ item, enabled = true }) {
+  const info = item.details;
+  if (!enabled) return null;
+  const title = info.title;
+  return <Button title={title} />;
+}
+TS
+cat > "$work/after/page.tsx" <<'TS'
+import { Button } from "./button";
+export function Page({ item, enabled = true, }) {
+  const details = item["details"];
+  if (!enabled) return null;
+  const title = details.title;
+  return <Button title={title} />;
+}
+TS
+parity prove-props --require-flow --emit-lean "$work/flow.lean" "$work/before" "$work/after" > "$work/flow.json"
+parity prove-props --require-flow --check-lean "$work/flow.lean" "$work/before" "$work/after" > "$work/rechecked.json"
+python3 - "$work/rechecked.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    report = json.load(source)
+site, = report["binding"]["prop_links"]["analysis"]["matches"]
+print(report["status"], site["evaluation"])
+print([a["role"] for a in site["entry"][0]["actions"]])
+PY
+```
+
+Expect `PROVEN_EQUIVALENT caller_flow` followed by `declaration, falsy, declaration, factory, tag`. The `details` getter runs even when `enabled` is false. Moving the first declaration below the guard can suppress an exception or an effect. That change fails the flow policy.
+
+`flow[0]` and `flow[1]` describe the original and candidate parameters and live imports. Each `entry` records earlier effects, guards and stores. The `arguments` plans describe the selected configs. Lean checks each read against the bindings available at that point. An earlier error stops execution. A bypass ends the observation before the skipped arm runs. For example, changing `return null` to `return 1` on that arm is outside this proof. Use `application_status` for the separate application verdict.
 
 ### Read expression call evidence
 
-In `parity.prop-proof.v9`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+In `parity.prop-proof.v10`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
 
 | Field                      | Meaning                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |

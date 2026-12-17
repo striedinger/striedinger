@@ -66,13 +66,20 @@ pub(super) fn config(
 }
 
 impl<'a> Lower<'a> {
-    pub(super) fn entry(sem: &'a Semantic<'a>, boundary: u32) -> Self {
+    pub(super) fn entry(sem: &'a Semantic<'a>, boundary: u32, target: oxc_span::Span) -> Self {
         Self {
             sem,
             boundary,
             remaining: 128,
             procedure: None,
-            context: Context::Caller(None),
+            context: Context::Caller(Frame::new(sem, target)),
+        }
+    }
+
+    pub(super) fn into_frame(self) -> Option<Frame> {
+        match self.context {
+            Context::Caller(frame) => frame,
+            _ => None,
         }
     }
 
@@ -99,6 +106,9 @@ impl<'a> Lower<'a> {
         match &mut self.context {
             Context::Closed => return None,
             Context::Caller(frame) => {
+                if symbol.is_none() && id.name == "undefined" {
+                    return Some(Expr::GlobalUndefined {});
+                }
                 if let Some(f) = frame
                     && f.record(self.sem, expr).is_none()
                 {
@@ -151,7 +161,13 @@ impl<'a> Lower<'a> {
             | Expression::NumericLiteral(_)
             | Expression::NullLiteral(_) => {
                 let raw = expr.span().source_text(self.sem.source_text());
-                (raw.len() <= 256).then(|| Expr::Literal(raw.to_owned()))
+                if raw.len() > 256 {
+                    if !matches!(self.context, Context::Caller(_)) || raw.len() > 1024 {
+                        return None;
+                    }
+                    self.remaining = self.remaining.checked_sub((raw.len() - 1) / 256)?;
+                }
+                Some(Expr::Literal(raw.to_owned()))
             }
             Expression::StaticMemberExpression(m)
                 if !m.optional && m.property.name.len() <= 256 =>

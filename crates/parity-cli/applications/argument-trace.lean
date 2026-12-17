@@ -219,3 +219,32 @@ example : MappedAgree [(10, 30), (20, 40)] (handler 10 20) (handler 30 40) [72] 
   mapped _ _ _ _ _ rfl rfl rfl
 
 end Parity.PropLinks.Trace
+
+namespace Parity.PropLinks.Trace
+
+def routePlan (param localId live : Nat) : Flow.Plan :=
+  ⟨[.single], [param], [(live, (8, 9))], [
+    ⟨.truthy, 1, 2, .evaluate (.read param)⟩,
+    ⟨.declaration, 3, 4, .storeSlot localId (.get (.read param) 5)⟩,
+    ⟨.field, 5, 6, .evaluate (.read live)⟩],
+    .put 7 (.read localId) (.put 8 (.read live) .empty)⟩
+
+example : Flow.Agree (routePlan 10 20 30) (routePlan 99 41 1) [7] true :=
+  Flow.prove _ _ _ _ rfl rfl
+example : Flow.compile (routePlan 10 10 30) = none := rfl
+example : Flow.compile (routePlan 10 20 10) = none := rfl
+example : Flow.compile { routePlan 10 20 30 with path := [
+    ⟨.declaration, 3, 4, .storeSlot 20 (.read 20)⟩] } = none := rfl
+example : Flow.compile { routePlan 10 20 30 with path := [] } = none := rfl
+example : Flow.compile { routePlan 10 20 30 with path := [
+    ⟨.declaration, 1, 2, .fragment⟩] } = none := rfl
+example : Flow.compile { routePlan 10 20 30 with config := handler 10 40 } = none := rfl
+
+def simulate (args : List Nat) (stop : Nat) :=
+  (Flow.compile (routePlan 10 20 30)).map (Flow.run (machine 0 stop) inputs (effects 0) args [])
+
+example : simulate [] 0 = some ([], .ok none) := rfl
+example : simulate [1] 5 = some ([5], .error 5) := rfl
+example : simulate [1] 0 = some ([5, 8, 8], .ok (some [(7, 1), (8, 11)])) := rfl
+
+end Parity.PropLinks.Trace

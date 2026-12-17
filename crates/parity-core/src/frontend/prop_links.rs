@@ -1,4 +1,5 @@
 mod entry;
+mod flow;
 mod initialize;
 mod slots;
 use super::{
@@ -72,6 +73,8 @@ struct Link {
     #[serde(skip_serializing_if = "Option::is_none")]
     entry: Option<[entry::Entry; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    flow: Option<[flow::Inputs; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     slot_map: Option<slots::Mapping>,
     #[serde(skip_serializing_if = "Option::is_none")]
     initialization: Option<initialize::Initialization>,
@@ -95,6 +98,8 @@ struct Site {
     initialization: Option<initialize::Plan>,
     #[serde(skip)]
     entry: Option<entry::Entry>,
+    #[serde(skip)]
+    flow: Option<flow::Inputs>,
 }
 
 fn texts<'a>(files: [&Files<'a>; 2], path: &str) -> Option<[&'a str; 2]> {
@@ -181,10 +186,15 @@ fn site(
     let supplied = Shape::supplied(obj)?;
     let frame = Frame::new(sem, call.span);
     let (plan, frame) = evaluation::config(sem, obj, frame).unzip();
-    let entry = plan
+    let (entry, path) = plan
         .as_ref()
-        .and_then(|_| entry::entry(sem, call, obj.span.start));
+        .and_then(|_| entry::entry(sem, call, obj.span.start))
+        .unzip();
     let frame = frame.flatten();
+    let flow = path
+        .flatten()
+        .as_ref()
+        .and_then(|p| flow::lower(sem, p, frame.as_ref()?));
     let initialization = entry
         .as_ref()
         .and_then(|_| initialize::lower(sem, frame.as_ref()?, obj.span.start));
@@ -199,6 +209,7 @@ fn site(
         frame,
         initialization,
         entry,
+        flow,
         reference,
     })
 }
@@ -272,14 +283,11 @@ fn uses(
     .ok()?
 }
 
-fn paired_arguments(sources: [&str; 2], a: &mut Site, b: &mut Site) -> Option<[Config; 2]> {
+fn paired_arguments(sources: [&str; 2], a: &Site, b: &Site) -> bool {
     let outside = |i: usize, [start, end]: Bytes| {
         (&sources[i][..start as usize], &sources[i][end as usize..])
     };
-    if a.plan.is_none() || a.plan != b.plan || outside(0, a.config) != outside(1, b.config) {
-        return None;
-    }
-    Some([a.plan.take()?, b.plan.take()?])
+    a.plan.is_some() && a.plan == b.plan && outside(0, a.config) == outside(1, b.config)
 }
 
 fn group_gap(left: &[Use], right: &[Use]) -> Option<&'static str> {
@@ -305,6 +313,34 @@ fn expression_counts(
         path.count(&mut counts);
     }
     Some(counts)
+}
+
+fn evidence(
+    before: &mut Site,
+    after: &mut Site,
+    direct: bool,
+    mapped: bool,
+    flow: bool,
+) -> (
+    Option<[entry::Entry; 2]>,
+    Option<initialize::Initialization>,
+) {
+    let shared = direct && before.entry.is_some() && before.entry == after.entry;
+    let initialization = if shared || mapped {
+        initialize::pair(before, after, mapped)
+    } else {
+        None
+    };
+    let entry = if shared || flow {
+        before
+            .entry
+            .take()
+            .zip(after.entry.take())
+            .map(|(a, b)| [a, b])
+    } else {
+        None
+    };
+    (entry, initialization)
 }
 
 fn pair_sites(
@@ -351,11 +387,11 @@ fn pair_sites(
             };
             let raw = |i: usize, [start, end]: Bytes| &sources[i][start as usize..end as usize];
             let calls = [raw(0, x.call), raw(1, y.call)];
-            let mut arguments = paired_arguments(sources, &mut x, &mut y);
+            let direct = paired_arguments(sources, &x, &y);
             if x.specifier != y.specifier
                 || x.factory != y.factory
                 || x.supplied != y.supplied
-                || (calls[0] != calls[1] && arguments.is_none())
+                || (calls[0] != calls[1] && !direct)
             {
                 gap(0, x.reference, "changed_call_or_import");
                 gap(1, y.reference, "changed_call_or_import");
@@ -365,27 +401,21 @@ fn pair_sites(
                 out.truncated = true;
                 return;
             }
-            let slot_map = if arguments.is_none() && x.plan.is_some() && y.plan.is_some() {
+            let slot_map = if !direct && x.plan.is_some() && y.plan.is_some() {
                 slots::Mapping::between(sources, &x, &y)
             } else {
                 None
             };
-            if slot_map.is_some() {
-                arguments = x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b]);
-            }
+            let flow = flow::pair(&mut x, &mut y);
+            let arguments = if direct || flow.is_some() || slot_map.is_some() {
+                x.plan.take().zip(y.plan.take()).map(|(a, b)| [a, b])
+            } else {
+                None
+            };
             x.frame = None;
             y.frame = None;
-            let (entry, initialization) = if slot_map.is_some() {
-                (None, initialize::pair(&mut x, &mut y, true))
-            } else if arguments.is_some() && x.entry.is_some() && x.entry == y.entry {
-                let init = initialize::pair(&mut x, &mut y, false);
-                (
-                    x.entry.take().zip(y.entry.take()).map(|(a, b)| [a, b]),
-                    init,
-                )
-            } else {
-                (None, None)
-            };
+            let (entry, initialization) =
+                evidence(&mut x, &mut y, direct, slot_map.is_some(), flow.is_some());
             out.matches.push(Link {
                 caller: caller.to_owned(),
                 caller_sha256: hashes
@@ -397,14 +427,17 @@ fn pair_sites(
                 call_sha256: calls.map(|s| sha256(s.as_bytes())),
                 evaluation: if slot_map.is_some() {
                     "mapped_bindings"
-                } else if arguments.is_some() {
+                } else if direct {
                     "from_bindings"
+                } else if flow.is_some() {
+                    "caller_flow"
                 } else {
                     "paired_values"
                 },
                 expressions: expression_counts(arguments.as_ref(), entry.as_ref()),
                 arguments,
                 slot_map,
+                flow,
                 initialization,
                 entry,
                 sites: [x, y],

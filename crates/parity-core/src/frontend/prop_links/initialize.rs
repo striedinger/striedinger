@@ -8,18 +8,28 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 
 #[derive(Serialize, PartialEq)]
-struct Field {
-    key: String,
-    slot: Bytes,
+pub(super) struct Field {
+    pub(super) key: String,
+    pub(super) slot: Bytes,
     #[serde(skip_serializing_if = "Option::is_none")]
-    fallback: Option<String>,
+    pub(super) fallback: Option<String>,
 }
 
 #[derive(Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Pattern {
+pub(super) enum Pattern {
     Single(Bytes),
     Record(Vec<Field>),
+}
+
+impl Pattern {
+    pub(super) fn slots(&self) -> impl Iterator<Item = Bytes> + '_ {
+        let (single, fields): (_, &[Field]) = match self {
+            Self::Single(slot) => (Some(*slot), &[]),
+            Self::Record(fields) => (None, fields),
+        };
+        single.into_iter().chain(fields.iter().map(|f| f.slot))
+    }
 }
 
 #[derive(Serialize, PartialEq)]
@@ -31,9 +41,9 @@ struct Declaration {
 }
 
 #[derive(Serialize, PartialEq)]
-struct Live {
-    slot: Bytes,
-    binding: Named,
+pub(super) struct Live {
+    pub(super) slot: Bytes,
+    pub(super) binding: Named,
 }
 
 #[derive(Serialize, PartialEq)]
@@ -130,8 +140,10 @@ impl Bindings<'_> {
     }
 }
 
-pub(super) fn lower(sem: &Semantic<'_>, frame: &Frame, boundary: u32) -> Option<Plan> {
-    let f = exported(sem.nodes().program()).find(|f| f.span == frame.function)?;
+pub(super) fn parameters(
+    sem: &Semantic<'_>,
+    f: &oxc_ast::ast::Function<'_>,
+) -> Option<Vec<Pattern>> {
     if f.params.rest.is_some() || f.params.items.len() > 16 {
         return None;
     }
@@ -146,6 +158,16 @@ pub(super) fn lower(sem: &Semantic<'_>, frame: &Frame, boundary: u32) -> Option<
         }
         parameters.push(bound.pattern(&p.pattern)?);
     }
+    Some(parameters)
+}
+
+pub(super) fn lower(sem: &Semantic<'_>, frame: &Frame, boundary: u32) -> Option<Plan> {
+    let f = exported(sem.nodes().program()).find(|f| f.span == frame.function)?;
+    let parameters = parameters(sem, f)?;
+    let mut bound = Bindings {
+        sem,
+        slots: parameters.iter().flat_map(Pattern::slots).collect(),
+    };
     let body = f.body.as_ref()?;
     let mut declarations = Vec::new();
     let mut start = body.span.start + 1;

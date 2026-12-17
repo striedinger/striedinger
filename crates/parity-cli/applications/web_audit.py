@@ -44,6 +44,7 @@ def caller_inventory(report):
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
             "paired": len(matches), "sides": sides,
             "evaluation": dict(Counter(item["evaluation"] for item in matches)),
+            "flow": sum("flow" in item for item in matches),
             "assumed_expression_calls": {
                 "sites": sum(bool(item.get("assumed_expression_calls")) for item in matches),
                 "occurrences": sum(item.get("assumed_expression_calls", 0) for item in matches)},
