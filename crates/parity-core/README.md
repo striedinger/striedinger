@@ -19,6 +19,8 @@ For a tree of files, start with [change verification](docs/changes.md) or [TypeS
 
 TypeScript emits JavaScript, then Oxc parses it and resolves each identifier. For JSX binding proofs, the [ordered expression IR](docs/architecture.md#ordered-expression-evaluation-for-application-proofs) carries that information through caller guards, imported helpers and prop values. For example, `enabled && format(data.title)` must skip both the getter and the call when `enabled` is falsy. Lean checks the evaluation order and how exceptions stop later steps. The implementation of an external `format` is an assumption. Look for `assumed_expression_calls` in the [JSON report](../parity-cli/docs/api.md#walk-through-a-jsx-proof).
 
+Callback values have their own [closure conversion pass](docs/architecture.md#closure-conversion). A property such as `onClick={function save() { submit(data.value) }}` captures two bindings while rendering. Only invoking the handler reads `data.value`. The proof keeps those stages separate and reports calls that still depend on external behavior.
+
 ## Run
 
 Follow the [tool setup](../parity-cli/README.md#build-from-source) and run these commands from the repository root. To embed the library, start with the [compiled Rust example](docs/api.md#find-a-change-in-behavior).

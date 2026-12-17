@@ -1,7 +1,7 @@
 use super::{Bytes, name, range};
 use crate::frontend::emitted_jsx::{constant, constructor, exported, stable};
 use crate::{
-    evaluation::{Expr, Logic},
+    evaluation::{Expr, Expressions, Logic},
     frontend::evaluation::{Lower, direct, logical},
 };
 use oxc_ast::ast::{BindingPattern, CallExpression, Expression, ObjectPropertyKind, Statement};
@@ -18,16 +18,13 @@ pub(super) struct Entry {
 }
 
 impl Entry {
-    pub(super) fn assumed_calls(&self) -> usize {
-        self.actions
-            .iter()
-            .map(|a| match &a.operation {
-                Operation::Store { value, .. } | Operation::Evaluate(value) => {
-                    value.assumed_calls()
-                }
-                Operation::Fragment | Operation::Call { .. } => 0,
-            })
-            .sum()
+    pub(super) fn count(&self, counts: &mut Expressions) {
+        for action in &self.actions {
+            match &action.operation {
+                Operation::Store { value, .. } | Operation::Evaluate(value) => counts.visit(value),
+                Operation::Fragment | Operation::Call { .. } => {}
+            }
+        }
     }
 
     pub(super) fn remaining(&self, count: usize) -> Option<(usize, usize)> {

@@ -53,7 +53,23 @@ pub(crate) enum Expr {
         right: Box<Self>,
     },
     Call(Box<Call>),
+    Closure(Box<Closure>),
+    Local(usize),
+    Invoke {
+        index: usize,
+        arguments: Vec<Self>,
+    },
     GlobalUndefined {},
+}
+
+#[derive(PartialEq, Serialize)]
+pub(crate) struct Closure {
+    pub(crate) name: String,
+    pub(crate) code_sha256: String,
+    pub(crate) arity: usize,
+    pub(crate) captures: Vec<Bytes>,
+    pub(crate) returns: bool,
+    pub(crate) body: Expr,
 }
 
 #[derive(PartialEq, Serialize)]
@@ -71,31 +87,57 @@ pub(crate) enum Logic {
     Nullish,
 }
 
-pub(crate) fn assumed_calls(parts: &[Part]) -> usize {
-    parts
-        .iter()
-        .map(|p| match p {
-            Part::Field { value, .. } => value.assumed_calls(),
-            Part::Branch { test, yes, no } => {
-                test.assumed_calls() + assumed_calls(yes) + assumed_calls(no)
-            }
-        })
-        .sum()
+#[derive(Default, Serialize)]
+pub(crate) struct Expressions {
+    assumed_expression_calls: usize,
+    closures: usize,
+    deferred_calls: usize,
 }
 
-impl Expr {
-    pub(crate) fn assumed_calls(&self) -> usize {
-        let count = |items: &[Self]| items.iter().map(Self::assumed_calls).sum::<usize>();
-        match self {
-            Self::Read(_) | Self::Literal(_) | Self::GlobalUndefined {} => 0,
-            Self::Negate(base) | Self::Get { base, .. } => base.assumed_calls(),
-            Self::Object(parts) => assumed_calls(parts),
-            Self::Array(items) => count(items),
-            Self::Logical { left, right, .. } => left.assumed_calls() + right.assumed_calls(),
-            Self::Choose { test, yes, no } => {
-                test.assumed_calls() + yes.assumed_calls() + no.assumed_calls()
+impl Expressions {
+    pub(crate) fn config(&mut self, parts: &[Part]) {
+        for p in parts {
+            match p {
+                Part::Field { value, .. } => self.visit(value),
+                Part::Branch { test, yes, no } => {
+                    self.visit(test);
+                    self.config(yes);
+                    self.config(no);
+                }
             }
-            Self::Call(call) => usize::from(!call.binding.factory()) + count(&call.arguments),
+        }
+    }
+
+    pub(crate) fn visit(&mut self, expr: &Expr) {
+        let items = match expr {
+            Expr::Read(_) | Expr::Literal(_) | Expr::GlobalUndefined {} | Expr::Local(_) => return,
+            Expr::Negate(base) | Expr::Get { base, .. } => return self.visit(base),
+            Expr::Object(parts) => return self.config(parts),
+            Expr::Array(items) => items,
+            Expr::Logical { left, right, .. } => {
+                self.visit(left);
+                return self.visit(right);
+            }
+            Expr::Choose { test, yes, no } => {
+                self.visit(test);
+                self.visit(yes);
+                return self.visit(no);
+            }
+            Expr::Call(call) => {
+                self.assumed_expression_calls += usize::from(!call.binding.factory());
+                &call.arguments
+            }
+            Expr::Closure(c) => {
+                self.closures += 1;
+                return self.visit(&c.body);
+            }
+            Expr::Invoke { arguments, .. } => {
+                self.deferred_calls += 1;
+                arguments
+            }
+        };
+        for e in items {
+            self.visit(e);
         }
     }
 }

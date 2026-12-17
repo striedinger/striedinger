@@ -51,7 +51,16 @@ export function ordered(data, flag, previous) {
     return previous ?? <View title={inspect(data.first, [flag && data.yes, flag || data.no, flag ?? data.missing])}/>
 }
 """
+HANDLERS = """import {Button as View} from "./button.js";
+import {live} from "library";
+export function handlers(invoke, data) {
+    return <View onClick={function dispatch(event){return invoke(data.value, event, live)}}
+        onCancel={function(){void invoke(live)}}/>
+}
+"""
 DRIVER = """
+import {handlers} from "./handlers.js";
+import {replace} from "library";
 import {ordered} from "./ordered.js";
 import {read, direct, nullable, state} from "./helpers.js";
 import {initialized} from "./initialized.js";
@@ -216,6 +225,36 @@ for (const [flag, order, values] of [
         assert.deepEqual(trace, stop === null ? events : events.slice(0, events.indexOf(stop) + 1));
     }
 }
+const timeline = [];
+const receiver = new Proxy({}, {get(_, key) {
+    timeline.push(key);
+    replace("after getter");
+    return 12;
+}});
+function listener(...args) {
+    assert.equal(this, undefined);
+    timeline.push(args);
+    return receiver;
+}
+const one = handlers(listener, receiver).props;
+const two = handlers(listener, receiver).props;
+assert.deepEqual(timeline, []);
+assert.notEqual(one.onClick, two.onClick);
+assert.notEqual(one.onClick.prototype, two.onClick.prototype);
+assert.equal(one.onClick.name, "dispatch");
+assert.equal(one.onClick.length, 1);
+assert.equal(one.onCancel.name, "onCancel");
+assert.equal(one.onCancel.length, 0);
+replace("later");
+assert.equal(one.onCancel(), undefined);
+assert.equal(one.onClick(), receiver);
+assert.equal(two.onClick(false, 9), receiver);
+assert.deepEqual(timeline, [["later"], "value", [12, undefined, "after getter"], "value", [12, false, "after getter"]]);
+const poison = handlers(listener, {get value(){throw failure}}).props;
+assert.throws(() => poison.onClick(), e => e === failure);
+assert.equal(timeline.length, 5);
+const throws = handlers(() => {throw failure}, receiver).props;
+assert.throws(() => throws.onCancel(), e => e === failure);
 console.log(count);
 """
 
@@ -230,7 +269,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (root / "initialized.tsx").write_text(INITIALIZED)
         (root / "helpers.ts").write_text(HELPERS)
         (root / "ordered.tsx").write_text(ORDERED)
-        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx"],
+        (root / "handlers.tsx").write_text(HANDLERS)
+        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx", "source/handlers.tsx"],
                                       "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
         subprocess.run(["pnpm", "exec", "tsc", "-p", config], check=True, timeout=60)
         out = root.parent / "out"
@@ -240,10 +280,11 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (root / "initialized.tsx").unlink()
         (root / "helpers.ts").unlink()
         (root / "ordered.tsx").unlink()
+        (root / "handlers.tsx").unlink()
         package = out / "node_modules/library"
         package.mkdir()
         (package / "package.json").write_text('{"type":"module","exports":"./index.js"}')
-        (package / "index.js").write_text("export function use(value){return globalThis.boundary(value)} export function inspect(...args){return globalThis.inspect(this,...args)}")
+        (package / "index.js").write_text("export let live; export function replace(x){live=x} export function use(value){return globalThis.boundary(value)} export function inspect(...args){return globalThis.inspect(this,...args)}")
         (out / "state.js").write_text('export let label = "initial"; export function load(){label="updated"; return globalThis.load()}')
         (out / "run.mjs").write_text(DRIVER)
         for engine in ("node", "bun"):
@@ -255,14 +296,14 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
     source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean"))
-    if hashlib.sha256(source).hexdigest() != "cddd8bedde46e4931dda64ff8d465e778394780361c847beb7d3c3ddd2ba3f6d":
+    if hashlib.sha256(source).hexdigest() != "8761ca03339b38ae36371459d41b841f0afad05beb9b5a897fa80e7e3e6b807b":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
                             capture_output=True, timeout=20, check=True)
     expected = [f"'Parity.{name}' does not depend on any axioms" for name in
                 ("DataProps.relocation", "PropLinks.verify", "PropLinks.verifyBranches", "PropLinks.arguments",
-                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove")]
+                 "PropLinks.entry", "PropLinks.noFragments", "PropLinks.invokeRename", "PropLinks.mapped", "PropLinks.Init.independentCalls", "PropLinks.Init.prove")]
     if result.stderr or result.stdout.decode().splitlines() != expected:
         raise RuntimeError("Unaudited argument proof dependencies")
 
@@ -504,6 +545,37 @@ export function Page(){ const {title}=read(); return <View title={title}/> }
     run("--check-lean", "PROVEN_EQUIVALENT", initialization=True)
     (roots[1] / "parent.tsx").write_text(ORDERED.replace("flag ??", "flag ||"))
     run("--check-lean", "UNSUPPORTED", strict=True)
+    for root in roots:
+        (root / "parent.tsx").write_text(HANDLERS)
+    proof = folder / "prop-links" / "callbacks.lean"
+    handlers = run("--emit-lean", "PROVEN_EQUIVALENT", initialization=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", initialization=True)
+    row, = handlers["binding"]["prop_links"]["analysis"]["matches"]
+    if (row["closures"], row["deferred_calls"], row["assumed_expression_calls"]) != (2, 2, 0):
+        raise RuntimeError("Deferred callbacks counted as render-time calls")
+    fn = row["arguments"][0][0]["field"]["value"]["closure"]
+    if len(fn["captures"]) != 3 or fn["arity"] != 1 or fn["name"] != "dispatch":
+        raise RuntimeError("Incorrect callback environment")
+    fn["captures"].append(fn["captures"][0])
+    if proofs.is_valid(handlers):
+        raise RuntimeError("Accepted duplicate capture")
+    for change in [HANDLERS.replace("data.value", "data.other"), HANDLERS.replace("void invoke", "return invoke"),
+                   HANDLERS.replace("function dispatch", "function changed")]:
+        (roots[1] / "parent.tsx").write_text(change)
+        run("--check-lean", "UNSUPPORTED", initialization=True)
+    (roots[1] / "parent.tsx").write_text('export const pad = 42;\n' + HANDLERS)
+    proof = folder / "prop-links" / "moved-callbacks.lean"
+    moved = run("--emit-lean", "PROVEN_EQUIVALENT")
+    row, = moved["binding"]["prop_links"]["analysis"]["matches"]
+    if row["evaluation"] != "mapped_bindings" or row["closures"] != 2:
+        raise RuntimeError("Missing mapped closure proof")
+    for root in roots:
+        (root / "parent.tsx").write_text(page.replace("title={title}", "title={title} run={function(){title()}}"))
+    proof = folder / "prop-links" / "opaque-handler.lean"
+    rejected = run("--emit-lean", "UNSUPPORTED", linked=True)
+    row, = rejected["binding"]["prop_links"]["analysis"]["matches"]
+    if row["deferred_calls"] != 1 or proof.exists():
+        raise RuntimeError("Linked policy accepted deferred call")
     for index, expression in enumerate(["inspect(title)", "title"]):
         code = 'import {inspect} from "library";\n' + page.replace("title={title}", f"title={{{expression}}}")
         if index:
@@ -524,4 +596,4 @@ export function Page(){ const {title}=read(); return <View title={title}/> }
     scan = rejected["binding"]["prop_links"]["analysis"]
     if proof.exists() or scan["matches"][0]["evaluation"] != "from_bindings" or not all(scan["gaps"]):
         raise RuntimeError("Partial argument coverage accepted")
-    print("Checked linked initializer calls, binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")
+    print("Checked deferred closure creation, live captures, callback completion, linked initializer calls, binding initialization, caller entry, fragment restrictions, JSX argument plans, proxy traces, React pass-through, changed reads, escapes and strict proof integrity")

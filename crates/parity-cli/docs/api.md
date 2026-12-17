@@ -124,18 +124,18 @@ Expect `mapped_bindings`. Each pair records the original and candidate identifie
 
 By default the proof can cover a subset of references. Choose one policy before the artifact flag. Apply the intended policy on recheck, even when the artifact came from another machine.
 
-| Policy                     | Requirements for success                                                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `--require-arguments`      | `from_bindings` everywhere with no recorded gaps or skipped inspections                                                     |
-| `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization                        |
-| `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization               |
-| `--require-linked-calls`   | All initialization checks, at least one initializer call, linked bodies for all of them and no assumed non-JSX caller calls |
+| Policy                     | Requirements for success                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--require-arguments`      | `from_bindings` everywhere with no recorded gaps or skipped inspections                                                                       |
+| `--require-entry`          | All argument checks and an `entry` path with no opaque actions after caller parameter initialization                                          |
+| `--require-initialization` | All argument checks, a binding plan on both sides and zero fragments on the path after modeled initialization                                 |
+| `--require-linked-calls`   | All initialization checks, at least one initializer call, linked bodies for all of them and no assumed non-JSX caller calls or deferred calls |
 
 The two path policies answer different questions. A leading `const {active} = useState()` can be a fragment for `entry` and a modeled binding for `initialization`. An unsupported parameter default can block initialization even when the body path is complete. Reports set `require_arguments` for both path policies and for linked calls. When `remaining_fragments` is missing on a mapped initialization, the entire remainder is an assumption. All four policies reject mapped matches. Callers outside the scan remain outside these guarantees. See [the exact discovery rules](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller).
 
 ### Read expression call evidence
 
-In `parity.prop-proof.v8`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+In `parity.prop-proof.v9`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
 
 | Field                      | Meaning                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -147,6 +147,35 @@ In `parity.prop-proof.v8`, inspect each object under `binding.prop_links.analysi
 The count includes calls on both sides of a conditional, even when only one branch can run. It is absent for `paired_values`. A zero count says nothing about opaque fragments, implicit getter calls or operations inside linked helpers. Inspect `initialization.plans[].declarations[].link` separately. The `--require-linked-calls` policy rejects a positive count. Other policies can prove agreement under corresponding external behavior. No policy here checks an installed package's implementation.
 
 The evaluator reads the function before either argument. A thrown `title` getter stops the array evaluation and the call. A falsy `active` skips the `detail` getter and supplies that falsy value in the array. Changing `&&` to `??` changes which inputs read `detail`. The proof rejects this edit without presuming a runtime type for `active`.
+
+### Follow a deferred callback
+
+Consider a handler that reads a property when the user clicks Save. Reuse the two `button.tsx` files from the walkthrough and replace both pages.
+
+```sh
+cat > "$work/before/page.tsx" <<'TS'
+import { Button } from "./button";
+export function Page(save, data) {
+  return <Button title="Save" onClick={function submit(event) {
+    return save(data.value, event);
+  }} />;
+}
+TS
+cp "$work/before/page.tsx" "$work/after/page.tsx"
+parity prove-props --require-initialization --emit-lean "$work/handler.lean" "$work/before" "$work/after" > "$work/handler.json"
+python3 - "$work/handler.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    site, = json.load(source)["binding"]["prop_links"]["analysis"]["matches"]
+handler = site["arguments"][0][1]["field"]["value"]["closure"]
+print(handler["name"], handler["arity"], site["closures"], site["deferred_calls"])
+print(handler["captures"], handler["body"])
+PY
+```
+
+Expect `submit 1 1 1`. During rendering the function captures the bindings of `save` and `data`. Neither the getter nor the call runs. At invocation, local index 0 holds `event`, index 1 reads the first captured binding and index 2 reads the second. The body resolves `save` before getting `data.value`. If the getter throws, it never calls `save`. Otherwise `returns: true` forwards the result. An expression statement or outer `void` discards a successful result and still propagates exceptions.
+
+The `captures` array contains emitted declaration ranges in first-use order. `code_sha256` binds the exact emitted function text, so even an innocuous edit can block this rule. `closures` and `deferred_calls` count syntax occurrences across the config and recorded entry actions, once per pair. The linked-call policy requires zero deferred calls. The [closure model](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller) assumes corresponding live cells and external effects. This proof cannot tell whether a browser dispatches an event or a save succeeds.
 
 ### Check an imported initializer
 

@@ -47,6 +47,10 @@ def caller_inventory(report):
             "assumed_expression_calls": {
                 "sites": sum(bool(item.get("assumed_expression_calls")) for item in matches),
                 "occurrences": sum(item.get("assumed_expression_calls", 0) for item in matches)},
+            "closures": {
+                "sites": sum(bool(item.get("closures")) for item in matches),
+                "occurrences": sum(item.get("closures", 0) for item in matches),
+                "deferred_calls": sum(item.get("deferred_calls", 0) for item in matches)},
             "initializer_calls": {
                 "linked": sum("linked" in link for link in links),
                 "unresolved": dict(Counter(link["unresolved"] for link in links if "unresolved" in link)),

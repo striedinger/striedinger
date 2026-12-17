@@ -1,6 +1,8 @@
 namespace Parity.PropLinks.Trace
 
 def machine (take stop : Nat) : Machine (List Key) Nat where
+  undef := 0
+  allocate s c := (s ++ [c.info.name, c.info.arity], s.length)
   literal := id
   read s slot := (s, .ok (if slot == 1 then take else 0))
   get s _ key := (s ++ [key], if key == stop then .error key else .ok (s.length + 1))
@@ -84,7 +86,6 @@ def inputs : Init.Inputs (List Key) Nat where
     read := fun s _ slot => (s ++ [slot], .ok slot)
     globalError := fun s => (s ++ [66], .ok 67)
     construct := fun s ctor msg => (s ++ [ctor], .ok msg) }
-  undef := 0
   isUndefined v := v == 0
   typeError s := (s ++ [90], 91)
   live s name := (s ++ [name.1], .ok (s.length + name.2))
@@ -125,7 +126,7 @@ def invokeHelper (body : Init.Body) :=
   Init.prepare (machine 0 0) inputs (effects 2) [] []
     [(.linked (7, 8) 1 body, .single)]
 
-def applyTo (op slot : Nat) : Expr := .call op (2, op) (.cons (.read slot) .nil)
+def applyTo (op slot : Nat) : Expr := .call op (some (2, op)) (.cons (.read slot) .nil)
 
 example : invokeHelper (.result (applyTo 3 4)) = ([7, 3, 4, 3], .ok [4]) := rfl
 example : invokeHelper (.guardError (applyTo 42 4) 40) = ([7, 42, 4, 42], .error 4) := rfl
@@ -145,7 +146,7 @@ example : walk falsyValue (effects 0) externalStep [] fallback = ([], .ok (.bypa
 example : walk (machine 99 0) (effects 0) externalStep [] fallback = ([], .ok .reached) := rfl
 example : walk (machine 0 0) (effects 0) externalStep [] fallback = ([], .ok .reached) := rfl
 
-def ordered : Expr := .call 10 (1, 2)
+def ordered : Expr := .call 10 (some (1, 2))
   (.cons (.get (.read 2) 5) (.cons (.array (.cons (.logical .andThen (.read 1)
     (.get (.read 2) 6)) (.cons (.logical .orElse (.read 1) (.get (.read 2) 7)) .nil))) .nil))
 
@@ -170,5 +171,51 @@ example : Init.linked steps = false := rfl
 example : Init.withoutCalls path = false := rfl
 example : Init.Independent [(.linked (7, 8) 1 (.result (.literal 4)), .single)] (path.drop 1) :=
   Init.independentCalls _ _ rfl rfl
+
+end Parity.PropLinks.Trace
+
+namespace Parity.PropLinks.Trace
+
+def callback (returns : Bool) : Template := ⟨72, 31, 1, returns⟩
+
+def callbackBody : Expr :=
+  .call 1 none (.cons (.read 0) (.cons (.get (.read 2) 7) .nil))
+
+def liveCallback (stop : Nat) : Machine (List Key) Nat :=
+  { record 1 stop with read := fun s i =>
+      (s ++ [i], if i == stop then .error i else .ok (i + s.length)) }
+
+def saved (stop : Nat) (returns : Bool) :=
+  close (liveCallback stop) (callback returns) [10, 20] callbackBody
+
+example : eval (liveCallback 10) [] (.closure (callback true) [10, 20] callbackBody) =
+    ([72, 1], .ok 0) := rfl
+example : eval (liveCallback 10) [72, 1] (.closure (callback true) [10, 20] callbackBody) =
+    ([72, 1, 72, 1], .ok 2) := rfl
+example : invokeClosure (liveCallback 0) (saved 0 true) [] [4, 66] =
+    ([10, 20, 7, 10, 4, 7], .ok 10) := rfl
+example : invokeClosure (liveCallback 0) (saved 0 true) [99] [4] =
+    ([99, 10, 20, 7, 11, 4, 7], .ok 11) := rfl
+example : invokeClosure (liveCallback 0) (saved 0 false) [] [] =
+    ([10, 20, 7, 10, 0, 7], .ok 0) := rfl
+example : invokeClosure (liveCallback 10) (saved 10 false) [] [4] =
+    ([10], .error 10) := rfl
+example : invokeClosure (liveCallback 7) (saved 7 false) [] [4] =
+    ([10, 20, 7], .error 7) := rfl
+example : invokeClosure (machine 0 0) (close (liveCallback 0) (callback false) [42]
+    (.call 1 none (.cons (.read 0) .nil))) [] [8] =
+    ([42, 42], .error 8) := rfl
+
+example : callbackLayout 1 [10, 20] callbackBody = true := rfl
+example : callbackLayout 1 [10] callbackBody = false := rfl
+example : callbackLayout 1 [10, 20, 30] callbackBody = false := rfl
+example : callbackLayout 1 [10, 10] callbackBody = false := rfl
+
+def handler (a b : Nat) : Config :=
+  .put 72 (.closure (callback true) [a,b] callbackBody) .empty
+
+example : covers [(10, 30)] (handler 10 20) (handler 30 40) = false := rfl
+example : MappedAgree [(10, 30), (20, 40)] (handler 10 20) (handler 30 40) [72] true :=
+  mapped _ _ _ _ _ rfl rfl rfl
 
 end Parity.PropLinks.Trace

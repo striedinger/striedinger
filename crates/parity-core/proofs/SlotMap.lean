@@ -24,6 +24,7 @@ mutual
     | .globalUndefined => .globalUndefined
     | .logical op l r => .logical op (renameExpr f l) (renameExpr f r)
     | .array xs => .array (renameValues f xs)
+    | .closure info slots body => .closure info (slots.map f) body
     | .call i name xs => .call (f i) name (renameValues f xs)
 
   def renameValues (f : Nat → Nat) : Values → Values
@@ -47,6 +48,7 @@ mutual
     | .globalUndefined => []
     | .logical _ l r => reads l ++ reads r
     | .array xs => valueReads xs
+    | .closure _ slots _ => slots
     | .call i _ xs => i :: valueReads xs
 
   def valueReads : Values → List Nat
@@ -59,6 +61,16 @@ mutual
     | .branch c a b t => reads c ++ configReads a ++ configReads b ++ configReads t
 end
 
+def callbackLayout (arity : Nat) (slots : List Nat) (body : Expr) : Bool :=
+  let used := reads body
+  independent (slots.zip slots) &&
+    used.all (fun i => decide (i < arity + slots.length)) &&
+    (List.range slots.length).all (fun i => used.contains (arity + i))
+
+def checkedClosure (info : Template) (slots : List Nat) (body : Expr)
+    (_ : callbackLayout info.arity slots body = true) : Expr :=
+  .closure info slots body
+
 def covers (slots : Slots) (a b : Config) : Bool :=
   let xs := configReads a
   let ys := configReads b
@@ -69,6 +81,27 @@ variable {S V A B : Type}
 
 def remap (m : Machine S V) (f : Nat → Nat) : Machine S V :=
   { m with read := fun s i => m.read s (f i) }
+
+theorem captureRename (m : Machine S V) (f : Nat → Nat) (slots : List Nat) :
+    capture m (slots.map f) = capture (remap m f) slots := by
+  induction slots with
+  | nil => rfl
+  | cons i rest ih => exact congrArg (List.cons (fun s => m.read s (f i))) ih
+
+theorem closeRename (m : Machine S V) (f : Nat → Nat) (info : Template)
+    (slots : List Nat) (body : Expr) :
+    close m info (slots.map f) body = close (remap m f) info slots body := by
+  unfold close
+  rw [captureRename]
+
+theorem invokeRename (m : Machine S V) (f : Nat → Nat) (info : Template)
+    (slots : List Nat) (body : Expr) (s : S) (args : List V) :
+    invokeClosure m (close m info (slots.map f) body) s args =
+    invokeClosure (remap m f) (close (remap m f) info slots body) s args := by
+  rw [closeRename]
+  rfl
+
+#print axioms invokeRename
 
 theorem nextSame {a b : Step S V A} {l r : S → A → Step S V B}
     (h : a = b) (k : ∀ t v, l t v = r t v) : next a l = next b r := by
@@ -110,6 +143,9 @@ mutual
     | array xs =>
       rw [renameExpr, eval, eval]
       exact nextSame (valuesRename m f s xs) (fun _ _ => rfl)
+    | closure info slots body =>
+      rw [renameExpr, eval, eval, closeRename]
+      rfl
     | call i name xs =>
       rw [renameExpr, eval, eval]
       exact nextSame rfl (fun t _ => nextSame (valuesRename m f t xs) (fun _ _ => rfl))

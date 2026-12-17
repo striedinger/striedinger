@@ -10,7 +10,7 @@ use super::{
     project::{self, ProjectFile},
 };
 use crate::{
-    evaluation::{Bytes, Config, assumed_calls},
+    evaluation::{Bytes, Config, Expressions},
     sha256,
 };
 use oxc_ast::{
@@ -65,8 +65,8 @@ struct Link {
     local: String,
     call_sha256: [String; 2],
     evaluation: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    assumed_expression_calls: Option<usize>,
+    #[serde(flatten)]
+    expressions: Option<Expressions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     arguments: Option<[Config; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -294,6 +294,19 @@ fn group_gap(left: &[Use], right: &[Use]) -> Option<&'static str> {
     }
 }
 
+fn expression_counts(
+    arguments: Option<&[Config; 2]>,
+    entry: Option<&[entry::Entry; 2]>,
+) -> Option<Expressions> {
+    let [config, _] = arguments?;
+    let mut counts = Expressions::default();
+    counts.config(config);
+    if let Some([path, _]) = entry {
+        path.count(&mut counts);
+    }
+    Some(counts)
+}
+
 fn pair_sites(
     out: &mut PropLinks,
     caller: &str,
@@ -389,9 +402,7 @@ fn pair_sites(
                 } else {
                     "paired_values"
                 },
-                assumed_expression_calls: arguments.as_ref().map(|[a, _]| {
-                    assumed_calls(a) + entry.as_ref().map_or(0, |[e, _]| e.assumed_calls())
-                }),
+                expressions: expression_counts(arguments.as_ref(), entry.as_ref()),
                 arguments,
                 slot_map,
                 initialization,
