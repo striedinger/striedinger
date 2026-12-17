@@ -68,7 +68,7 @@ export function bindings(data) {
 """
 EXPRESSIONS = """import {Button as View} from "./button.js";
 export function expressions(data, left, right) {
-    return <View same={left === right} different={left !== right} disabled={left?.disabled}
+    return <View same={left === right} different={left !== right} disabled={left?.disabled} nested={{ref:left}}
         title={`${data.first}|${data.last}`} active={Boolean(left)}
         label={data.format(data.input)} count={Math.round(data.count * 2)}
         click={left ? function play(){return data.play(right)} : function stop(){data.first; data.stop()}} />
@@ -799,6 +799,9 @@ export function Panel({data, enabled = true}) {
     row, = result["binding"]["prop_links"]["analysis"]["matches"]
     if (row["assumed_expression_calls"], row["deferred_calls"], row["allocation_only"], row["assumed_coercions"]) != (3, 1, 1, 3):
         raise RuntimeError("Incorrect call or conversion policy")
+    row["arguments"][0][0]["field"]["key"] = "ref"
+    if proofs.is_valid(result):
+        raise RuntimeError("Accepted a reserved key on the selected component")
     for marker in (b".interpolate", b".strictNotEqual", b".optionalGet", b".method", b".allocation", b".globalBoolean", b".multiply"):
         if marker not in proof.read_bytes().split(b"private def input0")[1]:
             raise RuntimeError("Operation missing from Lean inputs")

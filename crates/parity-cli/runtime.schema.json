@@ -962,7 +962,7 @@
           "additionalProperties": false
         },
         "object": {
-          "$ref": "#/$defs/argConfig"
+          "$ref": "#/$defs/nestedConfig"
         },
         "global_undefined": {
           "type": "object",
@@ -1422,7 +1422,7 @@
                 "maxLength": 256,
                 "pattern": "^[^0-9]",
                 "not": {
-                  "enum": ["key", "ref", "__proto__", "__source", "__self"]
+                  "enum": ["key", "__proto__", "__source", "__self"]
                 }
               },
               "value": {
@@ -1443,6 +1443,53 @@
               },
               "no": {
                 "$ref": "#/$defs/callbackConfig"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "nestedConfig": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 35,
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "properties": {
+          "field": {
+            "type": "object",
+            "required": ["key", "value"],
+            "properties": {
+              "key": {
+                "$ref": "urn:parity:emission:v1#/$defs/text",
+                "maxLength": 256,
+                "pattern": "^[^0-9]",
+                "not": {
+                  "enum": ["key", "__proto__", "__source", "__self"]
+                }
+              },
+              "value": {
+                "$ref": "#/$defs/argExpr"
+              }
+            },
+            "additionalProperties": false
+          },
+          "branch": {
+            "type": "object",
+            "required": ["test", "yes", "no"],
+            "properties": {
+              "test": {
+                "$ref": "#/$defs/argExpr"
+              },
+              "yes": {
+                "$ref": "#/$defs/nestedConfig"
+              },
+              "no": {
+                "$ref": "#/$defs/nestedConfig"
               }
             },
             "additionalProperties": false
