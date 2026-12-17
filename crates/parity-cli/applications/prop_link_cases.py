@@ -66,7 +66,16 @@ export function bindings(data) {
     return <View title={title} other={other} onClick={handler}/>;
 }
 """
+EXPRESSIONS = """import {Button as View} from "./button.js";
+export function expressions(data, left, right) {
+    return <View same={left === right} different={left !== right} disabled={left?.disabled}
+        title={`${data.first}|${data.last}`} active={Boolean(left)}
+        label={data.format(data.input)} count={Math.round(data.count * 2)}
+        click={left ? function play(){return data.play(right)} : function stop(){data.first; data.stop()}} />
+}
+"""
 DRIVER = """
+import {expressions} from "./expressions.js";
 import {bindings} from "./bindings.js";
 import {handlers} from "./handlers.js";
 import {replace} from "library";
@@ -321,6 +330,47 @@ for (const [fail, expected] of [
     const bunTrace = fail === "elision" ? "INndvndv" : expected.replace("ndnd", "ndvnd");
     assert.equal(trace, readsElision ? bunTrace : expected, fail);
 }
+{
+    const samples = [...values, Infinity, -Infinity, 1n, 1, "1", "", true, Symbol(), new Number(1)];
+    for (const a of samples) for (const b of samples) {
+        const props = expressions({first:"a",last:"b",format(){},count:2}, a, b).props;
+        const same = !Number.isNaN(a) && !Number.isNaN(b) &&
+            (Object.is(a,b) || (typeof a === "number" && typeof b === "number" && !a && !b));
+        assert.equal(props.same,same);
+        assert.equal(props.different,!same);
+        assert.equal(props.active,Boolean(a));
+    }
+    const order = ["optional","first","convert","last","method","argument","call","count"];
+    for (const stop of [...order,null]) {
+        const trace = [];
+        function step(k,v) {trace.push(k); if (stop===k) throw failure; return v;}
+        const input = {
+            get first() {return step("first",{[Symbol.toPrimitive](hint) {
+                assert.equal(hint,"string");
+                return step("convert","A");
+            }});},
+            get last() {return step("last","B");},
+            get format() {return step("method",function(x) {
+                assert.equal(this,input);
+                return step("call",x);
+            });},
+            get input() {return step("argument",7);},
+            get count() {return step("count",1.25);},
+            play(x) {assert.equal(this,input); return step("play",x);}
+        };
+        const render = () => expressions(input,{get disabled(){return step("optional",false);}},42).props;
+        if (stop) {
+            assert.throws(render,e => e === failure);
+            assert.deepEqual(trace,order.slice(0,order.indexOf(stop)+1));
+        } else {
+            const props=render();
+            assert.deepEqual(trace,order);
+            assert.deepEqual([props.title,props.label,props.count],["A|B",7,3]);
+            assert.equal(props.click(),42);
+            assert.deepEqual(trace,[...order,"play"]);
+        }
+    }
+}
 console.log(count);
 """
 
@@ -337,7 +387,8 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (root / "ordered.tsx").write_text(ORDERED)
         (root / "handlers.tsx").write_text(HANDLERS)
         (root / "bindings.tsx").write_text(BINDINGS)
-        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx", "source/handlers.tsx", "source/bindings.tsx"],
+        (root / "expressions.tsx").write_text(EXPRESSIONS)
+        config.write_text(json.dumps({"files": ["source/button.tsx", "source/parent.tsx", "source/initialized.tsx", "source/helpers.ts", "source/ordered.tsx", "source/handlers.tsx", "source/bindings.tsx", "source/expressions.tsx"],
                                       "compilerOptions": emission["properties"]["compiler"]["const"]["options"]}))
         subprocess.run(["pnpm", "exec", "tsc", "-p", config], check=True, timeout=60)
         out = root.parent / "out"
@@ -349,6 +400,7 @@ process.stdout.write(peers.resolve("react/package.json"));"""
         (root / "ordered.tsx").unlink()
         (root / "handlers.tsx").unlink()
         (root / "bindings.tsx").unlink()
+        (root / "expressions.tsx").unlink()
         package = out / "node_modules/library"
         package.mkdir()
         (package / "package.json").write_text('{"type":"module","exports":"./index.js"}')
@@ -364,7 +416,7 @@ process.stdout.write(peers.resolve("react/package.json"));"""
 def check_trace_model():
     models = ROOT / "crates/parity-core/proofs"
     source = b"".join((models / name).read_bytes() for name in ("DataProps.lean", "PropLinks.lean", "Evaluation.lean", "Arguments.lean", "Iterator.lean", "CallerEntry.lean", "SlotMap.lean", "Initialize.lean", "Captures.lean", "CallerFlow.lean"))
-    if hashlib.sha256(source).hexdigest() != "e5c7ec29340fcfc172f1937ebcc6dba3d22f128577f941b310b3f07bf0435423":
+    if hashlib.sha256(source).hexdigest() != "8eebf9ef318d6fbb7ddeebe7e770cb93a23b0282f9c9795e15c4d2b4aa7fcd35":
         raise ValueError("Unexpected argument model")
     trace = Path(__file__).with_name("argument-trace.lean").read_bytes()
     result = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=source + trace,
@@ -739,6 +791,23 @@ export function Panel({data, enabled = true}) {
         report = run("--check-lean", "UNSUPPORTED", flow=True)
         if any("capture_layout" in m for m in report["binding"]["prop_links"]["analysis"]["matches"]):
             raise RuntimeError("Accepted changed capture origin")
+    for root in roots:
+        (root / "parent.tsx").write_text(EXPRESSIONS)
+    proof = folder / "expressions.lean"
+    result = run("--emit-lean", "PROVEN_EQUIVALENT", flow=True)
+    run("--check-lean", "PROVEN_EQUIVALENT", flow=True)
+    row, = result["binding"]["prop_links"]["analysis"]["matches"]
+    if (row["assumed_expression_calls"], row["deferred_calls"], row["allocation_only"], row["assumed_coercions"]) != (3, 1, 1, 3):
+        raise RuntimeError("Incorrect call or conversion policy")
+    for marker in (b".interpolate", b".strictNotEqual", b".optionalGet", b".method", b".allocation", b".globalBoolean", b".multiply"):
+        if marker not in proof.read_bytes().split(b"private def input0")[1]:
+            raise RuntimeError("Operation missing from Lean inputs")
+    run("--check-lean", "UNSUPPORTED", linked=True)
+    for before, after in [("left === right", "left !== right"), ("data.format", "data.other"),
+                          ("left?.disabled", "left.disabled"), ("|", ":"), ("data.stop()", "data.other()")]:
+        (roots[1] / "parent.tsx").write_text(EXPRESSIONS.replace(before, after))
+        run("--check-lean", "UNSUPPORTED", flow=True)
+    print("Checked methods, comparisons, optional getters, templates, live globals and deferred allocations")
     print("Checked captures across changed callers, parameter order, live imports and shifted slots")
     print("Checked iterator steps, abrupt completion, close and hoisted function allocation")
     print("Checked changed caller flow, incoming definitions, guards, earlier effects and live imports")

@@ -47,6 +47,9 @@ def caller_inventory(report):
     return {"scope": "Direct named relative imports of detected components only. No Lean check or file credit.",
             "paired": len(matches), "sides": sides,
             "evaluation": dict(Counter(item["evaluation"] for item in matches)),
+            "configs_lowered_on_both_sides": sum(all(site["config_lowered"] for site in item["sites"]) for item in matches),
+            "allocation_only": sum(item.get("allocation_only", 0) for item in matches),
+            "assumed_coercions": sum(item.get("assumed_coercions", 0) for item in matches),
             "flow": sum("flow" in item for item in matches),
             "capture_layout": {
                 "sites": len(layouts),

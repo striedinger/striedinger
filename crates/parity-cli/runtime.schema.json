@@ -877,7 +877,16 @@
     },
     "propSite": {
       "type": "object",
-      "required": ["import", "specifier", "factory", "call", "config", "supplied", "reference"],
+      "required": [
+        "import",
+        "specifier",
+        "factory",
+        "call",
+        "config",
+        "supplied",
+        "reference",
+        "config_lowered"
+      ],
       "properties": {
         "import": {
           "$ref": "#/$defs/asyncSpan"
@@ -899,6 +908,9 @@
         },
         "reference": {
           "$ref": "#/$defs/asyncSpan"
+        },
+        "config_lowered": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -1036,6 +1048,174 @@
             }
           },
           "additionalProperties": false
+        },
+        "optional_get": {
+          "type": "object",
+          "required": ["base", "key"],
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "key": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "additionalProperties": false
+        },
+        "binary": {
+          "type": "object",
+          "required": ["op", "left", "right"],
+          "properties": {
+            "op": {
+              "enum": [
+                "strict_equal",
+                "strict_not_equal",
+                "greater_than",
+                "computed_get",
+                "multiply",
+                "divide",
+                "add"
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "right": {
+              "$ref": "#/$defs/argExpr"
+            }
+          },
+          "additionalProperties": false
+        },
+        "method": {
+          "type": "object",
+          "required": ["receiver", "key", "arguments"],
+          "properties": {
+            "receiver": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "key": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "arguments": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/$defs/argExpr"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "template": {
+          "type": "object",
+          "required": ["head", "parts"],
+          "properties": {
+            "head": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "parts": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "required": ["value", "tail"],
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/argExpr"
+                  },
+                  "tail": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "apply": {
+          "type": "object",
+          "required": ["callee", "arguments"],
+          "properties": {
+            "callee": {
+              "$ref": "#/$defs/argExpr"
+            },
+            "arguments": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/$defs/argExpr"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "global_boolean": {
+          "type": "object",
+          "required": [],
+          "properties": {},
+          "additionalProperties": false
+        },
+        "global_math": {
+          "type": "object",
+          "required": [],
+          "properties": {},
+          "additionalProperties": false
+        },
+        "allocation": {
+          "type": "object",
+          "required": [
+            "name",
+            "code_sha256",
+            "arity",
+            "asynchronous",
+            "method",
+            "captures",
+            "globals"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "code_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "arity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "asynchronous": {
+              "type": "boolean"
+            },
+            "method": {
+              "type": "boolean"
+            },
+            "captures": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/asyncSpan"
+              },
+              "maxItems": 16,
+              "uniqueItems": true
+            },
+            "globals": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -1047,7 +1227,7 @@
       "properties": {
         "literal": {
           "type": "string",
-          "maxLength": 256,
+          "maxLength": 1024,
           "minLength": 1
         },
         "get": {
@@ -1128,6 +1308,94 @@
               "maxItems": 8,
               "items": {
                 "$ref": "#/$defs/callbackExpr"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "optional_get": {
+          "type": "object",
+          "required": ["base", "key"],
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/callbackExpr"
+            },
+            "key": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "additionalProperties": false
+        },
+        "binary": {
+          "type": "object",
+          "required": ["op", "left", "right"],
+          "properties": {
+            "op": {
+              "enum": [
+                "strict_equal",
+                "strict_not_equal",
+                "greater_than",
+                "computed_get",
+                "multiply",
+                "divide",
+                "add"
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/callbackExpr"
+            },
+            "right": {
+              "$ref": "#/$defs/callbackExpr"
+            }
+          },
+          "additionalProperties": false
+        },
+        "method": {
+          "type": "object",
+          "required": ["receiver", "key", "arguments"],
+          "properties": {
+            "receiver": {
+              "$ref": "#/$defs/callbackExpr"
+            },
+            "key": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "arguments": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/$defs/callbackExpr"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "template": {
+          "type": "object",
+          "required": ["head", "parts"],
+          "properties": {
+            "head": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "parts": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "required": ["value", "tail"],
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/callbackExpr"
+                  },
+                  "tail": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                },
+                "additionalProperties": false
               }
             }
           },
@@ -1622,7 +1890,9 @@
       "properties": {
         "capture_layout": {
           "type": "array",
-          "items": { "$ref": "#/$defs/captureLayout" },
+          "items": {
+            "$ref": "#/$defs/captureLayout"
+          },
           "minItems": 2,
           "maxItems": 2
         },
@@ -1756,17 +2026,17 @@
         "assumed_expression_calls": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 224
+          "maximum": 384
         },
         "closures": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 224
+          "maximum": 384
         },
         "deferred_calls": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 224
+          "maximum": 384
         },
         "flow": {
           "type": "array",
@@ -1785,6 +2055,16 @@
             },
             "additionalProperties": false
           }
+        },
+        "allocation_only": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 384
+        },
+        "assumed_coercions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 384
         }
       },
       "dependentSchemas": {
@@ -1797,7 +2077,10 @@
                     "actions": {
                       "contains": {
                         "properties": {
-                          "operation": { "type": "object", "required": ["hoist"] }
+                          "operation": {
+                            "type": "object",
+                            "required": ["hoist"]
+                          }
                         }
                       }
                     }
@@ -1806,7 +2089,22 @@
               }
             }
           },
-          "then": { "required": ["capture_layout"] }
+          "then": {
+            "required": ["capture_layout"]
+          }
+        },
+        "arguments": {
+          "properties": {
+            "sites": {
+              "items": {
+                "properties": {
+                  "config_lowered": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "additionalProperties": false,
@@ -1818,7 +2116,14 @@
         }
       },
       "then": {
-        "required": ["arguments", "assumed_expression_calls", "closures", "deferred_calls"],
+        "required": [
+          "arguments",
+          "assumed_expression_calls",
+          "closures",
+          "deferred_calls",
+          "allocation_only",
+          "assumed_coercions"
+        ],
         "properties": {
           "slot_map": false,
           "initialization": {
@@ -1843,7 +2148,9 @@
             "slot_map",
             "assumed_expression_calls",
             "closures",
-            "deferred_calls"
+            "deferred_calls",
+            "allocation_only",
+            "assumed_coercions"
           ],
           "properties": {
             "initialization": {
@@ -1866,7 +2173,14 @@
             }
           },
           "then": {
-            "required": ["flow", "assumed_expression_calls", "closures", "deferred_calls"],
+            "required": [
+              "flow",
+              "assumed_expression_calls",
+              "closures",
+              "deferred_calls",
+              "allocation_only",
+              "assumed_coercions"
+            ],
             "properties": {
               "slot_map": false,
               "initialization": false
@@ -1880,7 +2194,9 @@
               "initialization": false,
               "assumed_expression_calls": false,
               "closures": false,
-              "deferred_calls": false
+              "deferred_calls": false,
+              "allocation_only": false,
+              "assumed_coercions": false
             }
           }
         }
@@ -1947,7 +2263,7 @@
         },
         "assumptions": {
           "const": [
-            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Named expression calls assume corresponding terminating call transitions, including effects, identity and throws, with undefined receiver. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flat array patterns assume corresponding GetIterator, cached next calls, result tests, property access, GetMethod, return calls and TypeErrors, including effects and throws. Use the same elision behavior on both sides, either skipping value per ECMAScript or reading it as observed in Bun 1.4.5. Hoisted functions allocate corresponding fresh opaque values and are not invoked during the path. Capture layouts compare binding origins, named imports and global names. They assume corresponding external environments and do not prove cell values or function behavior. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
+            "Standard strict ESM and recorded imports. Corresponding live dependencies, globals and external choices. Mapped argument proofs assume corresponding read transitions. Initialization derives local reads and assumes matching live imports, primitive operations and any explicitly uncovered remainder. Linked calls assume successful module initialization, stable direct exports, corresponding module captures, external calls, globals and constructors. Unresolved zero-argument calls still require corresponding behavior. Shared transitions for reads, getters, fresh objects and dense arrays, JSX and const initialization. Identifier calls use undefined receivers. Methods preserve their base. Assume corresponding terminating calls, global Boolean and Math reads, IsStrictlyEqual, arithmetic, relational comparison, computed access and template conversions, including identity, effects and throws. Allocation-only functions assume corresponding environments and fresh identities without body verification. Mutable let reads require corresponding live transitions and cannot derive flow. Fresh ordinary function identities and prototypes correspond. Closure cells capture lexical environments without reading values until invocation. Ordinary callback calls assume corresponding terminating transitions for invoked values, including effects, identity and throws. Package implementations are not verified. Flat array patterns assume corresponding GetIterator, cached next calls, result tests, property access, GetMethod, return calls and TypeErrors, including effects and throws. Use the same elision behavior on both sides, either skipping value per ECMAScript or reading it as observed in Bun 1.4.5. Hoisted functions allocate corresponding fresh opaque values. Any subsequent call requires an assumed transition. Capture layouts compare binding origins, named imports and global names. They assume corresponding external environments and do not prove cell values or function behavior. Flow derives immutable local values in order and assumes corresponding live import and global undefined reads. Every listed fragment requires corresponding state transitions and completions. Exclude engine-specific diagnostic text.",
             "Production React jsx and jsxs pass an ordinary keyless config through. No prototype changes, defaultProps, cloning, mutation, intercepted dispatch or prop substitution before invocation.",
             "Same continuation for unchanged code, with corresponding states and identities. No other use exposes the modified declarations.",
             "Exclude source, locations, stack frames, instrumentation, allocation, timing, resources and weak reachability."
@@ -1961,10 +2277,10 @@
           ]
         },
         "model_sha256": {
-          "const": "e5c7ec29340fcfc172f1937ebcc6dba3d22f128577f941b310b3f07bf0435423"
+          "const": "8eebf9ef318d6fbb7ddeebe7e770cb93a23b0282f9c9795e15c4d2b4aa7fcd35"
         },
         "schema_version": {
-          "const": "parity.prop-links.v12"
+          "const": "parity.prop-links.v13"
         },
         "checked_during_emission": {
           "const": false
@@ -1980,10 +2296,10 @@
             "spreads": 8,
             "choices": 3,
             "references_per_side": 512,
-            "argument_nodes": 96,
+            "argument_nodes": 256,
             "caller_literal_bytes": 1024,
             "literal_bytes_per_node": 256,
-            "argument_depth": 12,
+            "argument_depth": 24,
             "call_arguments": 8,
             "array_elements": 32,
             "pattern_elements": 16,

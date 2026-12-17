@@ -8,6 +8,14 @@ pub(super) fn claim<'a>(
     script: &mut String,
 ) -> (String, String) {
     for (side, label, config) in [(0, "A", "input"), (1, "B", "output")] {
+        if side == 1
+            && ["flow", "entry", "arguments"]
+                .iter()
+                .all(|key| item[*key][0] == item[*key][1])
+        {
+            writeln!(script, "private def flowB{i} := flowA{i}").expect("shared flow");
+            continue;
+        }
         let plan = &item["flow"][side];
         let mut slots = Vec::new();
         let parameters = plan["parameters"]

@@ -2,6 +2,19 @@ namespace Parity.PropLinks.Trace
 
 def machine (take stop : Nat) : Machine (List Key) Nat where
   undef := 0
+  globalMath s := (s ++ [92], .ok 92)
+  add s a b := (s ++ [95], .ok (a + b))
+  multiply s a b := (s ++ [93], .ok (a * b))
+  divide s a b := (s ++ [94], .ok (a / b))
+  strictEqual a b := a == b
+  greaterThan s a b := (s ++ [90], .ok (if a > b then 1 else 0))
+  computedGet s a b := (s ++ [91,a,b], .ok b)
+  segment := id
+  toString s v := (s ++ [80,v], if stop == 80 then .error v else .ok v)
+  concat a b := a * 10 + b
+  globalBoolean s := (s ++ [85], .ok 85)
+  method s receiver f vs := (s ++ [86,receiver,f] ++ vs, .ok f)
+  allocation s info cells := (s ++ [87,info.name,cells.length], 87)
   allocate s c := (s ++ [c.info.name, c.info.arity], s.length)
   literal := id
   read s slot := (s, .ok (if slot == 1 then take else 0))
@@ -329,5 +342,36 @@ example : Flow.compile { bindings 20 30 with path := [
 example : Flow.compile { bindings 20 30 with path := [
     ⟨.declaration, 3, 10, .hoist 40 (hoisted 30 .globalName)⟩,
     ⟨.declaration, 11, 12, .storeSlot 30 (.read 30)⟩] } = none := rfl
+
+end Parity.PropLinks.Trace
+
+namespace Parity.PropLinks.Trace
+
+def compared (op : Binary) : Expr := .binary op (.read 2) (.read 1)
+example : eval (record 2 0) [] (compared .strictEqual) = ([2,1],.ok 1) := rfl
+example : eval (record 2 0) [] (compared .strictNotEqual) = ([2,1],.ok 0) := rfl
+example : eval (record 2 2) [] (compared .strictEqual) = ([2],.error 2) := rfl
+example : eval (record 2 1) [] (compared .strictNotEqual) = ([2,1],.error 1) := rfl
+example : eval (record 3 0) [] (compared .computedGet) = ([2,1,91,2,3],.ok 3) := rfl
+example : eval (record 3 1) [] (compared .computedGet) = ([2,1],.error 1) := rfl
+example : eval (record 0 7) [] (.optionalGet (.read 1) 7) = ([1],.ok 0) := rfl
+example : eval (record 5 7) [] (.optionalGet (.read 1) 7) = ([1,7],.error 7) := rfl
+example : eval (record 0 1) [] (.optionalGet (.read 1) 7) = ([1],.error 1) := rfl
+
+def templateText : Expr := .interpolate (.interpolate (.segment 1) (.read 2) 3) (.read 4) 5
+example : eval (record 0 0) [] templateText = ([2,80,2,4,80,4],.ok 12345) := rfl
+example : eval (record 0 80) [] templateText = ([2,80,2],.error 2) := rfl
+example : eval (record 0 4) [] templateText = ([2,80,2,4],.error 4) := rfl
+
+def invokeMethod : Expr := .method (.read 2) 3 (.cons (.read 4) (.cons (.read 5) .nil))
+example : eval (record 1 0) [] invokeMethod = ([2,3,4,5,86,2,3,4,5],.ok 3) := rfl
+example : eval (record 1 3) [] invokeMethod = ([2,3],.error 3) := rfl
+example : eval (record 1 4) [] invokeMethod = ([2,3,4],.error 4) := rfl
+example : eval (record 1 0) [] (.applyValue .globalBoolean (.cons (.read 2) .nil)) =
+    ([85,2,85,2],.ok 85) := rfl
+example : eval (record 1 2) [] (.allocation ⟨6,8,0,false,true,[]⟩ [2,3]) =
+    ([87,6,2],.ok 87) := rfl
+example : eval (record 1 0) [] (.method .globalMath 9 (.cons (compared .multiply) .nil)) =
+    ([92,9,2,1,93,86,92,9,2],.ok 9) := rfl
 
 end Parity.PropLinks.Trace

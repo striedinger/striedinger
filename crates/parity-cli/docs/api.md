@@ -203,22 +203,37 @@ Keep the page above on both sides. Insert `export const version = 2;` before the
 2. Find the matching `slot` in that side's `locals`. The `kind` is `constant`. The zero-based `index` counts body statements for constants and functions, or parameters for a parameter binding. The `offset` locates the identifier inside its declaration in UTF-8 bytes.
 3. Compare the origins across sides. Swapping `title` and `detail` in the pattern changes the captured position even if the function text stays identical. The flow policy blocks that edit. For an imported target, changing the source module or export also invalidates the layout.
 
-A layout can be present without `flow`. It says which binding a function captures, leaving the binding's runtime value and later invocation open. Check `flow` separately when you need the path from caller arguments. Neither field certifies an event handler's behavior. Regenerate older artifacts for the v12 nested report.
+A layout can be present without `flow`. It says which binding a function captures, leaving the binding's runtime value and later invocation open. Check `flow` separately when you need the path from caller arguments. Neither field certifies an event handler's behavior. Regenerate older artifacts for the v13 nested report.
 
 ### Read expression call evidence
 
-In `parity.prop-proof.v12`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
+In `parity.prop-proof.v13`, inspect each object under `binding.prop_links.analysis.matches`. For a prop such as `title={format(data.title, [active && data.detail])}`, the first field's `arguments[0][0].field.value.call` records the original call. Use `arguments[1]` for the candidate.
 
 | Field                      | Meaning                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `call.slot`                | Half-open UTF-8 byte range of the callee binding in emitted JavaScript                                                |
 | `call.binding`             | Imported `specifier` and `export` after resolving any local alias                                                     |
 | `call.arguments`           | Expressions in source order. An `array` contains its element plans. A `logical` node carries `op`, `left` and `right` |
-| `assumed_expression_calls` | Count on the match of non-JSX named calls in the config and recorded caller path, counted once across the pair        |
+| `assumed_expression_calls` | Count on the match of render-time non-JSX calls in the config and recorded caller path, counted once across the pair  |
 
 The count includes calls on both sides of a conditional, even when only one branch can run. It is absent for `paired_values`. A zero count says nothing about opaque fragments, implicit getter calls or operations inside linked helpers. Inspect `initialization.plans[].declarations[].link` separately. The `--require-linked-calls` policy rejects a positive count. Other policies can prove agreement under corresponding external behavior. No policy here checks an installed package's implementation.
 
 The evaluator reads the function before either argument. A thrown `title` getter stops the array evaluation and the call. A falsy `active` skips the `detail` getter and supplies that falsy value in the array. Changing `&&` to `??` changes which inputs read `detail`. The proof rejects this edit without presuming a runtime type for `active`.
+
+### Diagnose an expression gap
+
+First inspect `sites[0].config_lowered` and `sites[1].config_lowered`. A false value means the compiler could not lower that version within the supported subset and budgets. Two true values with `evaluation: "paired_values"` mean that both expressions lowered but the comparison still assumes matching field values. Check the enclosing declarations and paths. A `flow` field is the stronger evidence that starts at caller arguments.
+
+For ``title={`${user?.name}: ${format(count)}`}``, the `template` plan evaluates `user?.name` once, converts that result to a string, then evaluates `format(count)`. If conversion throws, the call never happens. A method such as `formatter.format(count)` additionally records its receiver. Neither call implies that Parity verified the implementation of `format`.
+
+| Counter                    | What to review                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `assumed_expression_calls` | Imported, local, global and method calls during evaluation, excluding JSX factories                     |
+| `assumed_coercions`        | Template substitutions, computed lookups and arithmetic or relational operations that may run user code |
+| `deferred_calls`           | Calls recorded inside callbacks with a modeled body                                                     |
+| `allocation_only`          | Functions whose creation and captures are modeled while execution remains outside the proof             |
+
+These are static counts, including untaken branches. `--require-linked-calls` rejects a nonzero value in any row. Even a zero count leaves getters and other [documented transitions](../../parity-core/docs/emission.md#prove-the-binding-move-for-a-particular-jsx-caller) as assumptions.
 
 ### Follow a deferred callback
 

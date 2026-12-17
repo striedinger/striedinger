@@ -1,12 +1,13 @@
 mod closure;
 use closure::Procedure;
+mod operations;
 mod reads;
 mod shape;
 use super::{
     continuations::range,
     emitted_jsx::{imported, name},
 };
-use crate::evaluation::{Call, Config, Expr, Logic, Named, Part};
+use crate::evaluation::{Config, Expr, Logic, Named, Part};
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
     CallExpression, Expression, LogicalExpression, ObjectExpression, ObjectPropertyKind,
@@ -56,7 +57,7 @@ pub(super) fn config(
         context: Context::Caller(frame),
         sem,
         boundary: obj.span.start,
-        remaining: 96,
+        remaining: 256,
     };
     let plan = lower.object(obj, 0)?;
     let Context::Caller(frame) = lower.context else {
@@ -83,11 +84,7 @@ impl<'a> Lower<'a> {
         }
     }
 
-    fn read(
-        &mut self,
-        expr: &Expression<'_>,
-        id: &oxc_ast::ast::IdentifierReference<'_>,
-    ) -> Option<Expr> {
+    fn read(&mut self, id: &oxc_ast::ast::IdentifierReference<'_>) -> Option<Expr> {
         let scope = self.sem.scoping();
         let symbol = scope.get_reference(id.reference_id.get()?).symbol_id();
         if let Some(proc) = &self.procedure {
@@ -106,11 +103,17 @@ impl<'a> Lower<'a> {
         match &mut self.context {
             Context::Closed => return None,
             Context::Caller(frame) => {
+                if symbol.is_none() && id.name == "Math" {
+                    return Some(Expr::GlobalMath {});
+                }
+                if symbol.is_none() && id.name == "Boolean" {
+                    return Some(Expr::GlobalBoolean {});
+                }
                 if symbol.is_none() && id.name == "undefined" {
                     return Some(Expr::GlobalUndefined {});
                 }
                 if let Some(f) = frame
-                    && f.record(self.sem, expr).is_none()
+                    && f.record(self.sem, id).is_none()
                 {
                     *frame = None;
                 }
@@ -132,12 +135,25 @@ impl<'a> Lower<'a> {
         }
         let symbol = symbol?;
         let span = scope.symbol_span(symbol);
-        (span.end <= self.boundary
-            && scope.symbol_redeclarations(symbol).is_empty()
-            && !scope
-                .get_resolved_references(symbol)
-                .any(oxc_semantic::Reference::is_write))
-        .then_some(())?;
+        if span.end > self.boundary || !scope.symbol_redeclarations(symbol).is_empty() {
+            return None;
+        }
+        if scope
+            .get_resolved_references(symbol)
+            .any(oxc_semantic::Reference::is_write)
+        {
+            let Context::Caller(frame) = &mut self.context else {
+                return None;
+            };
+            let declaration = self.sem.symbol_declaration(symbol);
+            if self.procedure.is_some()
+                || !matches!(self.sem.nodes().parent_kind(declaration.id()),AstKind::VariableDeclaration(d)
+                if d.kind==oxc_ast::ast::VariableDeclarationKind::Let)
+            {
+                return None;
+            }
+            *frame = None;
+        }
         let slot = range(span);
         match &mut self.procedure {
             None => Some(Expr::Read(slot)),
@@ -147,7 +163,7 @@ impl<'a> Lower<'a> {
 
     fn enter(&mut self, depth: usize) -> Option<()> {
         self.remaining = self.remaining.checked_sub(1)?;
-        (depth <= 12).then_some(())
+        (depth <= 24).then_some(())
     }
 
     pub(super) fn expr(&mut self, expr: &Expression<'_>, depth: usize) -> Option<Expr> {
@@ -155,7 +171,7 @@ impl<'a> Lower<'a> {
         let expr = expr.without_parentheses();
         let d = depth + 1;
         match expr {
-            Expression::Identifier(id) => self.read(expr, id),
+            Expression::Identifier(id) => self.read(id),
             Expression::StringLiteral(_)
             | Expression::BooleanLiteral(_)
             | Expression::NumericLiteral(_)
@@ -179,7 +195,7 @@ impl<'a> Lower<'a> {
             }
             Expression::ComputedMemberExpression(m) if !m.optional => {
                 let Expression::StringLiteral(key) = m.expression.without_parentheses() else {
-                    return None;
+                    return self.extension(expr, d);
                 };
                 let key = key.value.as_str()?;
                 (key.len() <= 256).then_some(())?;
@@ -197,7 +213,7 @@ impl<'a> Lower<'a> {
                 no: Box::new(self.expr(&c.alternate, d)?),
             }),
             Expression::ObjectExpression(obj) => {
-                Shape::supplied(obj)?;
+                Shape::nested(obj)?;
                 Some(Expr::Object(self.object(obj, d)?))
             }
             Expression::LogicalExpression(l) => Some(Expr::Logical {
@@ -214,37 +230,7 @@ impl<'a> Lower<'a> {
                 Some(Expr::Array(items))
             }
             Expression::CallExpression(call) => self.call(call, d),
-            _ => None,
-        }
-    }
-
-    fn call(&mut self, call: &CallExpression<'_>, depth: usize) -> Option<Expr> {
-        if call.optional
-            || call.arguments.len() > 8
-            || !matches!(call.callee.without_parentheses(), Expression::Identifier(_))
-        {
-            return None;
-        }
-        let callee = self.expr(&call.callee, depth)?;
-        let arguments = call
-            .arguments
-            .iter()
-            .map(|a| self.expr(a.as_expression()?, depth))
-            .collect::<Option<Vec<_>>>()?;
-        match callee {
-            Expr::Local(index) => Some(Expr::Invoke { index, arguments }),
-            Expr::Read(slot) if !arguments.is_empty() => {
-                let binding = direct(self.sem, call)?;
-                if binding.factory() && !matches!(arguments.as_slice(), [_, Expr::Object(_)]) {
-                    return None;
-                }
-                Some(Expr::Call(Box::new(Call {
-                    slot,
-                    binding,
-                    arguments,
-                })))
-            }
-            _ => None,
+            _ => self.extension(expr, d),
         }
     }
 
@@ -267,7 +253,16 @@ impl<'a> Lower<'a> {
                 ObjectPropertyKind::SpreadProperty(p) => {
                     parts.extend(self.spread(&p.argument, depth + 1)?);
                 }
-                ObjectPropertyKind::MethodProperty(_) => return None,
+                ObjectPropertyKind::MethodProperty(m) => {
+                    if depth == 0 || m.kind != oxc_ast::ast::ObjectMethodKind::Method {
+                        return None;
+                    }
+                    let key = name(&m.key)?;
+                    parts.push(Part::Field {
+                        key: key.to_owned(),
+                        value: self.method(&m.value, key, m.span, depth + 1)?,
+                    });
+                }
             }
         }
         Some(parts)

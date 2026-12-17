@@ -33,6 +33,14 @@ impl Shape {
         }
     }
 
+    pub(super) fn nested(obj: &ObjectExpression<'_>) -> Option<Self> {
+        Budget {
+            nested: true,
+            ..Budget::default()
+        }
+        .object(obj, &mut BTreeSet::new())
+    }
+
     pub(in crate::frontend) fn supplied(obj: &ObjectExpression<'_>) -> Option<Self> {
         Budget::default().object(obj, &mut BTreeSet::new())
     }
@@ -40,6 +48,7 @@ impl Shape {
 
 #[derive(Default)]
 struct Budget {
+    nested: bool,
     spreads: usize,
     choices: usize,
     fields: usize,
@@ -55,12 +64,21 @@ impl Budget {
         let mut keys = vec![];
         for item in &obj.properties {
             match item {
-                ObjectPropertyKind::ObjectProperty(p) => {
-                    let key = name(&p.key)?;
+                ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
+                    let key = match item {
+                        ObjectPropertyKind::ObjectProperty(p) => name(&p.key)?,
+                        ObjectPropertyKind::MethodProperty(p)
+                            if self.nested && p.kind == oxc_ast::ast::ObjectMethodKind::Method =>
+                        {
+                            name(&p.key)?
+                        }
+                        _ => return None,
+                    };
                     self.fields += 1;
                     if self.fields > 32
                         || key.starts_with(|c: char| c.is_ascii_digit())
-                        || matches!(key, "key" | "ref" | "__self" | "__source")
+                        || (!self.nested && key == "ref")
+                        || matches!(key, "key" | "__self" | "__source")
                         || !seen.insert(key)
                     {
                         return None;
@@ -73,7 +91,7 @@ impl Budget {
                         .append(Shape::Fields(std::mem::take(&mut keys)))
                         .append(self.source(&p.argument, seen)?);
                 }
-                _ => return None,
+                ObjectPropertyKind::SpreadProperty(_) => return None,
             }
         }
         Some(shape.append(Shape::Fields(keys)))
