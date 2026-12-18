@@ -60,14 +60,7 @@ pub(super) fn witness(report: &mut Json, outputs: &[Snapshot; 2]) -> Result<bool
         let Some(right) = outputs[1].files.get(path) else {
             continue;
         };
-        if left.digest == right.digest
-            || left.path != right.path
-            || !(0..2).all(|i| {
-                let entry = &report["graph"]["trees"][i][path];
-                entry["barriers"].as_array().is_some_and(Vec::is_empty)
-                    && entry["requests"].as_array().is_some_and(Vec::is_empty)
-            })
-        {
+        if !eligible(report, path, left, right) {
             continue;
         }
         let sources = [left.source()?.text, right.source()?.text];
@@ -77,4 +70,14 @@ pub(super) fn witness(report: &mut Json, outputs: &[Snapshot; 2]) -> Result<bool
         }
     }
     Ok(false)
+}
+
+pub(super) fn eligible(report: &Json, path: &str, left: &super::File, right: &super::File) -> bool {
+    left.digest != right.digest
+        && left.path == right.path
+        && (0..2).all(|i: usize| {
+            let entry = &report["graph"]["trees"][i][path];
+            entry["barriers"].as_array().is_some_and(Vec::is_empty)
+                && entry["requests"].as_array().is_some_and(Vec::is_empty)
+        })
 }

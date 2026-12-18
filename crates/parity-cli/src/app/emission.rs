@@ -15,6 +15,7 @@ mod keys;
 mod loading;
 mod pairs;
 pub(in crate::app) mod probes;
+mod producer_effects;
 mod producers;
 mod replay;
 mod routes;

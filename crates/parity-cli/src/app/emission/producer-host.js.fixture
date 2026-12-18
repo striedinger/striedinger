@@ -1,0 +1,103 @@
+function hostFor(test) {
+  "use strict";
+  const token = Object.freeze(Object.create(null));
+  const events = [];
+  const push = Function.call.bind(Array.prototype.push);
+  const stringify = JSON.stringify;
+  function record(event) {
+    if (events.length >= 32) throw new Error("Host event budget exceeded");
+    push(events, event);
+  }
+  function install(key,value) {
+    if (key in globalThis) throw new Error("Conflicting global");
+    Object.defineProperty(globalThis,key,{value});
+  }
+  if ("clipboard" in test.host) {
+    const clipboard = {
+      async writeText(value) {
+        if (this !== clipboard || value !== "sample") throw new Error();
+        record("write_text");
+        if (test.host.clipboard === "rejected") throw token;
+      }
+    };
+    install("navigator",test.host.clipboard === "missing" ? {} : {clipboard});
+    install("HTMLElement",class {});
+    const area = {
+      style:{},
+      setAttribute(){},
+      select(){record("select")},
+      remove(){record("remove")}
+    };
+    install("document",{
+      activeElement:null,
+      body:{append(node){if (node !== area) throw new Error(); record("append")}},
+      createElement(name){if(name !== "textarea")throw new Error();record("create");return area},
+      execCommand(name){if(name !== "copy")throw new Error();record("copy");return true}
+    });
+  } else {
+    for(const global of test.globals) {
+      const methods = new Map();
+      const service = new Proxy(Object.create(null), {
+        get(target,property) {
+          record({read:{global,property}});
+          if(test.host.service === "throw_on_read")throw token;
+          if(!methods.has(property))methods.set(property,async function(...args){
+            if(this !== service)throw new Error();
+            record({call:{global,property,arguments:args}});
+            if(test.host.service === "reject")throw token;
+            return true;
+          });
+          return methods.get(property);
+        }
+      });
+      install(global,service);
+    }
+  }
+  return {token,finish:()=>stringify(events)};
+}
+
+function settlement(vm,promise,host) {
+  const state=vm.getPromiseState(promise);
+  if(state.type==="pending"||state.notAPromise)return null;
+  if(state.type==="rejected"){
+    using error=state.error;
+    using token=vm.getProp(host,"token");
+    return vm.sameValue(error,token)?"rejected_token":null;
+  }
+  using value=state.value;
+  if(vm.sameValue(value,vm.true))return "fulfilled_true";
+  if(vm.sameValue(value,vm.false))return "fulfilled_false";
+  if(vm.sameValue(value,vm.undefined))return "fulfilled_undefined";
+  return null;
+}
+
+function observeProducer(source,plan,test) {
+  const guest=context();
+  using vm=guest.vm;
+  const input=JSON.stringify({globals:test.globals,host:test.host});
+  using host=vm.evalCode("("+hostFor.toString()+")("+input+")");
+  if(host.error)return null;
+  using entry=vm.evalCode(source,"entry.mjs",{type:"module"});
+  if(entry.error||vm.runtime.hasPendingJob())return null;
+  using fn=vm.getProp(entry.value,plan.export);
+  if(vm.typeof(fn)!=="function")return null;
+  using sample=vm.newString("sample");
+  using call=vm.callFunction(fn,vm.undefined,...plan.inputs.map(()=>sample));
+  if(call.error)return null;
+  using drain=vm.runtime.executePendingJobs(16);
+  if(drain.error||guest.interrupted()||vm.runtime.hasPendingJob())return null;
+  const completion=settlement(vm,call.value,host.value);
+  if(!completion)return null;
+  using finish=vm.getProp(host.value,"finish");
+  using result=vm.callFunction(finish,vm.undefined);
+  if(result.error||guest.interrupted()||vm.typeof(result.value)!=="string")return null;
+  const text=vm.getString(result.value);
+  if(text.length>32768)return null;
+  return {events:JSON.parse(text),completion};
+}
+
+const work=JSON.parse(readBinary(0,"utf8"));
+const observations=work.map(({sources,plan})=>plan.cases.map(test=>
+  sources.map(source=>observeProducer(source,plan,test))
+));
+process.stdout.write(JSON.stringify({node:process.version,wasm_sha256:hash,observations}));

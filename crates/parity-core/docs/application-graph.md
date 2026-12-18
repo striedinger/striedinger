@@ -20,7 +20,7 @@ The host must supply matching external packages for each importer and bare speci
 
 1. **Resolve both graphs.** Oxc's module records supply the names needed by static imports and re-exports. The ordered request list includes literal dynamic imports. Relative requests resolve case-sensitively by path, or uniquely via `.js` or `/index.js`. For each specifier the first static edge carries the union of required names. The resolver follows aliases and star exports, tracks visited module/name pairs, excludes star defaults and blocks missing or ambiguous names. Distinct aliases for the same underlying cell can cause a conservative rejection. Namespace access stays in the unchanged execution context. Bare requests remain explicit external interfaces. An exact side-effect import of an unchanged non-module file records its path and SHA-256. Default JSON imports with the sole `with { type: "json" }` attribute require the same asset or external interface.
 2. **Match every module.** Byte identity and narrowly checked punctuation, layout or comment changes preserve the execution context. Additional rules below match one local change in a file. Unchanged code can still call changed code. The gate requires a replacement rule for every changed dependency, even in cycles, dead code and lazy branches. Cycles keep the same order and live cells. The checker does not sort or execute initializers.
-3. **Check the laws.** The CLI concatenates [Application.lean](../proofs/Application.lean), one LF and [Callback.lean](../proofs/Callback.lean), invokes Lean 4.36.0 and checks the complete axiom audit for all fifteen reported theorems. The report binds the script by SHA-256. These are reusable abstract laws. Rust is trusted for recognition, ECMAScript correspondence and graph composition. Lean does not parse the sources or certify the whole application.
+3. **Check the laws.** The CLI concatenates [Application.lean](../proofs/Application.lean), one LF and [Callback.lean](../proofs/Callback.lean), invokes Lean 4.36.0 and checks the complete axiom audit for all seventeen reported theorems. The report binds the script by SHA-256. These are reusable abstract laws. Rust is trusted for recognition, ECMAScript correspondence and graph composition. Lean does not parse the sources or certify the whole application.
 4. **Gate the union.** An unmatched path, unaccounted asset, blocked dependency or failed check prevents success. Changed non-module files and renamed source paths also block. No lower assurance fallback runs.
 
 ### Extract a private helper
@@ -113,6 +113,44 @@ Parity checks a fixed Node model and replays the **actual emitted pair** in fres
 
 A witness for such a closed export refutes the universal application claim even when a different entry is unsupported. The report keeps those unresolved paths. The witness establishes neither a route to that invocation nor a failure in production.
 
+### Observe an async producer
+
+Compare a change to an exported async operation even when every caller returns the same Boolean. For example, run the following from the repository root.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/old" "$work/new"
+echo 'export async function save(x) { await storage.write(x); return true }' > "$work/old/main.ts"
+echo 'export async function save(x) { await storage.remove(x); return true }' > "$work/new/main.ts"
+target/release/parity emission --application "$work/old" "$work/new" > "$work/report.json"
+jq '.counterexample.cases[0]' "$work/report.json"
+```
+
+Expect exit 1. The synthetic storage host observes a read and call of `write` on the left and `remove` on the right with argument `"sample"`. Both promises fulfill with true on that trial. The host can also reject a call or throw from a read. The latter happens **before** argument evaluation. Both modules use corresponding choices. A different trace on just one admissible host refutes the universal claim.
+
+Rust interprets concrete paths through directly exported async function declarations in dependency-free, function-only modules. Each of up to four plain parameters gets the same string. The interpreter tracks bindings, branches, receiver reads, arguments, awaits, catch and finally completions. The clipboard trials model absent, rejecting and successful clipboard access with a null active element, inert DOM operations and successful legacy copy. When those yield no difference, service trials supply up to four free globals as distinct proxy objects with stable async methods. They record property reads and calls with up to two string arguments. Methods resolve to true or reject with a unique token. In the throwing trial, a getter throws that token. The only reported completions are fulfillment with true, false or undefined and rejection with that token.
+
+The CLI confirms all proposed differences for a pair against the complete emitted files in separate fresh QuickJS WASM contexts. The worker refuses existing global names, unknown outcomes, unfinished jobs and mismatched traces. An unconfirmed forecast earns no credit. Each context permits 16 jobs, an 8 MiB heap, a 256 KiB stack and 128 interrupt checks. A batch shares a five second deadline and four CPU seconds. The search considers up to 128 eligible unresolved modules, 16 declarations per module, one differing export per module and four pairs with up to three distinguishing trials each. The interpreter bounds a path at 512 steps, depth 32 and 32 recorded events. Unsupported paths may be skipped. Agreement on the samples never proves equivalence.
+
+A registration link requires both producer paths, declaration spans and module hashes to agree with the recorded pair. It says where to inspect next. To demonstrate a user-visible effect, separately establish the caller, input, schedule and rendering behavior on an appropriate host.
+
+### Move a terminal Boolean return
+
+```js
+export async function save(x) {
+  try {
+    await storage.write(x);
+    return true;
+  } catch {
+    return false;
+  }
+}
+```
+
+Moving `return true` immediately after this try/catch preserves the await, its receiver and every path through the handler. In the original, successful evaluation produces a return completion with an inert literal. After the move, normal fallthrough produces that same return. The catch cannot fall through. The symmetric rule moves the catch result when the try body ends in a return. Both directions require an ordinary async function, a terminal try/catch, no finalizer, identical surrounding code and unchanged paired statements. The matcher excludes direct resource declarations in the two blocks and destructured catch parameters. A moved lookup, call or await could throw or read a different binding.
+
+Lean's `tryResult` and `catchResult` use `Step S V (Option A)` to distinguish normal fallthrough from a return while threading state, throws and divergence. The unchanged arm must have no normal exit. Already executed effects, including any suspension and resumption, are part of the paired steps. Rust establishes applicability against the emitted AST under [TryStatement evaluation](https://tc39.es/ecma262/#sec-try-statement-runtime-semantics-evaluation) and [return completion](https://tc39.es/ecma262/#sec-return-statement-runtime-semantics-evaluation). The abstract proof alone cannot validate the parser, matcher or host.
+
 ### Preserve a call or deferred callback
 
 ```js
@@ -164,7 +202,7 @@ jq '.graph.modules | to_entries[] | select(.value.rule == "unsupported")' report
 jq '.graph.trees[] | to_entries[] | select(.value.barriers | length > 0)' report.json
 ```
 
-`unresolved` counts module paths without a decision across the union. `different` records the first confirmed entry counterexample separately. The search stops after one witness. `blocked_module_sides` counts modules with one or more barriers separately in each tree. They overlap. An identity row with an unmodeled `import.meta`, direct eval, an unknown dynamic request, unsupported attributes or an unresolved local still blocks. The inventory counts syntactic sites, including direct named React JSX runtime calls. It does not count executions. An unsupported change might be equivalent or observably different. Use a narrower comparison to seek a counterexample. Validate [the report schema](../../parity-cli/application-graph.schema.json) for compatibility and rerun the checker on trusted inputs for assurance. A valid JSON structure alone cannot authenticate the report.
+`unresolved` counts module paths without a decision across the union. `different` counts distinct modules with a confirmed entry counterexample. They are excluded from the unresolved count. Inspect both `counterexample` and `additional_counterexamples`. `blocked_module_sides` counts modules with one or more barriers separately in each tree. They overlap. An identity row with an unmodeled `import.meta`, direct eval, an unknown dynamic request, unsupported attributes or an unresolved local still blocks. The inventory counts syntactic sites, including direct named React JSX runtime calls. It does not count executions. An unsupported change might be equivalent or observably different. Use a narrower comparison to seek a counterexample. Validate [the report schema](../../parity-cli/application-graph.schema.json) for compatibility and rerun the checker on trusted inputs for assurance. A valid JSON structure alone cannot authenticate the report.
 
 ## Specification and remaining work
 

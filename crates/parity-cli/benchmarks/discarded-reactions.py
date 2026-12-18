@@ -53,9 +53,23 @@ def run(folder, trees, group, complete):
         if not complete:
             provider = "lib/copy-text.js"
             bench["materialize"]({provider:mapping[provider]}, lambda key,file: [(CANDIDATE,new/file,bytes)])
-            rejected = bench["measure"](folder, "changed-producer", "UNSUPPORTED", *FLAGS, old, new)
-            if rejected["graph"]["modules"][provider]["rule"] != "unsupported":
-                raise ValueError("changed producer passed")
+            rejected = bench["measure"](folder, "changed-producer", "NOT_EQUIVALENT", *FLAGS, old, new)
+            if rejected["graph"]["modules"][provider]["rule"] != "counterexample":
+                raise ValueError("missing provider witness")
+            verify_clipboard(rejected, rejected["counterexample"])
+
+
+def verify_clipboard(report, witness):
+    sites = report["graph"]["consumption"]["sites"]
+    links = [sites[i] for i in witness["registrations"]]
+    if witness["export"] != "copyText" or len(links) != 4:
+        raise ValueError("missing clipboard dependency")
+    if any(any(o["producer"]["path"] != witness["entry"] for o in site["reactions"]["observations"]) for site in links):
+        raise ValueError("wrong clipboard dependency")
+    for case, mode in zip(witness["cases"], ["missing","rejected"], strict=True):
+        prefix = ["write_text"] if mode == "rejected" else []
+        if case["host"] != {"clipboard":mode} or case["original"] != {"events":prefix+["create","append","select","copy","remove"], "completion":"fulfilled_true"} or case["candidate"] != {"events":prefix, "completion":"fulfilled_false"}:
+            raise ValueError("wrong clipboard trace")
 
 
 def main():
@@ -64,6 +78,8 @@ def main():
     print("cli_sha256", hashlib.sha256(bench["CLI"].read_bytes()).hexdigest())
     report = bench["measure"](folder, "history", "NOT_EQUIVALENT", *FLAGS,
                               "--against", BASE, "--candidate", CANDIDATE, "--root", "apps/web")
+    clipboard, = report["additional_counterexamples"]
+    verify_clipboard(report, clipboard)
     graph = report["graph"]
     callers = {s["caller"] for s in graph["consumption"]["sites"] if s["helper"] == HELPER}
     group = {k for k in callers if graph["modules"][k].get("reason") == "unaccounted_consumer"}

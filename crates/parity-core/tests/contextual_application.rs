@@ -45,6 +45,16 @@ fn ordered_effects_in_continuations() {
         ),
         ("return;", "", "fallthrough"),
         (
+            "init();try{await store(x);}catch{return false}return true;",
+            "init();try{await store(x);return true}catch{return false}",
+            "try_result",
+        ),
+        (
+            "try{return await read()}catch(e){log(e);}return false;",
+            "try{return await read()}catch(e){log(e);return false}",
+            "catch_result",
+        ),
+        (
             "const receiver = api()[key()]; return receiver.send(...args());",
             "return api()[key()].send(...args());",
             "receiver",
@@ -112,6 +122,42 @@ fn refusals_include_scope_and_scheduling_changes() {
         ("const x = a.f(); return x;", "return (0,a.f)();"),
         ("const x = a.f(b(),c()); return x;", "return a.f(c(),b());"),
         ("if(t()) return a();return b();", "return t()?b():a();"),
+        (
+            "try{await a();}catch{}return true",
+            "try{await a();return true}catch{}",
+        ),
+        (
+            "try{}catch{log();}return false",
+            "try{}catch{log();return false}",
+        ),
+        (
+            "try{await a();}catch{return false}return true",
+            "try{a();return true}catch{return false}",
+        ),
+        (
+            "try{await a();}catch{return false}return true",
+            "try{await a();return false}catch{return false}",
+        ),
+        (
+            "try{await a();}catch{return false}return value",
+            "try{await a();return value}catch{return false}",
+        ),
+        (
+            "try{return a()}catch(e){log(e);}return false",
+            "try{return a()}catch(x){log(e);return false}",
+        ),
+        (
+            "try{return a()}catch{}finally{end()}return true",
+            "try{return a()}catch{return true}finally{end()}",
+        ),
+        (
+            "try{using x=open();}catch{return false}return true",
+            "try{using x=open();return true}catch{return false}",
+        ),
+        (
+            "try{return a()}catch{}return true",
+            "try{return a()}catch{return\ntrue}",
+        ),
         ("get(); return;", "set();"),
         ("get(); return false;", "get();"),
         ("return\nget();", "return get();"),

@@ -1,5 +1,6 @@
-mod clipboard;
+mod host;
 use super::{AsyncLibrary, Continuation, dynamic, parse_bounded, range};
+pub use host::effects::{ProducerEffects, producer_effects};
 use oxc_ast::ast::{BindingPattern, Declaration, Expression, Function, Program, Statement};
 use oxc_semantic::Scoping;
 use oxc_span::{ContentEq, GetSpan, SourceType};
@@ -9,8 +10,8 @@ use serde::Serialize;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProducerProbe {
     Clipboard {
-        cases: Vec<clipboard::Observation>,
-        unsupported_scenarios: Vec<clipboard::Mode>,
+        cases: Vec<host::Observation>,
+        unsupported_scenarios: Vec<host::Mode>,
     },
     Iteration {
         original_loop: &'static str,
@@ -189,7 +190,7 @@ impl Continuation {
                 if first_module.body.len() != 1 || second_module.body.len() != 1 {
                     return Ok(None);
                 }
-                Ok(clipboard::scenarios(pair))
+                Ok(host::scenarios(pair))
             },
         )
     }
