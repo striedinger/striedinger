@@ -50,7 +50,7 @@ Use `prove-NAME --emit-lean fresh.lean before after` to generate and check a sco
 
 ## Gate every emitted module
 
-`emission --application [--bundler-urls] [--bundler-json] [--assume-promise-intrinsics] [--artifacts OLD NEW [--build-inputs SHA256 [--signature KEY_HEX SIG_HEX]]]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits [`parity.application-graph.v5`](../application-graph.schema.json). Use the archived [v1](../application-graph-v1.schema.json), [v2](../application-graph-v2.schema.json), [v3](../application-graph-v3.schema.json) or [v4](../application-graph-v4.schema.json) schema for old reports. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes, the three approved host flags and any required artifact root digests. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
+`emission --application [--bundler-urls] [--bundler-json] [--assume-promise-intrinsics] [--artifacts OLD NEW [--build-inputs SHA256 [--signature KEY_HEX SIG_HEX]]]` accepts two directories or `--against REV [--candidate REV] [--root path]`. It emits [`parity.application-graph.v6`](../application-graph.schema.json). Use the archived [v1](../application-graph-v1.schema.json), [v2](../application-graph-v2.schema.json), [v3](../application-graph-v3.schema.json), [v4](../application-graph-v4.schema.json) or [v5](../application-graph-v5.schema.json) schema for old reports. Require exit 0, `PROVEN_EQUIVALENT`, the approved input snapshot hashes, the three approved host flags and any required artifact root digests. `graph.trees` is ordered original then candidate. Each module records requests, required names, inventory and blockers. `graph.modules` maps the path union to evidence. Operand and declaration ranges are half-open UTF-8 byte offsets into the emitted files. `expanded_side` identifies the longer statement form. `rules` records the checked Lean laws and their script digest. A failure can omit later stages. See [diagnostics and host contract](../../parity-core/docs/application-graph.md).
 
 The flags precede the source inputs in the order shown. The two bundler contracts are independent. With `--artifacts`, require `artifacts.changed == 0`, both tree manifests and trusted provenance. A directory mismatch blocks success even when `coverage.unresolved == 0`. The list of differences is capped at 128. A scan failure can omit the manifests. A source witness remains a failure regardless of artifacts.
 
@@ -68,7 +68,7 @@ For a closed export that changes between async and ordinary, exit 1 may instead 
 
 ### Read every confirmed difference
 
-A v5 `NOT_EQUIVALENT` report has one primary `counterexample` and an array of `additional_counterexamples`. Each refers to a distinct original module. A forwarding or async boundary witness takes precedence. Up to four async producer witnesses can also be present. Use the same code to inspect the first and subsequent entries.
+A v6 `NOT_EQUIVALENT` report has one primary `counterexample` and an array of `additional_counterexamples`. Each refers to a distinct original module. A forwarding or async boundary witness takes precedence. Up to four async producer and 512 language effect witnesses can also be present. Use the same code to inspect the first and subsequent entries.
 
 ```sh
 jq '[.counterexample, .additional_counterexamples[]?] | map(select(. != null) | {entry, export, cases, registrations})' report.json
@@ -78,6 +78,33 @@ jq '. as $r | (.counterexample, .additional_counterexamples[]?) | .registrations
 For `kind == "async_producer"`, the two `emitted_sha256` digests and `declarations` spans identify the export. Replay uses `inputs` and the same synthetic `host` and service `globals` on both sides of each case. Compare `original.events` and `candidate.events` in order, then their `completion`. `registrations` contains zero-based indices of static links. The report makes no claim about which callers execute. See the [example and host semantics](../../parity-core/docs/application-graph.md#observe-an-async-producer).
 
 `producer_search` is present when the unresolved graph reaches this search. It counts eligible modules examined, parser or budget errors skipped, pairs forecast and pairs left unconfirmed by replay. `truncated` indicates remaining eligible modules beyond the search cap. Even a complete scan can omit unsupported paths or additional exports. An empty search cannot authorize a rewrite. For positive evidence, `plan.rewrite` can also be `try_result` or `catch_result`. The expanded side has the trailing Boolean return and the operand spans identify the moved literal.
+
+### Inspect a language effect
+
+`graph.patterns` maps initially unresolved paired paths with a recognized change to `kinds` and eligible `exports`. Export spans are ordered original then candidate. `asynchronous` describes the original and `modifier` records a change. Use the module decision to distinguish confirmed differences from remaining gaps.
+
+```sh
+jq '.language_search, .coverage' report.json
+jq '.graph as $g | [$g.patterns | to_entries[] | select($g.modules[.key].rule == "unsupported") | .value.kinds[]] | group_by(.) | map({kind:.[0], paths:length})' report.json
+jq '(.counterexample, .additional_counterexamples[]?) | select(.kind == "language_effect") | {entry, export, profile, prefix, original, candidate}' report.json
+```
+
+`language_search` counts overlapping patterns and distinct classified modules before replay. `scheduled` counts pairs sent for observation. `skipped` counts pairs with no usable target, closure or batch space. Earlier witnesses are excluded from scheduling. Inspect `failed_batches` and `truncated` before interpreting coverage. A completed search can miss differences.
+
+For `kind == "language_effect"`, inspect the common `prefix` and first differing `original` and `candidate` events. `graphs` contains two maps of `local:` module IDs to emitted SHA-256. Resolve each suffix in the corresponding `graph.trees` snapshot. `externals` lists the synthetic package bindings. The worker and engine digests pin the replay implementation. The [host semantics and exclusions](../../parity-core/docs/application-graph.md#check-synchronous-events) apply.
+
+Each formal slot receives the same profile, with fresh objects per slot. A modifier observation only inspects the function object.
+
+| Profile           | Input                                                                                                                                                                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`, `empty`   | The string `"a"` or `""`                                                                                                                                                                                                                                                            |
+| `record`, `array` | An empty ordinary object or `["a"]`                                                                                                                                                                                                                                                 |
+| `tree`, `nested`  | Empty array proxy. Missing string fields produce `"a"` or a fresh nested proxy. `then` is undefined.                                                                                                                                                                                |
+| `port`            | Callable proxy. Iteration yields 1. String reads log the slot and key. `numPages`, `size` and `length` yield 1. `throwIfAborted` is inert. Other string reads yield the throwing function. Calling it logs RegExp argument Unicode flags and the slot, then throws a private token. |
+
+The search schedules up to 512 pairs in 32 batches of at most 24, up to two workers concurrently. Each batch accepts 1 MiB encoded input. Each graph allows 32 local modules. A pair has at most 32 external modules, 64 named bindings per external, eight targets, six arguments per target and twelve trials. Each context has a maximum 64 host events, 8 MiB heap, 256 KiB stack and 128 interrupt checks. Workers have a five second deadline and four CPU seconds per batch.
+
+A module with `rule == "discarded_returns"` carries `discard.return_side` and paired helper use sites. That decision uses the [private-result law](../../parity-core/docs/application-graph.md#discard-a-private-helpers-result). It does not depend on sample agreement.
 
 ## Authenticate a build pair
 

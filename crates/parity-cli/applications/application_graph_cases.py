@@ -539,6 +539,102 @@ def check_producer_effects(cli, folder, validator):
     assert capped["coverage"]["different"] == 4 and capped["coverage"]["unresolved"] == 1
 
 
+def check_language_effects(cli, folder, validator):
+    roots = [folder / name for name in ("pattern-old", "pattern-new")]
+    for root in roots:
+        root.mkdir()
+
+    def fixture(path, left, right):
+        for root, text in zip(roots, (left, right)):
+            (root / path).write_text(text)
+
+    def check(code):
+        run = subprocess.run([cli, "emission", "--application", *roots], capture_output=True, timeout=90)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        assert run.returncode == code, report.get("diagnostic")
+        return report
+
+    helper = "function update(item){\nif(!item)return;\nitem.n++;\n}\nexport function run(x){update(x)}"
+    fixture("helper.ts", helper, helper.replace("return;", "return item;").replace("item.n++;","item.n++;\nreturn item;"))
+    proved = check(0)
+    assert proved["graph"]["modules"]["helper.js"]["rule"] == "discarded_returns"
+    assert "Parity.Discard.sameCalls" in proved["rules"]["theorems"]
+    assert proved["graph"]["patterns"] == {}
+    for name, prefix in [
+        ("missing", 'import "./not-found.js";'),
+        ("unused", ""),
+        ("nondeterministic", ""),
+        ("trapped", ""),
+    ]:
+        body = {"missing":"", "unused":"return true;", "nondeterministic":"try{Math.random()}catch{}",
+                "trapped":"while(true){}"}[name]
+        source = prefix + "export function run(x){" + body + "return /ok/.test(x)}"
+        fixture(name+".ts", source, source.replace("/ok/", "/ok/u"))
+    blocked = check(2)
+    assert blocked["status"] == "UNSUPPORTED" and "counterexample" not in blocked
+    assert blocked["language_search"]["confirmed"] == 0
+    assert blocked["coverage"]["unresolved"] == 4
+
+    regex = "export function accept(x){/start/.test(x);return /a/.test(x)}"
+    loop = "export async function walk(xs,notify){for(const x of xs){notify(x)}}"
+    fixture("regexp.ts",regex,regex.replace("/a/","/a/u"))
+    fixture("iteration.ts",loop,loop.replace("for(","for await ("))
+    function = 'import {make} from "./value.js";export function trans(x){return make(x)}'
+    fixture("value.ts", "export function make(x){return x}", "export function make(x){return x}")
+    fixture("modifier.ts",function,function.replace("function trans","async function trans"))
+    factory = 'export function Output({name}){return <section title={name}><i/>Hello</section>}'
+    fixture("element.tsx",factory,factory.replace("section","aside"))
+    registration = 'import {register} from "test-package";register(function job(){});export function f(){}'
+    fixture("callback.ts",registration,registration.replace("function job", "async function job"))
+
+    report = check(1)
+    assert report["coverage"]["different"] == 5 and report["coverage"]["unresolved"] == 4
+    examples = [report["counterexample"], *report["additional_counterexamples"]]
+    assert all(w["kind"] == "language_effect" for w in examples)
+    by_entry = {w["entry"]: w for w in examples}
+    assert set(by_entry) == {"regexp.js","element.js","modifier.js","iteration.js","callback.js"}
+    assert by_entry["regexp.js"]["prefix"] == [{"unicode":False}]
+    assert by_entry["regexp.js"]["candidate"] == {"unicode":True}
+    assert by_entry["element.js"]["original"]["tag"] == "section"
+    assert by_entry["element.js"]["candidate"]["tag"] == "aside"
+    assert by_entry["iteration.js"]["original"] == {"call":1}
+    assert by_entry["iteration.js"]["candidate"] == "returned"
+    assert by_entry["callback.js"]["original"] == {"binding":"register","index":0,"prototype":True}
+    assert by_entry["callback.js"]["candidate"]["prototype"] is False
+    assert by_entry["modifier.js"]["candidate"] == {"prototype":False}
+    for witness in examples:
+        for side, files in enumerate(witness["graphs"]):
+            tree = report["graph"]["trees"][side]
+            assert all(tree[key.removeprefix("local:")]["sha256"] == digest for key,digest in files.items())
+    for key, value in [("worker_sha256","0"*64),("candidate",{"unknown":True}),("graphs",[]),("profile","unchecked")]:
+        record = examples[0]
+        saved = record[key]
+        record[key] = value
+        assert not validator.is_valid(report)
+        record[key] = saved
+    source = """
+const trace = [];
+const original = RegExp.prototype.exec;
+Object.defineProperty(RegExp.prototype,"exec",{get(){
+    trace.push({unicode:this.unicode});
+    return original;
+}});
+accept("a");
+const events=[];
+walk([1],()=>events.push({call:1}));
+events.push("returned");
+console.log(JSON.stringify([trace,events[0]]));
+"""
+    for i, side in enumerate(("original","candidate")):
+        for command in (["node","--input-type=module"],["bun","-"]):
+            code = "\n".join([regex if i==0 else regex.replace("/a/","/a/u"),
+                              loop if i==0 else loop.replace("for(","for await ("),source])
+            trace, first = json.loads(subprocess.check_output(command,input=code.encode(),timeout=15))
+            assert trace == [*by_entry["regexp.js"]["prefix"], by_entry["regexp.js"][side]]
+            assert first == by_entry["iteration.js"][side]
+
+
 def check_application_graph(cli, folder):
     schema = json.loads((Path(__file__).resolve().parents[1] / "application-graph.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
@@ -568,6 +664,7 @@ def check_application_graph(cli, folder):
     assert modules["owner.js"]["leaf"]["name"] == "pass"
     assert report["graph"]["trees"][0]["main.js"]["inventory"]["jsx_factories"] == 1
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
+    check_language_effects(cli,folder,validator)
     check_producer_effects(cli,folder,validator)
     check_discarded(cli,folder,validator)
     check_boundary(cli,folder,validator)

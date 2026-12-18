@@ -87,7 +87,10 @@ def repair_control(folder):
             raise ValueError("missing independent clipboard witness")
         clipboard = Path("lib/copy-text.ts")
         (roots[1] / clipboard).write_bytes((roots[0] / clipboard).read_bytes())
-        control = bench["measure"](folder, "restored-both", "UNSUPPORTED", "--bundler-urls", "--bundler-json", *roots)
+        control = bench["measure"](folder, "restored-both", "NOT_EQUIVALENT", "--bundler-urls", "--bundler-json", *roots)
+        remaining = [control["counterexample"], *control["additional_counterexamples"]]
+        if not remaining or any(w["kind"] != "language_effect" for w in remaining):
+            raise ValueError("expected independent language observations after both repairs")
         if control["graph"]["modules"]["lib/copy-text.js"]["rule"] != "identity":
             raise ValueError("clipboard control did not restore module identity")
 

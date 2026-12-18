@@ -1,0 +1,2269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:application-graph:v5",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "semantic_model",
+    "specification_revision",
+    "assumptions",
+    "observable_equivalence",
+    "trusted_computing_base",
+    "compiler",
+    "resource_budget",
+    "scope",
+    "input_domain",
+    "bundler_urls",
+    "parity",
+    "compiler_ms",
+    "duration_ms",
+    "status",
+    "bundler_json",
+    "intrinsic_promises"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "parity.application-graph.v5"
+    },
+    "semantic_model": {
+      "const": "contextual-esm-v5"
+    },
+    "specification_revision": {
+      "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "observable_equivalence": {
+      "const": "Same initialization order of observable actions, live exports, effects, alias relationships, completions and divergence under corresponding schedules. Includes export constructibility, synchronous throws versus rejection, calls, JSX dispatch and deferred execution through unchanged contexts."
+    },
+    "trusted_computing_base": {
+      "const": [
+        "Git, filesystem, SHA-256, pinned TypeScript compiler and libraries, Oxc parser and binding resolution",
+        "Parity dependency resolution, source alignment, contextual rule selection and composition, correspondence to ECMAScript and the host contract",
+        "Lean 4.36.0 kernel and toolchain for generic laws only",
+        "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
+        "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
+        "Rust producer path interpreter, synthetic hosts and isolated QuickJS WASM replay of ordered effects and settlements",
+        "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
+      ]
+    },
+    "compiler": {
+      "const": {
+        "libraries_sha256": "5ea718c4cb8821451f1c65518847d16124f5cf75a466681bd1c0b0f653917e56",
+        "options": {
+          "allowJs": true,
+          "isolatedModules": true,
+          "jsx": "react-jsx",
+          "module": "ESNext",
+          "moduleDetection": "force",
+          "newLine": "lf",
+          "noCheck": true,
+          "noEmitOnError": true,
+          "noResolve": true,
+          "outDir": "out",
+          "rootDir": "source",
+          "target": "ESNext",
+          "types": [],
+          "verbatimModuleSyntax": true
+        },
+        "platform": "linux-x64",
+        "sha256": "4f2de678286401759b3fb4475bafe35b8f32b4b3a07d92642bbf37eadc9b34a4",
+        "version": "7.0.2"
+      }
+    },
+    "resource_budget": {
+      "const": {
+        "address_space_mib": 3072,
+        "artifact_limits": {
+          "bytes": 8589934592,
+          "depth": 64,
+          "entries": 250000,
+          "file_bytes": 134217728,
+          "reported_paths": 128
+        },
+        "compiler_seconds_per_tree": 60,
+        "compiler_threads": 2,
+        "consumer_modules": 512,
+        "consumer_sites": 4096,
+        "cpu_seconds_per_tree": 45,
+        "export_replay": {
+          "contexts": 2,
+          "guest_heap_mib": 8,
+          "guest_stack_kib": 256,
+          "interrupt_checks": 128,
+          "jobs_per_context": 4,
+          "node_cpu_seconds": 4,
+          "node_heap_mib": 64,
+          "worker_address_space_mib": 4096
+        },
+        "files_per_tree": 20000,
+        "lean_seconds": 20,
+        "link_steps_per_name": 256,
+        "link_steps_per_tree": 1000000,
+        "module_bytes": 65536,
+        "producer_replay": {
+          "cases_per_pair": 3,
+          "depth": 32,
+          "events_per_side": 32,
+          "forecasts": 4,
+          "guest_heap_mib": 8,
+          "guest_stack_kib": 256,
+          "interrupt_checks": 128,
+          "jobs_per_context": 16,
+          "modules": 128,
+          "node_cpu_seconds": 4,
+          "node_heap_mib": 64,
+          "steps_per_path": 512,
+          "worker_address_space_mib": 4096,
+          "worker_seconds": 5
+        },
+        "replay_seconds": 5,
+        "requests_per_tree": 100000,
+        "rewrite_syntax_units": 8192,
+        "tree_mib": 128,
+        "unresolved_bindings_per_tree": 10000
+      }
+    },
+    "scope": {
+      "const": "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
+    },
+    "input_domain": {
+      "const": "All ECMAScript values including nullish inputs, proxies, accessors and shared objects in corresponding realms under the stated host contract."
+    },
+    "bundler_urls": {
+      "type": "boolean"
+    },
+    "parity": {
+      "type": "string"
+    },
+    "compiler_ms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "status": {
+      "enum": ["PROVEN_EQUIVALENT", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT", "NOT_EQUIVALENT"]
+    },
+    "origin": {
+      "type": "object"
+    },
+    "snapshot_sha256": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hash"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "emitted_snapshot_sha256": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hash"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "analysis_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "diagnostic": {
+      "type": "string"
+    },
+    "artifact_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sources", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": ["string", "null"]
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "sha256": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/hash"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["modules", "artifact_gaps", "blocked_module_sides", "unresolved", "different"],
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "artifact_gaps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_module_sides": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "different": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "graph": {
+      "type": "object",
+      "required": ["trees", "modules", "unresolved", "boundaries", "consumption"],
+      "properties": {
+        "trees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "$ref": "#/$defs/module"
+            }
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "modules": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "unresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "boundaries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "consumption": {
+          "type": "object",
+          "required": ["sites", "truncated", "skipped_modules"],
+          "properties": {
+            "sites": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/site"
+              },
+              "maxItems": 4096
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "skipped_modules": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "required": ["sha256", "theorems", "scope", "axioms", "lean", "duration_ms"],
+      "properties": {
+        "sha256": {
+          "const": "c20d1d740cd912ea00096509e3497cb99cd845772332c84bcc7bc500383fc913"
+        },
+        "theorems": {
+          "const": [
+            "relocate",
+            "eliminate",
+            "awaitMethod",
+            "select",
+            "insertInert",
+            "inlineReceiver",
+            "guardResult",
+            "skipEffect",
+            "consumerSchedule",
+            "share",
+            "sameLifecycle",
+            "discardReactions",
+            "cancelBeforeCatch",
+            "fifoReactions",
+            "tryResult",
+            "catchResult",
+            "Parity.Callback.sameHistory"
+          ]
+        },
+        "scope": {
+          "const": "Generic ordered projection, return, method/await, branch, callback history, inert initialization, receiver, scheduler, sharing, lifecycle, discarded reactions, cancellation, FIFO scheduling and try/catch completion laws. Rust checks applicability and composes emitted modules."
+        },
+        "axioms": {
+          "const": []
+        },
+        "lean": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "artifact_roots": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "artifacts": {
+      "type": "object",
+      "required": ["trees", "scope", "changed", "differences"],
+      "properties": {
+        "trees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["files", "entries", "bytes", "sha256"],
+            "properties": {
+              "files": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "entries": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "scope": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "differences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "present", "sha256"],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "present": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "sha256": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/hash"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxItems": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "promise_replay": {
+      "type": "object",
+      "required": ["sha256", "node", "scope", "inputs", "trials", "conditional_scope", "schedules"],
+      "properties": {
+        "sha256": {
+          "const": "ae6df2042e7bbc5be82947c188866943b7a2ef11e8706d41ab93dc685eaed5c8"
+        },
+        "node": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "string"
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trial"
+          },
+          "minItems": 13,
+          "maxItems": 13,
+          "uniqueItems": true
+        },
+        "conditional_scope": {
+          "const": "Reactions only. Assume corresponding registrations and native same-realm input promises, inert intrinsic lookup and species, identical producer settlement and callback effects under paired captures, including unobservable global undefined reads, matching cancellation and no instrumentation or observation of the discarded promise or extra silent jobs. Handler alignment is syntax evidence. No application credit."
+        },
+        "schedules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/schedule"
+          },
+          "minItems": 15,
+          "maxItems": 15,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "counterexample": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/forwarding"
+        },
+        {
+          "$ref": "#/$defs/async_export"
+        },
+        {
+          "$ref": "#/$defs/async_producer"
+        }
+      ]
+    },
+    "bundler_json": {
+      "type": "boolean"
+    },
+    "attestation": {
+      "type": "object",
+      "required": ["algorithm", "payload", "payload_sha256", "build_inputs_sha256", "verified"],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "payload": {
+          "type": "string"
+        },
+        "payload_sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "build_inputs_sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "public_key": {
+          "$ref": "#/$defs/hash"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "verified": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": ["public_key", "signature"]
+      },
+      "else": {
+        "properties": {
+          "public_key": false,
+          "signature": false
+        }
+      }
+    },
+    "intrinsic_promises": {
+      "type": "boolean"
+    },
+    "producer_search": {
+      "type": "object",
+      "required": ["examined", "skipped", "truncated", "forecasts", "unconfirmed"],
+      "properties": {
+        "examined": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "forecasts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "unconfirmed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "additional_counterexamples": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/async_producer"
+      },
+      "minItems": 0,
+      "maxItems": 4,
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "span": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "request": {
+      "type": "object",
+      "required": ["kind", "specifier", "target", "names"],
+      "properties": {
+        "kind": {
+          "enum": ["import", "dynamic", "reexport", "star", "module_url", "json", "bundler_json"]
+        },
+        "specifier": {
+          "type": "string"
+        },
+        "target": {
+          "type": ["string", "null"]
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asset": {
+          "type": "object",
+          "required": ["path", "sha256"],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "sha256": {
+              "$ref": "#/$defs/hash"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "requests",
+        "inventory",
+        "barriers",
+        "unresolved_bindings",
+        "protocol"
+      ],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/request"
+          }
+        },
+        "inventory": {
+          "type": "object",
+          "required": ["calls", "methods", "jsx_factories", "awaits", "asynchronous_functions"],
+          "properties": {
+            "calls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "methods": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "jsx_factories": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "awaits": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "asynchronous_functions": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "barriers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unresolved_bindings": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["name", "declaration"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "declaration": {
+                  "$ref": "#/$defs/span"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["rule"],
+          "properties": {
+            "rule": {
+              "const": "identity"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "method"],
+          "properties": {
+            "rule": {
+              "const": "syntax"
+            },
+            "method": {
+              "enum": ["binding", "comment", "layout", "call_group"]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "leaf"],
+          "properties": {
+            "rule": {
+              "const": "extraction"
+            },
+            "leaf": {
+              "type": "object",
+              "required": ["name", "module", "declaration", "imported", "exported", "continuation"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "module": {
+                  "type": "string"
+                },
+                "declaration": {
+                  "$ref": "#/$defs/span"
+                },
+                "imported": {
+                  "$ref": "#/$defs/span"
+                },
+                "exported": {
+                  "$ref": "#/$defs/span"
+                },
+                "continuation": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "owner"],
+          "properties": {
+            "rule": {
+              "const": "private"
+            },
+            "owner": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "binding"],
+          "properties": {
+            "rule": {
+              "const": "relocation"
+            },
+            "binding": {
+              "type": "object",
+              "required": [
+                "export",
+                "declarations",
+                "patterns",
+                "properties",
+                "defaults",
+                "input",
+                "initializer",
+                "rest",
+                "parameter_side"
+              ],
+              "properties": {
+                "export": {
+                  "type": "string"
+                },
+                "declarations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "patterns": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                },
+                "defaults": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "input": {
+                  "$ref": "#/$defs/span"
+                },
+                "initializer": {
+                  "$ref": "#/$defs/span"
+                },
+                "rest": {
+                  "type": "boolean"
+                },
+                "parameter_side": {
+                  "enum": [0, 1]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "plan"],
+          "properties": {
+            "rule": {
+              "const": "return"
+            },
+            "plan": {
+              "type": "object",
+              "required": ["rewrite", "expanded_side", "statements", "operands"],
+              "properties": {
+                "rewrite": {
+                  "enum": [
+                    "conditional",
+                    "return_value",
+                    "fallthrough",
+                    "guarded_effect",
+                    "guarded_return",
+                    "receiver",
+                    "arrow_return",
+                    "try_result",
+                    "catch_result"
+                  ]
+                },
+                "expanded_side": {
+                  "enum": [0, 1]
+                },
+                "statements": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "operands": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/span"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "maxItems": 3
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "reason"],
+          "properties": {
+            "rule": {
+              "const": "unsupported"
+            },
+            "reason": {
+              "enum": [
+                "added_module",
+                "removed_module",
+                "changed_execution",
+                "changed_dependencies",
+                "unaccounted_consumer"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "owners"],
+          "properties": {
+            "rule": {
+              "const": "shared"
+            },
+            "owners": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule"],
+          "properties": {
+            "rule": {
+              "const": "await_consumer"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule"],
+          "properties": {
+            "rule": {
+              "const": "counterexample"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "plan"],
+          "properties": {
+            "rule": {
+              "const": "discarded_reactions"
+            },
+            "plan": {
+              "type": "object",
+              "required": ["helper", "imported", "registrations"],
+              "properties": {
+                "helper": {
+                  "type": "string"
+                },
+                "imported": {
+                  "$ref": "#/$defs/span"
+                },
+                "registrations": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4096,
+                  "items": {
+                    "type": "object",
+                    "required": ["producer", "expressions", "caught"],
+                    "properties": {
+                      "producer": {
+                        "type": "string"
+                      },
+                      "expressions": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/span"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "caught": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "site": {
+      "type": "object",
+      "required": [
+        "caller",
+        "helper",
+        "call",
+        "original",
+        "handlers",
+        "handler_alignment",
+        "direct_export",
+        "reactions"
+      ],
+      "properties": {
+        "caller": {
+          "type": "string"
+        },
+        "helper": {
+          "type": "string"
+        },
+        "call": {
+          "$ref": "#/$defs/span"
+        },
+        "original": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "handlers": {
+          "enum": [1, 2]
+        },
+        "handler_alignment": {
+          "enum": ["unresolved", "identical_syntax", "common_prefix_if_global_undefined"]
+        },
+        "direct_export": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reactions": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["observations", "aligned_void_handlers", "conditional_rule"],
+              "properties": {
+                "observations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/observation"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "aligned_void_handlers": {
+                  "type": "boolean"
+                },
+                "conditional_rule": {
+                  "anyOf": [
+                    {
+                      "enum": ["discard", "discard_after_catch"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "trial": {
+      "type": "object",
+      "required": ["handlers", "input", "then", "consumer"],
+      "properties": {
+        "handlers": {
+          "enum": [1, 2]
+        },
+        "input": {
+          "enum": [
+            "fulfilled",
+            "own_then_getter",
+            "rejected",
+            "synchronous_thenable",
+            "throwing_getter",
+            "throwing_handler",
+            "throwing_reject_handler"
+          ]
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 1
+        },
+        "consumer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "reaction": {
+      "type": "object",
+      "required": ["phase", "function", "normal_undefined", "cancellation"],
+      "properties": {
+        "phase": {
+          "enum": ["fulfill", "reject", "catch"]
+        },
+        "function": {
+          "$ref": "#/$defs/span"
+        },
+        "normal_undefined": {
+          "type": "boolean"
+        },
+        "cancellation": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["initial", "guard", "cleanup"],
+              "properties": {
+                "initial": {
+                  "$ref": "#/$defs/span"
+                },
+                "guard": {
+                  "$ref": "#/$defs/span"
+                },
+                "cleanup": {
+                  "$ref": "#/$defs/span"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "observation": {
+      "type": "object",
+      "required": ["result_use", "producer", "callbacks"],
+      "properties": {
+        "result_use": {
+          "enum": [
+            "catch_discarded",
+            "catch_observed",
+            "return",
+            "void",
+            "statement",
+            "await",
+            "catch_property",
+            "then_property",
+            "finally_property",
+            "other",
+            "argument"
+          ]
+        },
+        "producer": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["path", "declaration", "sha256"],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "declaration": {
+                  "$ref": "#/$defs/span"
+                },
+                "sha256": {
+                  "$ref": "#/$defs/hash"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "callbacks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reaction"
+          },
+          "maxItems": 3
+        }
+      },
+      "additionalProperties": false
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["input", "stop", "then", "consumer"],
+      "properties": {
+        "input": {
+          "enum": [
+            "fulfilled",
+            "rejected",
+            "recover",
+            "throwing_handler",
+            "throwing_reject_handler"
+          ]
+        },
+        "stop": {
+          "enum": [0, 1, 2]
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "consumer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      "additionalProperties": false
+    },
+    "async_export": {
+      "type": "object",
+      "required": [
+        "kind",
+        "entry",
+        "export",
+        "declaration",
+        "emitted_sha256",
+        "inputs",
+        "original",
+        "candidate",
+        "node",
+        "model_sha256",
+        "worker_sha256",
+        "wasm_sha256",
+        "scope"
+      ],
+      "properties": {
+        "kind": {
+          "const": "async_export"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "export": {
+          "type": "string"
+        },
+        "declaration": {
+          "type": "object",
+          "required": ["async_side", "declarations", "null_read"],
+          "properties": {
+            "async_side": {
+              "enum": [0, 1]
+            },
+            "declarations": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/span"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "null_read": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": ["parameter", "receiver", "property"],
+                  "properties": {
+                    "parameter": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "receiver": {
+                      "type": "string"
+                    },
+                    "property": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hash"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "null"
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxItems": 16
+        },
+        "original": {},
+        "candidate": {},
+        "node": {
+          "type": "string"
+        },
+        "model_sha256": {
+          "const": "c52c50b58ceee4ca276b800d7074af6477e8eec4157a6f8ca3451d77a8f88b03"
+        },
+        "worker_sha256": {
+          "const": "34b4ee1514dc3d6dbb2110a1443996d4b8ea82e22a79ae395924b430a9bc5e2d"
+        },
+        "wasm_sha256": {
+          "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
+        },
+        "scope": {
+          "const": "Fresh independent strict ESM entries with only function declarations. Reflect.construct(Object, [], exportValue) tests constructibility without invoking the export. Only for null_read, also call with null arguments and, for a free receiver, that global set to null. No production caller reachability claim."
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "original": {
+              "const": {
+                "constructible": false,
+                "completion": "reject_type_error"
+              }
+            },
+            "candidate": {
+              "const": {
+                "constructible": true,
+                "completion": "throw_type_error"
+              }
+            },
+            "inputs": {},
+            "declaration": {
+              "properties": {
+                "async_side": {
+                  "const": 0
+                },
+                "null_read": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "original": {
+              "const": {
+                "constructible": false
+              }
+            },
+            "candidate": {
+              "const": {
+                "constructible": true
+              }
+            },
+            "inputs": {
+              "const": []
+            },
+            "declaration": {
+              "properties": {
+                "async_side": {
+                  "const": 0
+                },
+                "null_read": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "original": {
+              "const": {
+                "constructible": true,
+                "completion": "throw_type_error"
+              }
+            },
+            "candidate": {
+              "const": {
+                "constructible": false,
+                "completion": "reject_type_error"
+              }
+            },
+            "inputs": {},
+            "declaration": {
+              "properties": {
+                "async_side": {
+                  "const": 1
+                },
+                "null_read": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "original": {
+              "const": {
+                "constructible": true
+              }
+            },
+            "candidate": {
+              "const": {
+                "constructible": false
+              }
+            },
+            "inputs": {
+              "const": []
+            },
+            "declaration": {
+              "properties": {
+                "async_side": {
+                  "const": 1
+                },
+                "null_read": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "forwarding": {
+      "type": "object",
+      "required": ["site", "entry", "export", "trial"],
+      "properties": {
+        "site": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entry": {
+          "type": "string"
+        },
+        "export": {
+          "type": "string"
+        },
+        "trial": {
+          "enum": [
+            {
+              "consumer": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_undefined", 2]
+              ],
+              "handlers": 1,
+              "input": "fulfilled",
+              "then": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_7", 1]
+              ]
+            },
+            {
+              "consumer": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_undefined", 2]
+              ],
+              "handlers": 2,
+              "input": "fulfilled",
+              "then": [
+                ["returned", 0],
+                ["consume_1", 0],
+                ["fulfilled_7", 1]
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "service_member": {
+      "type": "object",
+      "required": ["global", "property"],
+      "properties": {
+        "global": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_$]{1,64}$"
+        },
+        "property": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_$]{1,64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "service_call": {
+      "type": "object",
+      "required": ["global", "property", "arguments"],
+      "properties": {
+        "global": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_$]{1,64}$"
+        },
+        "property": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_$]{1,64}$"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "minItems": 0,
+          "maxItems": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "producer_event": {
+      "oneOf": [
+        {
+          "enum": ["write_text", "create", "append", "select", "copy", "remove"]
+        },
+        {
+          "type": "object",
+          "required": ["read"],
+          "properties": {
+            "read": {
+              "$ref": "#/$defs/service_member"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["call"],
+          "properties": {
+            "call": {
+              "$ref": "#/$defs/service_call"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "producer_trace": {
+      "type": "object",
+      "required": ["events", "completion"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/producer_event"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "completion": {
+          "enum": ["fulfilled_true", "fulfilled_false", "fulfilled_undefined", "rejected_token"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "host_trial": {
+      "type": "object",
+      "required": ["host", "globals", "original", "candidate"],
+      "properties": {
+        "host": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["clipboard"],
+              "properties": {
+                "clipboard": {
+                  "enum": ["missing", "success", "rejected"]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["service"],
+              "properties": {
+                "service": {
+                  "enum": ["fulfill", "reject", "throw_on_read"]
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "globals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_$]{1,64}$"
+          },
+          "minItems": 0,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "original": {
+          "$ref": "#/$defs/producer_trace"
+        },
+        "candidate": {
+          "$ref": "#/$defs/producer_trace"
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "host": {
+            "required": ["clipboard"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "globals": {
+            "const": []
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "globals": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "async_producer": {
+      "type": "object",
+      "required": [
+        "kind",
+        "entry",
+        "export",
+        "declarations",
+        "inputs",
+        "cases",
+        "registrations",
+        "emitted_sha256",
+        "node",
+        "worker_sha256",
+        "wasm_sha256",
+        "scope"
+      ],
+      "properties": {
+        "kind": {
+          "const": "async_producer"
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_$]{1,64}$"
+        },
+        "declarations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "const": "sample"
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/host_trial"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "registrations": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4095
+          },
+          "minItems": 0,
+          "maxItems": 4096,
+          "uniqueItems": true
+        },
+        "emitted_sha256": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hash"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "node": {
+          "type": "string"
+        },
+        "worker_sha256": {
+          "const": "383b430b7ab9032df267fe4decc7a8ee57877c1ee9818c24a3a6dfe2193b9595"
+        },
+        "wasm_sha256": {
+          "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
+        },
+        "scope": {
+          "const": "Isolated public async export under the specified synthetic host. Both emitted traces agree with the Rust forecast. Registration indices are static links only."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "PROVEN_EQUIVALENT"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "schema_version",
+      "semantic_model",
+      "specification_revision",
+      "assumptions",
+      "observable_equivalence",
+      "trusted_computing_base",
+      "compiler",
+      "resource_budget",
+      "scope",
+      "input_domain",
+      "bundler_urls",
+      "parity",
+      "compiler_ms",
+      "duration_ms",
+      "status",
+      "origin",
+      "snapshot_sha256",
+      "emitted_snapshot_sha256",
+      "analysis_ms",
+      "artifact_gaps",
+      "coverage",
+      "graph",
+      "rules"
+    ],
+    "properties": {
+      "diagnostic": false,
+      "artifact_gaps": {
+        "const": []
+      },
+      "coverage": {
+        "properties": {
+          "artifact_gaps": {
+            "const": 0
+          },
+          "unresolved": {
+            "const": 0
+          },
+          "blocked_module_sides": {
+            "const": 0
+          },
+          "different": {
+            "const": 0
+          }
+        }
+      },
+      "graph": {
+        "properties": {
+          "unresolved": {
+            "const": 0
+          },
+          "boundaries": {
+            "const": 0
+          },
+          "modules": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "properties": {
+                "rule": {
+                  "not": {
+                    "enum": ["unsupported", "counterexample"]
+                  }
+                }
+              }
+            }
+          },
+          "trees": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "properties": {
+                  "barriers": {
+                    "const": []
+                  },
+                  "unresolved_bindings": {
+                    "const": []
+                  }
+                }
+              }
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "counterexample": false,
+      "promise_replay": false,
+      "artifacts": {
+        "properties": {
+          "changed": {
+            "const": 0
+          },
+          "differences": {
+            "const": []
+          }
+        }
+      },
+      "attestation": {
+        "properties": {
+          "verified": {
+            "const": true
+          }
+        }
+      },
+      "additional_counterexamples": false,
+      "producer_search": false
+    },
+    "dependentRequired": {
+      "artifact_roots": ["artifacts"]
+    }
+  },
+  "else": {
+    "if": {
+      "properties": {
+        "status": {
+          "const": "NOT_EQUIVALENT"
+        }
+      }
+    },
+    "then": {
+      "required": [
+        "graph",
+        "rules",
+        "coverage",
+        "snapshot_sha256",
+        "emitted_snapshot_sha256",
+        "counterexample",
+        "additional_counterexamples",
+        "producer_search"
+      ],
+      "properties": {
+        "diagnostic": false,
+        "attestation": {
+          "properties": {
+            "verified": {
+              "const": true
+            }
+          }
+        },
+        "coverage": {
+          "properties": {
+            "different": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "counterexample": {
+              "$ref": "#/$defs/forwarding"
+            }
+          },
+          "required": ["promise_replay"]
+        },
+        {
+          "properties": {
+            "counterexample": {
+              "$ref": "#/$defs/async_export"
+            }
+          }
+        },
+        {
+          "properties": {
+            "counterexample": {
+              "$ref": "#/$defs/async_producer"
+            },
+            "additional_counterexamples": {
+              "maxItems": 3
+            }
+          }
+        }
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "coverage": {
+              "properties": {
+                "different": {
+                  "const": 1
+                }
+              }
+            },
+            "additional_counterexamples": {
+              "minItems": 0,
+              "maxItems": 0
+            }
+          }
+        },
+        {
+          "properties": {
+            "coverage": {
+              "properties": {
+                "different": {
+                  "const": 2
+                }
+              }
+            },
+            "additional_counterexamples": {
+              "minItems": 1,
+              "maxItems": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "coverage": {
+              "properties": {
+                "different": {
+                  "const": 3
+                }
+              }
+            },
+            "additional_counterexamples": {
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        {
+          "properties": {
+            "coverage": {
+              "properties": {
+                "different": {
+                  "const": 4
+                }
+              }
+            },
+            "additional_counterexamples": {
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        {
+          "properties": {
+            "coverage": {
+              "properties": {
+                "different": {
+                  "const": 5
+                }
+              }
+            },
+            "additional_counterexamples": {
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        }
+      ]
+    },
+    "else": {
+      "required": ["diagnostic"],
+      "properties": {
+        "counterexample": false,
+        "coverage": {
+          "properties": {
+            "different": {
+              "const": 0
+            }
+          }
+        },
+        "additional_counterexamples": false
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "bundler_urls": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "if": {
+          "properties": {
+            "bundler_json": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "assumptions": {
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
+                },
+                {
+                  "const": "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 6
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "assumptions": {
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 5
+            }
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "bundler_json": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "assumptions": {
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 5
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "assumptions": {
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 4
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intrinsic_promises": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assumptions": {
+            "contains": {
+              "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "assumptions": {
+            "not": {
+              "contains": {
+                "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+              }
+            }
+          },
+          "graph": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "rule": {
+                      "not": {
+                        "const": "discarded_reactions"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "dependentRequired": {
+    "artifacts": ["artifact_roots"],
+    "attestation": ["artifacts", "snapshot_sha256", "emitted_snapshot_sha256", "rules"]
+  }
+}

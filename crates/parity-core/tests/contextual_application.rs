@@ -617,3 +617,61 @@ fn discard_requires_a_real_statement_and_preserves_registration_order() {
         );
     }
 }
+
+#[test]
+fn classify_changed_syntax_without_assigning_a_verdict() {
+    let first = r#"import {jsx as build} from "react/jsx-runtime";
+        export async function run(xs){for (const x of xs) build('p',{children:/x/.test(x)})}"#;
+    let second = first
+        .replace("for (", "for await (")
+        .replace("/x/.", "/x/u.")
+        .replace("'p'", "'i'");
+    for result in [pair(first, &second), pair(&second, first)] {
+        let row = &result["patterns"]["a.js"];
+        assert_eq!(
+            row["kinds"],
+            json!(["regexp_flags", "jsx_factory", "async_iteration"])
+        );
+        assert_eq!(row["exports"][0]["name"], "run");
+        assert_eq!(result["unresolved"], 1);
+    }
+    let fake = r#"import {jsx} from "react/jsx-runtime";
+        export function run(jsx){return jsx("/x/")}"#;
+    let graph = pair(fake, &fake.replace("/x/", "/x/u"));
+    assert_eq!(graph["patterns"], json!({}));
+    assert_eq!(graph["unresolved"], 1);
+}
+
+#[test]
+fn discard_only_non_escaping_ordinary_results() {
+    let private = "function visit(x){\nif (!x) return;\nmark(x);\n}\n";
+    let with_result = private
+        .replace("return;", "return x;")
+        .replace("mark(x);", "mark(x);\nreturn x;");
+    for (calls, accepted) in [
+        ("export function go(x){visit(x);}", true),
+        ("export function go(x){return visit(x);}", false),
+        ("export const forward = x=>visit(x);", false),
+        ("visit(1);export default visit;", false),
+        ("visit(1);export {visit as api};", false),
+        ("visit(1);let f=()=>visit;export {f};", false),
+        ("visit(1);new visit(2);", false),
+        ("export async function go(){await visit(1);}", false),
+        ("visit(1);eval('visit(2)')", false),
+    ] {
+        let [a, b] = [private, with_result.as_str()].map(|s| format!("{s}{calls}"));
+        for result in [pair(&a, &b), pair(&b, &a)] {
+            assert_eq!(
+                result["modules"]["a.js"]["rule"] == "discarded_returns",
+                accepted,
+                "{calls}"
+            );
+            assert_eq!(result["unresolved"] == 0, accepted, "{calls}");
+        }
+    }
+    let body = "export function go(x){visit(x);}";
+    for keyword in ["async function", "function*"] {
+        let [a, b] = [private, with_result.as_str()].map(|s| s.replace("function", keyword) + body);
+        assert_eq!(pair(&a, &b)["unresolved"], 1);
+    }
+}
