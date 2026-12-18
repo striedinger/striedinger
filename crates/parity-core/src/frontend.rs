@@ -16,7 +16,9 @@ pub use application_graph::{
     ApplicationGraph, ApplicationHost, application_graph, application_graph_with_host,
     application_graph_with_intrinsic_promises,
 };
-pub use application_inputs::{ApplicationInput, ApplicationInputs, PathQuery, application_inputs};
+pub use application_inputs::{
+    ApplicationInput, ApplicationInputs, CallInput, PathQuery, application_inputs,
+};
 mod array_forward;
 pub use array_forward::{ArrayForward, array_forward};
 mod array_callbacks;

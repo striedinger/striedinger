@@ -22,6 +22,30 @@ Single samples from the v3 release CLI while other tests were running on the sha
 
 The historical rewrite removed `async` from the named public export `importMessageKey`. The replacement can serve as a constructor. With a null `crypto` global, a call also throws synchronously where the original returned a rejected promise. The restricted worker confirms these observations against both emitted modules in QuickJS. That v3 run stopped at one witness and still lists 429 changed executions, 142 dependency changes and eight new modules without a decision. The observation includes every original module as an entry. A route-level failure would require evidence that a caller reaches the difference.
 
+## Call paths and module initialization
+
+Run the [language effects driver](language-effects.py) from the repository root with a release build, both Git objects and a fresh output directory.
+
+```sh
+python3 -B crates/parity-cli/benchmarks/language-effects.py /tmp/parity-call-inputs
+```
+
+The v9 comparison at `a1e7d1f` of the historical web snapshots uses both bundler contracts and intrinsic Promises. It preserves all 252 earlier witnesses from v8 at `6543673`. Of 322 previously unresolved modules, 18 now have concrete counterexamples and 304 remain open.
+
+| Change in the search                                              | Additional witnesses |
+| ----------------------------------------------------------------- | -------------------: |
+| Public input generated from a call path                           |                    3 |
+| Module can construct a codec it never uses during the observation |                   14 |
+| Previously unclassified local call                                |                    1 |
+
+Of the 81 previously unresolved RegExp paths scheduled in v8, 16 now have witnesses, 12 failed during module initialization and 53 still lack a witness after scheduling. A flag signal can lead to a different observation elsewhere in the entry. The three call-derived witnesses observed Unicode mode on a regular expression. This is observable to a host with a custom RegExp execution getter.
+
+The compiler supplied 616 call-derived vectors for 167 of the 492 scheduled pairs. The worker can stop at an earlier witness. The driver rejects truncated runs and failed batches, checks source binding for the first call site and requires identical graphs and counterexamples across three fresh processes. The separate private-helper control must still pass.
+
+Fresh process times were 38,970, 38,650 and 38,519 ms. The **38,650 ms median** compares with 30,308 ms on the earlier v8 run. Separate medians were 3,659 ms compiling, 873 ms analyzing the graph, 998 ms checking Lean laws and 30,862 ms searching for language effects. The private-helper positive control passed in 6,977 ms. Shared Linux x86-64, AMD EPYC 9V74 with four CPUs of quota, Rust 1.100.1, Node 26.13.1 and Z3 5.5.0. Earlier development runs lost batches to worker limits. The final runs skipped redundant attempts after failed module initialization, with the same worker deadlines. The measurements include extra inputs and 20 more scheduled pairs. They cannot isolate the cost of any one change.
+
+In a follow-up run at `51dc7b9`, the first sample reproduced all 270 witnesses. Two workers failed in the second sample, dropping 22 witnesses. The benchmark rejected that run. To reduce work per worker, the current scheduler limits each batch to 16 pairs, down from 24. Deadlines, the 32-batch cap and the 512-pair limit are unchanged. A byte-limited batch can fill before reaching 16 pairs, so check `truncated` when measuring large jobs.
+
 ## Receiver and path search
 
 Run the [language effects driver](language-effects.py) with the release CLI and both historical revisions available locally. Use a fresh output directory.

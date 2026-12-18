@@ -28,10 +28,14 @@ def summarize(report):
             hits.update(row["kinds"])
     if counts != search["patterns"]:
         raise ValueError("pattern count mismatch")
+    blocked = search["initialization_blocked"]
+    if len(blocked)!=len(set(blocked)) or any(graph["modules"][path]["rule"]!="unsupported" for path in blocked):
+        raise ValueError("inconsistent initialization blockers")
     profiles = Counter()
     solver = search["path_search"]
     if solver["failed"] or solver["failed_replays"] or solver["vectors"] + solver["unsat"] > solver["queries"]:
         raise ValueError("incomplete path search")
+    call_count = 0
     solved = 0
     confirmed = 0
     for path, witness in by_path.items():
@@ -42,11 +46,23 @@ def summarize(report):
         confirmed += 1
         profile = witness["profile"]
         profiles[profile] += 1
-        if profile in ("guided", "reads", "tuple", "receiver"):
+        if profile in ("guided", "reads", "tuple", "receiver", "flow"):
             if len(witness["arguments"]) != witness["arity"]:
                 raise ValueError("missing generated argument")
         elif witness["arguments"] is not None:
             raise ValueError("unexpected generated arguments")
+        hint = witness["call_path"]
+        if (profile == "flow") != (hint is not None):
+            raise ValueError("unexpected call path")
+        if hint is not None:
+            call_count += 1
+            spans = hint["calls"]
+            lo, hi = spans[0]
+            if not 1 <= len(spans) <= 6 or not any(
+                files["local:"+path] == hint["module_sha256"] and start <= lo < hi <= end
+                for files, (start, end) in zip(witness["graphs"], witness["declarations"], strict=True)
+            ):
+                raise ValueError("unbound call input")
         solved += witness["path_query_sha256"] is not None
         slot = witness["receiver_slot"]
         if (profile == "receiver") != (slot is not None) or slot is not None and not 0 <= slot < witness["arity"]:
@@ -73,6 +89,9 @@ def summarize(report):
             for key, digest in files.items():
                 if tree[key.removeprefix("local:")]["sha256"] != digest:
                     raise ValueError("stale module")
+    calls = search["call_search"]
+    if not call_count == calls["confirmed"] <= calls["pairs"] <= search["scheduled"] or not calls["pairs"] <= calls["vectors"] <= 6 * calls["pairs"]:
+        raise ValueError("inconsistent call input counts")
     if confirmed != search["confirmed"] or solved != solver["confirmed"]:
         raise ValueError("unconfirmed count")
     return {"profiles":dict(profiles),"patterns":dict(counts),"with_witness":dict(hits),"rules":dict(Counter(

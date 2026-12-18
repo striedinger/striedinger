@@ -23,10 +23,10 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.application-graph.v8"
+      "const": "parity.application-graph.v9"
     },
     "semantic_model": {
-      "const": "contextual-esm-v8"
+      "const": "contextual-esm-v9"
     },
     "specification_revision": {
       "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
@@ -48,7 +48,7 @@
         "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
         "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
         "Rust producer path interpreter, synthetic hosts and isolated QuickJS WASM replay of ordered effects and settlements",
-        "Oxc change classification, static ESM closure, module URL base substitution, synthetic URL, receiver and package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
+        "Oxc change classification, static ESM closure, module URL base substitution, synthetic URL, opaque text codec, receiver and package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
         "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
       ]
     },
@@ -112,14 +112,14 @@
           "guest_stack_kib": 256,
           "interrupt_checks": 128,
           "jobs_drained": 0,
-          "jobs_per_batch": 24,
+          "jobs_per_batch": 16,
           "modules_per_graph": 32,
           "names_per_external": 64,
           "node_cpu_seconds": 4,
           "node_heap_mib": 64,
           "pairs": 512,
           "targets": 8,
-          "trials_per_pair": 60,
+          "trials_per_pair": 66,
           "worker_address_space_mib": 4096,
           "worker_seconds": 5,
           "workers": 2,
@@ -134,7 +134,11 @@
           "solver_memory_mb": 128,
           "solver_rlimit": 250000,
           "queries_per_process": 12,
-          "solver_process_seconds": 2
+          "solver_process_seconds": 2,
+          "call_vectors": 6,
+          "call_depth": 6,
+          "call_contexts": 32,
+          "call_node_visits": 32768
         },
         "lean_seconds": 20,
         "link_steps_per_name": 256,
@@ -642,7 +646,9 @@
         "failed_batches",
         "truncated",
         "url_pairs",
-        "path_search"
+        "path_search",
+        "call_search",
+        "initialization_blocked"
       ],
       "properties": {
         "duration_ms": {
@@ -688,6 +694,11 @@
               "maximum": 20000
             },
             "module_url": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20000
+            },
+            "local_call": {
               "type": "integer",
               "minimum": 0,
               "maximum": 20000
@@ -778,6 +789,37 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 32
+            },
+            "confirmed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            }
+          },
+          "additionalProperties": false
+        },
+        "initialization_blocked": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "maxItems": 512
+        },
+        "call_search": {
+          "type": "object",
+          "required": ["pairs", "vectors", "confirmed"],
+          "properties": {
+            "pairs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "vectors": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3072
             },
             "confirmed": {
               "type": "integer",
@@ -2129,7 +2171,7 @@
         "kinds": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 7,
+          "maxItems": 8,
           "items": {
             "enum": [
               "regexp_flags",
@@ -2139,7 +2181,8 @@
               "async_functions",
               "async_modifier",
               "conditional",
-              "module_url"
+              "module_url",
+              "local_call"
             ]
           },
           "uniqueItems": true
@@ -2344,6 +2387,16 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["codec"],
+          "properties": {
+            "codec": {
+              "enum": ["TextEncoder", "TextDecoder"]
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -2369,7 +2422,8 @@
         "arguments",
         "url_bases",
         "path_query_sha256",
-        "receiver_slot"
+        "receiver_slot",
+        "call_path"
       ],
       "properties": {
         "kind": {
@@ -2408,7 +2462,8 @@
             "guided",
             "reads",
             "tuple",
-            "receiver"
+            "receiver",
+            "flow"
           ]
         },
         "graphs": {
@@ -2460,7 +2515,7 @@
           "minLength": 1
         },
         "worker_sha256": {
-          "const": "31306d9f6cce783a1d6a88bb43481ac763a08de0f4ea8ac33df25eee9a24a86c"
+          "const": "29e47ca724b3e6c1be6cb1d22563c970172e52b450521f9ce7c46f9c0af2a577"
         },
         "wasm_sha256": {
           "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
@@ -2535,6 +2590,31 @@
           "anyOf": [
             {
               "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "call_path": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["module_sha256", "calls"],
+              "properties": {
+                "module_sha256": {
+                  "$ref": "#/$defs/hash"
+                },
+                "calls": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  }
+                }
+              },
+              "additionalProperties": false
             },
             {
               "type": "null"
@@ -2690,12 +2770,41 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "profile": {
+                "const": "flow"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "call_path": {
+                "type": "object"
+              },
+              "arity": {
+                "minimum": 1
+              },
+              "path_query_sha256": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "call_path": {
+                "type": "null"
+              }
+            }
+          }
         }
       ],
       "if": {
         "properties": {
           "profile": {
-            "enum": ["guided", "reads", "tuple", "receiver"]
+            "enum": ["guided", "reads", "tuple", "receiver", "flow"]
           }
         }
       },

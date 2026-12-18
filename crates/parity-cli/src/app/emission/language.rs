@@ -9,7 +9,7 @@ const WORKER: &str = concat!(
 );
 const WORKERS: usize = 2;
 const LIMIT: usize = 512;
-const BATCH: usize = 24;
+const BATCH: usize = 16;
 const BYTES: usize = 1_048_576;
 const BATCHES: usize = 32;
 const MODULES: usize = 32;
@@ -17,7 +17,7 @@ type Externals = BTreeMap<String, BTreeSet<String>>;
 
 pub(super) fn limits() -> Json {
     json!({"workers":WORKERS,"jobs_drained":0,"pairs":LIMIT,"jobs_per_batch":BATCH,"batches":BATCHES,"batch_bytes":BYTES,"modules_per_graph":MODULES,
-    "external_modules":32,"names_per_external":64,"targets":8,"arguments":6,"trials_per_pair":60,"receiver_trials_per_pass":6,"url_sites_per_graph":64,"queries_per_pair":4,"query_bytes":4096,"solver_fields":6,"solver_ms":100,"solver_memory_mb":128,"solver_rlimit":250_000,"queries_per_process":12,"solver_process_seconds":2,"guided_vectors":8,"vector_bytes":2048,"events_per_context":64,
+    "external_modules":32,"names_per_external":64,"targets":8,"arguments":6,"trials_per_pair":66,"call_vectors":6,"call_depth":6,"call_contexts":32,"call_node_visits":32768,"receiver_trials_per_pass":6,"url_sites_per_graph":64,"queries_per_pair":4,"query_bytes":4096,"solver_fields":6,"solver_ms":100,"solver_memory_mb":128,"solver_rlimit":250_000,"queries_per_process":12,"solver_process_seconds":2,"guided_vectors":8,"vector_bytes":2048,"events_per_context":64,
     "guest_heap_mib":8,"guest_stack_kib":256,"interrupt_checks":128,"worker_seconds":5,"node_cpu_seconds":4,"node_heap_mib":64,"worker_address_space_mib":4096})
 }
 
@@ -202,7 +202,7 @@ fn prepare(path: &str, report: &Json, outputs: &[Snapshot; 2], change: &Json) ->
             .is_some_and(|keys| keys.contains(name))
             && request != "react/jsx-runtime"
     });
-    let work = json!({"receivers":inputs.receivers,"urls":urls,"tuples":inputs.tuples,"inputs":inputs.vectors,"entry":path,"kinds":change["kinds"],"exports":change["exports"],"worlds":worlds,"externals":externals});
+    let work = json!({"calls":inputs.calls,"receivers":inputs.receivers,"urls":urls,"tuples":inputs.tuples,"inputs":inputs.vectors,"entry":path,"kinds":change["kinds"],"exports":change["exports"],"worlds":worlds,"externals":externals});
     Some(Job {
         work,
         pool,
@@ -283,7 +283,12 @@ impl Batch {
         let rows = result["results"].as_array().expect("validated rows");
         let digest = sha256(WORKER.as_bytes());
         let mut findings = Vec::new();
+        let mut blocked = Vec::new();
         for (job, row) in self.items.iter().zip(rows) {
+            if row == "initialization" {
+                blocked.push(job["entry"].clone());
+                continue;
+            }
             if row.is_null() {
                 continue;
             }
@@ -300,7 +305,7 @@ impl Batch {
             let input = &row["input"];
             if matches!(
                 row["profile"].as_str(),
-                Some("guided" | "reads" | "tuple" | "receiver")
+                Some("guided" | "reads" | "tuple" | "receiver" | "flow")
             ) {
                 if row["profile"] == "receiver"
                     && !job["receivers"]
@@ -309,9 +314,12 @@ impl Batch {
                 {
                     return Err("invalid receiver slot".into());
                 }
-                if !job["inputs"]
-                    .as_array()
-                    .is_some_and(|xs| xs.contains(input))
+                let group = if row["profile"] == "flow" {
+                    "calls"
+                } else {
+                    "inputs"
+                };
+                if !job[group].as_array().is_some_and(|xs| xs.contains(input))
                     || input["name"] != target["name"]
                     || input["arguments"].as_array().map(Vec::len)
                         != target["arity"]
@@ -338,22 +346,25 @@ impl Batch {
             findings.push(json!({
                 "kind":"language_effect","entry":job["entry"],"export":target["name"],
                 "declarations":target["declarations"],"arity":target["arity"],"profile":row["profile"],"receiver_slot":row["slot"],"arguments":input["arguments"],"tuple_bindings":if row["profile"]=="tuple"{job["tuples"].clone()}else{json!([])},
-                "path_query_sha256":input["query"],"graphs":graphs,"url_bases":[job["worlds"][0]["bases"],job["worlds"][1]["bases"]],"externals":job["externals"],"prefix":row["prefix"],
+                "call_path":if row["profile"]=="flow"{json!({"module_sha256":input["module_sha256"],"calls":input["calls"]})}else{Json::Null},"path_query_sha256":input["query"],"graphs":graphs,"url_bases":[job["worlds"][0]["bases"],job["worlds"][1]["bases"]],"externals":job["externals"],"prefix":row["prefix"],
                 "original":row["original"],"candidate":row["candidate"],"node":result["node"],
                 "worker_sha256":digest,"wasm_sha256":replay::ENGINE,
             "scope":"First differing synchronous event on an emitted public entry under the recorded synthetic host. Both orders replayed. No production reachability claim."}));
         }
-        Ok((findings, stats))
+        Ok((findings, stats, blocked))
     }
 }
 
-type Outcome = (Vec<Json>, solver::Stats);
+type Outcome = (Vec<Json>, solver::Stats, Vec<Json>);
 
 #[derive(Default)]
 struct Search {
     solver: solver::Stats,
     url_pairs: usize,
+    call_vectors: usize,
+    call_pairs: usize,
     findings: Vec<Json>,
+    blocked: Vec<Json>,
     pending: std::collections::VecDeque<std::thread::JoinHandle<Result<Outcome, String>>>,
     scheduled: usize,
     batches: usize,
@@ -365,6 +376,11 @@ impl Search {
     fn flush(&mut self, batch: Batch) {
         if batch.items.is_empty() {
             return;
+        }
+        for job in &batch.items {
+            let count = job["calls"].as_array().expect("call inputs").len();
+            self.call_vectors += count;
+            self.call_pairs += usize::from(count > 0);
         }
         self.url_pairs += batch
             .items
@@ -385,7 +401,8 @@ impl Search {
     fn collect_next(&mut self) {
         if let Some(worker) = self.pending.pop_front() {
             match worker.join() {
-                Ok(Ok((rows, stats))) => {
+                Ok(Ok((rows, stats, blocked))) => {
+                    self.blocked.extend(blocked);
                     self.findings.extend(rows);
                     self.solver.merge(&stats);
                 }
@@ -445,6 +462,8 @@ pub(super) fn find(report: &mut Json, outputs: &[Snapshot; 2], prior: &[Json]) -
         json!(crate::version("z3", &["--version"]))
     };
     report["language_search"] = json!({
+        "initialization_blocked":search.blocked,
+        "call_search":{"pairs":search.call_pairs,"vectors":search.call_vectors,"confirmed":search.findings.iter().filter(|x|x["profile"]=="flow").count()},
         "url_pairs":search.url_pairs,"path_search":{"z3":version,"queries":solver.queries,"unsat":solver.unsat,"failed":solver.failed,
         "vectors":solver.vectors,"pairs":solver.pairs,"failed_replays":solver.failed_replays,
         "confirmed":search.findings.iter().filter(|x|!x["path_query_sha256"].is_null()).count()},

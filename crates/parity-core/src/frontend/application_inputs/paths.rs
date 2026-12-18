@@ -1,6 +1,4 @@
-use super::{
-    ApplicationInput, Expression, Function, Hints, Path, Scoping, Statement, Value, json, literal,
-};
+use super::{ApplicationInput, Expression, Hints, Path, Scoping, Statement, Value, json, literal};
 use oxc_ast::AstKind;
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
@@ -259,17 +257,16 @@ fn exits(s: &Statement<'_>) -> bool {
 
 pub(super) fn collect(
     sem: &Semantic<'_>,
-    f: &Function<'_>,
+    (span, statements): (oxc_span::Span, &[Statement<'_>]),
     hints: &Hints,
     seed: &ApplicationInput,
     queries: &mut Vec<PathQuery>,
 ) {
-    let Some(body) = &f.body else { return };
     let mut candidates = Vec::new();
     for node in sem
         .nodes()
         .iter()
-        .filter(|n| body.span.contains_inclusive(n.kind().span()))
+        .filter(|n| span.contains_inclusive(n.kind().span()))
     {
         let test = match node.kind() {
             AstKind::IfStatement(s) => &s.test,
@@ -278,7 +275,7 @@ pub(super) fn collect(
             _ => continue,
         };
         let mut prefix = Vec::new();
-        for s in body.statements.iter().take(32) {
+        for s in statements.iter().take(32) {
             if s.span().start >= test.span().start {
                 break;
             }

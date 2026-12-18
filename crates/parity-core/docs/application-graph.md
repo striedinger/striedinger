@@ -117,16 +117,17 @@ A witness for such a closed export refutes the universal application claim even 
 
 Start with the places the normal graph rules could not decide. Oxc collects information during the graph's existing semantic pass. It uses the resolved import binding for an automatic JSX factory, even if the local name changes. A parameter named `jsx` does not count as that import. The classifier uses these signals to choose experiments.
 
-| Signal                | Comparison                                                                                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `regexp_flags`        | Ordered RegExp literal flag sets, including added or removed literals                                                                                                |
-| `jsx_factory`         | Ordered emitted source slices of calls bound to `jsx` or `jsxs` from `react/jsx-runtime`, including their arguments                                                  |
-| `async_iteration`     | Number of `for await...of` statements                                                                                                                                |
-| `async_functions`     | Number of async functions, including nested callbacks and arrows                                                                                                     |
-| `async_modifier`      | Opposite async modifiers on a paired direct function export                                                                                                          |
-| `promise_consumption` | A recognized await-helper registration paired with an earlier reaction                                                                                               |
-| `module_url`          | Ordered literal specifiers passed to a global URL constructor with the module URL as base                                                                            |
-| `conditional`         | A changed same-arity direct function with at least one parameter and an if, switch or conditional expression, when the other module signals do not already select it |
+| Signal                | Comparison                                                                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `regexp_flags`        | Ordered RegExp literal flag sets, including added or removed literals                                                                                                  |
+| `jsx_factory`         | Ordered emitted source slices of calls bound to `jsx` or `jsxs` from `react/jsx-runtime`, including their arguments                                                    |
+| `async_iteration`     | Number of `for await...of` statements                                                                                                                                  |
+| `async_functions`     | Number of async functions, including nested callbacks and arrows                                                                                                       |
+| `async_modifier`      | Opposite async modifiers on a paired direct function export                                                                                                            |
+| `promise_consumption` | A recognized await-helper registration paired with an earlier reaction                                                                                                 |
+| `module_url`          | Ordered literal specifiers passed to a global URL constructor with the module URL as base                                                                              |
+| `local_call`          | Changed module with a paired parameterized export containing a local function reference as callee or first argument, including an unchanged caller of a changed helper |
+| `conditional`         | A changed same-arity direct function with at least one parameter and an if, switch or conditional expression, when the other module signals do not already select it   |
 
 A module can have several signals. Equal counts can hide edits. Changing a nested expression can also change the surrounding JSX slice. These are search hints, never equivalence rules or automatic attributions of cause. For current gaps, intersect `graph.patterns` with `graph.modules[path].rule == "unsupported"`. Added and removed modules have no paired syntax to classify.
 
@@ -145,6 +146,30 @@ The compiler resolves `id` to the first argument's `account.id` and `n` to slot 
 The CLI requests suggestions only for eligible paired declarations after checking both dependency closures. The frontend reads both emitted modules in canonical source order. It follows Oxc binding identities through destructuring, simple aliases, static properties, for-of variables and the element parameter of common array callbacks. It harvests literal comparisons, switch arms, string operations and bounded examples from the existing Oxc RegExp sampler. Numeric suggestions intersect lower and upper integer hints, try nearby boundaries, and reverse the inequality for a direct if-return or if-throw guard. String lengths count UTF-16 units. These are search heuristics. Branches can conflict, aliases can change and methods can be replaced. No algebraic identity, runtime type restriction or path feasibility follows from this analysis.
 
 A declaration contributes up to 64 roots and 64 paths, with at most five keys per path and four RegExp samples. Index keys zero through three suggest a dense array. Numeric literals are integral with magnitude at most one million. String literals and keys use at most 64 UTF-8 bytes. The search shares eight distinct argument vectors across targets and sides. Vectors use JSON values and have no aliasing or cycles. A missing suggestion, exhausted budget or unsuccessful replay provides no evidence of equivalence.
+
+### Follow calls from an export
+
+A private edit can leave the exported declaration byte-identical. The `local_call` signal can select that public entry when the compiler finds a reference to a local function declaration or function-valued variable, including through an alias chain. The input search then indexes local declarations, stable aliases and functions passed as parameters. It uses resolved binding identities. A name shared by an import and a shadowing local does not join those bindings.
+
+```js
+function accepts({ level }) {
+  return level === "staff";
+}
+
+function any(rows, predicate) {
+  return rows.some(predicate);
+}
+
+export function run(request) {
+  return any(request.members, accepts);
+}
+```
+
+The compiler maps `rows` to argument zero's `members`, resolves `predicate` to `accepts`, and models the first callback argument as element zero. It can pass `{ "members": [{ "level": "staff" }] }` to `run`. It never invokes the private function directly. A different callback can occupy the same formal parameter at another call site. Separate frames preserve those alternatives.
+
+The search handles positional arguments, destructuring, function expressions, arrows, callback forwarding and selected array methods. It can prefer the case literal or branch outcome enclosing a call. A split followed by an array method can suggest a string input. Helper guards can also supply solver queries within the existing shared limit. The compiler keeps at most six novel concrete vectors per pair, prioritizing a first sample from each visited context. It explores at most 32 contexts, six call edges per chain, six alias steps per lookup and 32,768 indexed node visits. It stops at recursion, unknown callees, unsupported parameter forms or exhausted budgets. Each helper has at most eight ordinary parameters. The analysis is local to one emitted module.
+
+These suggestions are opportunistic. A method called `some` may be user-defined, mutations can invalidate a path and a branch can be infeasible. The observed events may precede the suggested call. Only concrete replay can distinguish the two implementations.
 
 ### Search for inputs that satisfy several guards
 
@@ -167,6 +192,7 @@ The CLI runs each experiment in fresh QuickJS WASM contexts with the real emitte
 - In a separate tuple experiment the compiler identifies named imports called directly in array destructuring declarations. For the selected external bindings on both sides a call logs its imported name and argument count, then returns a fresh pair of its first argument and an inert function. Other imports retain the default host behavior. This tests an explicit external choice and does not implement a framework's state or scheduling model.
 - Generated argument vectors run as ordinary data first. A separate experiment recursively wraps object and array arguments in read-observing proxies. The get trap logs the root argument slot and string property key, then delegates with `Reflect.get`. On ordinary synchronous returns the generated trials distinguish null, undefined, booleans, Number values including signed zero and NaN, and strings up to 64 UTF-16 units. Other returned values share a generic return marker. No object equality is inferred.
 - A method call on a resolved argument can select a receiver trial. For each selected export and slot the host uses the first vector for that export in the pass. It replaces that slot with a callable proxy over a fresh arrow function. Own properties read normally. Primitive conversion returns 1 and iteration yields one child. Other missing properties and calls return fresh children, with undefined at depth eight. Calls log the argument slot. If the first argument is callable and has an own data property `name` containing at most 64 UTF-16 units, the receiver also logs those units as `callback`. This observes a [function name](https://tc39.es/ecma262/#sec-setfunctionname) without reading source. A difference on this host need not occur on an ordinary array or browser object.
+- The host permits initialization that constructs an unused text codec. It logs a zero-argument `new TextEncoder()` or a `new TextDecoder()` with the default or literal `"utf-8"` label and optional options object. It reads the decoder options in dictionary order. Instances are opaque. Access, invocation of codec methods or reflection through their proxy traps invalidates the whole observation even when the error is caught. Other labels, subclass construction and extra arguments are rejected. This synthetic interface makes no claim about [Encoding Standard](https://encoding.spec.whatwg.org/) byte conversion or full browser APIs.
 - For modules with a RegExp flag signal the host installs the inherited `exec` getter after module evaluation. The controlled clock reads zero. The worker refuses traces that touch its guards for Date, random numbers or function source inspection.
 - The host selects a paired, stable direct exported function declaration with matching arity and no generator or rest parameter. For a modifier change it observes the export's own `prototype` without calling it. Other trials call the export once with undefined receiver and the [recorded input profile](../../parity-cli/docs/api.md#inspect-a-language-effect). Events include initialization. The caller can record a successful synchronous return, including an async function returning a pending promise. No promise jobs are drained. Missing markers, timeouts, incomplete execution and unequal trace lengths alone cannot distinguish the pair.
 
