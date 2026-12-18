@@ -44,6 +44,28 @@ The historical input includes 72 new direct calls aligned to earlier `.then` sit
 
 The driver finally restores the `async` modifier in a temporary copy of the historical candidate. It checks that the emitted module is then identical. With both bundler options, the untouched comparison took 11,841 ms and returned `NOT_EQUIVALENT`. The repaired comparison took 12,553 ms and returned `UNSUPPORTED`. This control includes the same 579 unresolved paths and four declaration-file gaps. One run uses Git and the other uses temporary directories.
 
+## Discarded reactions
+
+Run the [driver](discarded-reactions.py) from the repository root with the release CLI and the two Git objects listed above.
+
+```sh
+python3 -B crates/parity-cli/benchmarks/discarded-reactions.py /tmp/parity-reactions
+```
+
+The driver finds callers of the new private await helper whose **entire enclosing modules** match the [discarded reaction rule](../../parity-core/docs/application-graph.md#verify-a-discarded-reaction). In the full historical comparison these still have an unaccounted consumer of the same helper. The controlled run starts from the earlier revision, takes only those 12 later callers and the new helper, and keeps every other module at the earlier revision. The group contains 13 registrations. Git supplies the exact source files. Each positive run checks emitted module hashes against their respective historical compiles.
+
+| v4 comparison                                    | Original → candidate modules | Result            | Total ms |
+| ------------------------------------------------ | ---------------------------: | ----------------- | -------: |
+| Full historical snapshots                        |                2,647 → 2,655 | NOT_EQUIVALENT    |    6,541 |
+| Callers and dependencies, default Promise policy |                      78 → 79 | UNSUPPORTED       |    1,210 |
+| Same inputs with intrinsic Promise contract      |                      78 → 79 | PROVEN_EQUIVALENT |    1,277 |
+| Also replace the clipboard producer              |                      78 → 79 | UNSUPPORTED       |    1,154 |
+| Controlled non-script web tree, median of three  |                2,636 → 2,637 | PROVEN_EQUIVALENT |    5,639 |
+
+All runs enable both bundler contracts. Only the second row omits `--assume-promise-intrinsics`. The last row includes every emitted baseline module outside `scripts/` and all requested local assets. Three fresh processes took 5,686, 5,055 and 5,639 ms. Snapshots and graph outputs agreed. Separate medians were 2,911 ms for both compiles combined, 210 ms for graph analysis and 927 ms for Lean. The other rows are single samples. Times exclude fixture preparation and final JSON serialization. A shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota also ran validation work. Filesystem caches were retained. Tool versions were Rust 1.100.1 release, Node 26.13.1, TypeScript 7.0.2 and Lean 4.36.0.
+
+The full historical comparison retains the public entry counterexample and 579 unresolved paths. In the isolated negative control, the historical change to `lib/copy-text.ts` removes a fallback. The graph keeps that producer unresolved even though the callers still match. An unsupported verdict alone cannot tell whether the change was intentional or observable.
+
 ## Mixed proof replay
 
 [Four paired trials](proof-batch.json) at `b02417d` measured a **2.74× speedup** for the same four source-bound proofs in one invocation. Both modes verified current file contents and grammars. The samples included a factored mask, a complemented bitwise conjunction and two boolean control-flow rewrites.

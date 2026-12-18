@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:application-graph:v3",
+  "$id": "urn:parity:application-graph:v4",
   "type": "object",
   "required": [
     "schema_version",
@@ -18,14 +18,15 @@
     "compiler_ms",
     "duration_ms",
     "status",
-    "bundler_json"
+    "bundler_json",
+    "intrinsic_promises"
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.application-graph.v3"
+      "const": "parity.application-graph.v4"
     },
     "semantic_model": {
-      "const": "contextual-esm-v3"
+      "const": "contextual-esm-v4"
     },
     "specification_revision": {
       "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
@@ -289,7 +290,7 @@
       "required": ["sha256", "theorems", "scope", "axioms", "lean", "duration_ms"],
       "properties": {
         "sha256": {
-          "const": "0ee4a1526334edcdfedf0c6fcfcd02c43f30cb666c081049637804642532a2c5"
+          "const": "875f6ca150e98923f48c358915edcb848fd7ead2d82a4777072df36de598ce5f"
         },
         "theorems": {
           "const": [
@@ -306,11 +307,12 @@
             "sameLifecycle",
             "discardReactions",
             "cancelBeforeCatch",
+            "fifoReactions",
             "Parity.Callback.sameHistory"
           ]
         },
         "scope": {
-          "const": "Generic ordered projection, return, method/await, branch, callback history, inert initialization, receiver, scheduler, sharing, lifecycle, discarded reactions and cancellation laws. Rust checks applicability and composes emitted modules."
+          "const": "Generic ordered projection, return, method/await, branch, callback history, inert initialization, receiver, scheduler, sharing, lifecycle, discarded reactions, cancellation and FIFO scheduling laws. Rust checks applicability and composes emitted modules."
         },
         "axioms": {
           "const": []
@@ -508,6 +510,9 @@
           "signature": false
         }
       }
+    },
+    "intrinsic_promises": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false,
@@ -894,6 +899,55 @@
           "properties": {
             "rule": {
               "const": "counterexample"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rule", "plan"],
+          "properties": {
+            "rule": {
+              "const": "discarded_reactions"
+            },
+            "plan": {
+              "type": "object",
+              "required": ["helper", "imported", "registrations"],
+              "properties": {
+                "helper": {
+                  "type": "string"
+                },
+                "imported": {
+                  "$ref": "#/$defs/span"
+                },
+                "registrations": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4096,
+                  "items": {
+                    "type": "object",
+                    "required": ["producer", "expressions", "caught"],
+                    "properties": {
+                      "producer": {
+                        "type": "string"
+                      },
+                      "expressions": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/span"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "caught": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -1640,27 +1694,59 @@
         "then": {
           "properties": {
             "assumptions": {
-              "const": [
-                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
-                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
-                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
-                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
-                "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts.",
-                "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
-              ]
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
+                },
+                {
+                  "const": "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 6
             }
           }
         },
         "else": {
           "properties": {
             "assumptions": {
-              "const": [
-                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
-                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
-                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
-                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
-                "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
-              ]
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Bundler URL contract. Each recorded literal new URL request uses a fixed import.meta.url per original path. Relative module URLs select the recorded emitted worker. Non-relative package paths select fixed external package assets. Worker startup, scheduling and messaging use corresponding hosts."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 5
             }
           }
         }
@@ -1676,25 +1762,97 @@
         "then": {
           "properties": {
             "assumptions": {
-              "const": [
-                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
-                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
-                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
-                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies.",
-                "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
-              ]
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 5
             }
           }
         },
         "else": {
           "properties": {
             "assumptions": {
-              "const": [
-                "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph.",
-                "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code.",
-                "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection.",
-                "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
-              ]
+              "prefixItems": [
+                {
+                  "const": "Stable snapshots. Only pinned isolated TypeScript output is run as strict ESM. Every original path remains public. New private helpers are private to the recorded graph."
+                },
+                {
+                  "const": "Same host, package code, globals, external choices and scheduling. Bare dependencies are fixed external interfaces identified by importer and specifier. Exact side-effect-only asset imports and default JSON imports with the type attribute use byte-identical assets and the same opaque host loader and effects. No hidden module access, path discovery or generated code."
+                },
+                {
+                  "const": "Total invisible case-sensitive loading by normalized relative path with unique .js or index.js extension fallback. No observable loading or compilation jobs, hot replacement or registry introspection."
+                },
+                {
+                  "const": "ECMA-262 behavior. No dependence on source text, error wording or other implementation diagnostics, stack, positions, timing, resources, instrumentation or weak reachability, including inside dependencies."
+                },
+                {
+                  "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+                }
+              ],
+              "items": false,
+              "minItems": 4
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intrinsic_promises": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assumptions": {
+            "contains": {
+              "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "assumptions": {
+            "not": {
+              "contains": {
+                "const": "Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."
+              }
+            }
+          },
+          "graph": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "rule": {
+                      "not": {
+                        "const": "discarded_reactions"
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

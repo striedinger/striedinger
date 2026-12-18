@@ -1,4 +1,5 @@
 mod consumption;
+mod discarded;
 mod guard;
 mod leaf;
 mod links;
@@ -73,6 +74,7 @@ enum Evidence {
     Private { owner: String },
     Shared { owners: Vec<String> },
     AwaitConsumer,
+    DiscardedReactions { plan: discarded::Plan },
     Unsupported { reason: &'static str },
 }
 
@@ -350,6 +352,7 @@ fn analyze(
     files: [&Files<'_>; 2],
     assets: &Assets,
     host: ApplicationHost,
+    intrinsic_promises: bool,
 ) -> Result<ApplicationGraph, String> {
     let trees = [
         index(files[0], assets, host)?,
@@ -391,6 +394,7 @@ fn analyze(
         };
         modules.insert(path.clone(), result);
     }
+    let consumption = consumption::analyze(files, &trees, intrinsic_promises, &mut modules);
     leaf::close(&mut modules, &private);
     for path in trees[1].keys() {
         if !modules.contains_key(path) {
@@ -407,11 +411,11 @@ fn analyze(
         .filter(|e| matches!(e, Evidence::Unsupported { .. }))
         .count();
     Ok(ApplicationGraph {
-        consumption: consumption::analyze(files, &trees),
         trees,
         modules,
         unresolved,
         boundaries,
+        consumption,
     })
 }
 
@@ -437,10 +441,33 @@ pub fn application_graph_with_host(
     fixed_assets: &BTreeMap<String, String>,
     host: ApplicationHost,
 ) -> Result<ApplicationGraph, String> {
+    checked_graph(files, fixed_assets, host, false)
+}
+
+#[doc = "Additionally assumes inert same-realm Promise intrinsics, global undefined and the FIFO host contract for discarded reactions described in docs/application-graph.md.
+
+# Errors
+Rejects invalid or oversized emitted ECMAScript graphs."]
+pub fn application_graph_with_intrinsic_promises(
+    files: [&BTreeMap<String, ProjectFile<'_>>; 2],
+    fixed_assets: &BTreeMap<String, String>,
+    host: ApplicationHost,
+) -> Result<ApplicationGraph, String> {
+    checked_graph(files, fixed_assets, host, true)
+}
+
+fn checked_graph(
+    files: [&Files<'_>; 2],
+    fixed_assets: &Assets,
+    host: ApplicationHost,
+    intrinsic_promises: bool,
+) -> Result<ApplicationGraph, String> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(256 * 1024 * 1024)
-            .spawn_scoped(scope, move || analyze(files, fixed_assets, host))
+            .spawn_scoped(scope, move || {
+                analyze(files, fixed_assets, host, intrinsic_promises)
+            })
             .map_err(|e| e.to_string())?
             .join()
             .map_err(|_| "application graph analysis failed".to_owned())?
