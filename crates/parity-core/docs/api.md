@@ -14,6 +14,8 @@ The separate `application_graph_with_intrinsic_promises(files, fixed_assets, hos
 
 The serialized `patterns` map is a [compiler inventory](application-graph.md#find-repeated-changes) over initially unresolved pairs. Each row includes overlapping change kinds and up to eight matched direct export declarations. The library never promotes a syntax signal into a counterexample. The CLI separately runs the isolated language worker.
 
+`application_inputs([original_js, candidate_js], &["price"])` returns bounded [input suggestions](application-graph.md#generate-inputs-for-branches) for direct emitted function declarations. Pass the ordered paired export names from the pattern inventory. Each entry in `vectors` has a `name` and a JSON `arguments` array. The `tuples` set contains possible imported (specifier, export) pairs for a separate synthetic host. Filter it against both graphs' combined external interface before use. Parse failures and budget limits can yield empty suggestions. This API does no execution and produces no verdict.
+
 `ApplicationGraph` serializes both trees and a rule or gap for every module path. `unresolved` counts missing rules and `boundaries` counts blocked module instances. The library returns an analysis plan. The CLI additionally checks the source manifests, runs the pinned compiler and audits Lean. See the [composition rules and trust boundary](application-graph.md).
 
 ## Find a change in behavior

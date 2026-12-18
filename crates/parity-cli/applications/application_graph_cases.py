@@ -539,6 +539,66 @@ def check_producer_effects(cli, folder, validator):
     assert capped["coverage"]["different"] == 4 and capped["coverage"]["unresolved"] == 1
 
 
+def check_generated_inputs(cli, folder, validator):
+    roots = [folder / name for name in ("inputs-old", "inputs-new")]
+    for root in roots:
+        root.mkdir()
+
+    fixtures = {
+        "bounds.ts": ('export function pick({account:{id:key}},n){return key==="rare" && 40<n && n<42?-0:2}', "-0", "0"),
+        "regexp.ts": ('export function parse({data}){return /^K[0-9]{3}$/.test(data.code)?"ok":"miss"}', '"ok"', '"no"'),
+        "list.ts": ('export function run(rows){return rows.some(r=>r.key==="find")?3:1}', "?3", "?4"),
+        "reads.ts": ('export function run(x){if(x.mode==="read")x.before; return 0}', ".before", ".after"),
+        "tuple.ts": ('import {state as use} from "abstract";export function run(x){const [n]=use(51);return n===51?x:0}', "?x", "?99"),
+        "view.tsx": ('export function View({page:{mode}}){switch(mode){case "ready":return <section/>;default:return null}}', "section", "aside"),
+        "dead.ts": ('export function run(x){return x===5 && x!==5?1:0}', "?1", "?2"),
+        "guard.ts": ('export function run(x){if(x.mode==="stop"){try{Math.random()}catch{}return 1}return 0}', "return 1", "return 2"),
+    }
+    for name, (source, old, new) in fixtures.items():
+        for root, text in zip(roots, [source, source.replace(old, new)]):
+            (root/name).write_text(text)
+
+    def compare(sides):
+        run = subprocess.run([cli,"emission","--application",*sides],capture_output=True,timeout=90)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        assert run.returncode == 1 and report["coverage"]["unresolved"] == 2, report["coverage"]
+        examples = [report["counterexample"], *report["additional_counterexamples"]]
+        by_entry = {w["entry"]: w for w in examples}
+        assert set(by_entry) == {"bounds.js","regexp.js","list.js","reads.js","tuple.js","view.js"}, set(by_entry)
+        return by_entry
+
+    cases = compare(roots)
+    reverse = compare(roots[::-1])
+    for key, record in cases.items():
+        assert reverse[key]["original"] == record["candidate"] and reverse[key]["candidate"] == record["original"], (key,record["profile"],record["arguments"],reverse[key]["arguments"])
+        assert record["arguments"] == reverse[key]["arguments"]
+    assert cases["bounds.js"]["arguments"] == [{"account":{"id":"rare"}},41]
+    assert cases["bounds.js"]["original"] == {"result":"-0"} and cases["bounds.js"]["candidate"] == {"result":"0"}
+    assert cases["regexp.js"]["arguments"] == [{"data":{"code":"K000"}}]
+    assert cases["regexp.js"]["original"] == {"result":"string","units":[111,107]}
+    assert cases["list.js"]["arguments"] == [[{"key":"find"}]]
+    assert cases["view.js"]["original"]["tag"] == "section" and cases["view.js"]["candidate"]["tag"] == "aside"
+    assert cases["reads.js"]["profile"] == "reads" and cases["reads.js"]["original"]["read"] == "before"
+    assert cases["tuple.js"]["profile"] == "tuple" and cases["tuple.js"]["tuple_bindings"] == [["abstract","state"]]
+    for key in ["bounds", "regexp","list"]:
+        case = cases[key+".js"]
+        source,old,new = fixtures[key+".ts"]
+        for side,text in [("original",source),("candidate",source.replace(old,new))]:
+            js=text+"\nconst value="+case["export"]+"(..."+json.dumps(case["arguments"])+");"+"""
+console.log(JSON.stringify(typeof value==="string"?{result:"string",units:value.split("").map(c=>c.charCodeAt(0))}:
+    {result:Object.is(value,-0)?"-0":String(value)}));
+"""
+            for command in (["node","--input-type=module"],["bun","-"]):
+                assert json.loads(subprocess.check_output(command,input=js.encode(),timeout=15)) == case[side]
+    schema = validator.schema
+    witness = Draft202012Validator({"$defs":schema["$defs"],"$ref":"#/$defs/language_effect"})
+    assert not witness.is_valid(dict(cases["bounds.js"], arguments=[1]))
+    assert not witness.is_valid(dict(cases["bounds.js"], profile="text"))
+    assert not witness.is_valid(dict(cases["tuple.js"], tuple_bindings=[]))
+    assert not witness.is_valid(dict(cases["regexp.js"], original={"result":"string","units":[65536]}))
+
+
 def check_language_effects(cli, folder, validator):
     roots = [folder / name for name in ("pattern-old", "pattern-new")]
     for root in roots:
@@ -671,6 +731,7 @@ def check_application_graph(cli, folder):
     assert report["graph"]["trees"][0]["main.js"]["inventory"]["jsx_factories"] == 1
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
     check_language_effects(cli,folder,validator)
+    check_generated_inputs(cli,folder,validator)
     check_producer_effects(cli,folder,validator)
     check_discarded(cli,folder,validator)
     check_boundary(cli,folder,validator)

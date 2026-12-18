@@ -15,7 +15,7 @@ type Externals = BTreeMap<String, BTreeSet<String>>;
 
 pub(super) fn limits() -> Json {
     json!({"workers":WORKERS,"jobs_drained":0,"pairs":LIMIT,"jobs_per_batch":BATCH,"batches":BATCHES,"batch_bytes":BYTES,"modules_per_graph":MODULES,
-    "external_modules":32,"names_per_external":64,"targets":8,"arguments":6,"trials_per_pair":12,"events_per_context":64,
+    "external_modules":32,"names_per_external":64,"targets":8,"arguments":6,"trials_per_pair":36,"guided_vectors":8,"vector_bytes":2048,"events_per_context":64,
     "guest_heap_mib":8,"guest_stack_kib":256,"interrupt_checks":128,"worker_seconds":5,"node_cpu_seconds":4,"node_heap_mib":64,"worker_address_space_mib":4096})
 }
 
@@ -114,7 +114,31 @@ fn prepare(path: &str, report: &Json, outputs: &[Snapshot; 2], change: &Json) ->
             &mut pool,
         )?);
     }
-    let work = json!({"entry":path,"kinds":change["kinds"],"exports":change["exports"],"worlds":worlds,"externals":externals});
+    let names = change["exports"]
+        .as_array()?
+        .iter()
+        .filter(|t| t["modifier"] == false && t["arity"] != 0)
+        .filter_map(|t| t["name"].as_str())
+        .collect::<Vec<_>>();
+    let mut inputs = if names.is_empty() {
+        parity_core::ApplicationInputs::default()
+    } else {
+        let [a, b] = outputs;
+        parity_core::application_inputs(
+            [
+                a.files.get(path)?.source().ok()?.text,
+                b.files.get(path)?.source().ok()?.text,
+            ],
+            &names,
+        )
+    };
+    inputs.tuples.retain(|(request, name)| {
+        externals
+            .get(request)
+            .is_some_and(|keys| keys.contains(name))
+            && request != "react/jsx-runtime"
+    });
+    let work = json!({"tuples":inputs.tuples,"inputs":inputs.vectors,"entry":path,"kinds":change["kinds"],"exports":change["exports"],"worlds":worlds,"externals":externals});
     Some(Job { work, pool })
 }
 
@@ -179,6 +203,22 @@ impl Batch {
                 return Err("invalid language observation".into());
             }
             let target = &row["target"];
+            let input = &row["input"];
+            if matches!(row["profile"].as_str(), Some("guided" | "reads" | "tuple")) {
+                if !job["inputs"]
+                    .as_array()
+                    .is_some_and(|xs| xs.contains(input))
+                    || input["name"] != target["name"]
+                    || input["arguments"].as_array().map(Vec::len)
+                        != target["arity"]
+                            .as_u64()
+                            .and_then(|x| usize::try_from(x).ok())
+                {
+                    return Err("invalid generated argument binding".into());
+                }
+            } else if !input.is_null() {
+                return Err("unexpected generated argument binding".into());
+            }
             let graphs = job["worlds"]
                 .as_array()
                 .expect("worlds")
@@ -187,7 +227,7 @@ impl Batch {
                 .collect::<Vec<_>>();
             findings.push(json!({
                 "kind":"language_effect","entry":job["entry"],"export":target["name"],
-                "declarations":target["declarations"],"arity":target["arity"],"profile":row["profile"],
+                "declarations":target["declarations"],"arity":target["arity"],"profile":row["profile"],"arguments":input["arguments"],"tuple_bindings":if row["profile"]=="tuple"{job["tuples"].clone()}else{json!([])},
                 "graphs":graphs,"externals":job["externals"],"prefix":row["prefix"],
                 "original":row["original"],"candidate":row["candidate"],"node":result["node"],
                 "worker_sha256":digest,"wasm_sha256":replay::ENGINE,

@@ -28,6 +28,7 @@ def summarize(report):
             hits.update(row["kinds"])
     if counts != search["patterns"]:
         raise ValueError("pattern count mismatch")
+    profiles = Counter()
     confirmed = 0
     for path, witness in by_path.items():
         if graph["modules"][path]["rule"] != "counterexample":
@@ -35,6 +36,18 @@ def summarize(report):
         if witness.get("kind") != "language_effect":
             continue
         confirmed += 1
+        profile = witness["profile"]
+        profiles[profile] += 1
+        if profile in ("guided", "reads", "tuple"):
+            if len(witness["arguments"]) != witness["arity"]:
+                raise ValueError("missing generated argument")
+        elif witness["arguments"] is not None:
+            raise ValueError("unexpected generated arguments")
+        if (profile == "tuple") != bool(witness["tuple_bindings"]):
+            raise ValueError("unknown tuple host")
+        for specifier, name in witness["tuple_bindings"]:
+            if name not in witness["externals"].get(specifier, []):
+                raise ValueError("missing external tuple binding")
         if witness["original"] == witness["candidate"]:
             raise ValueError("identical event")
         if not any(all(witness[k] == t[k] for k in ("arity", "declarations")) and witness["export"] == t["name"]
@@ -48,7 +61,7 @@ def summarize(report):
                     raise ValueError("stale module")
     if confirmed != search["confirmed"]:
         raise ValueError("unconfirmed count")
-    return {"patterns":dict(counts),"with_witness":dict(hits),"rules":dict(Counter(
+    return {"profiles":dict(profiles),"patterns":dict(counts),"with_witness":dict(hits),"rules":dict(Counter(
         module.get("reason",module["rule"]) for module in graph["modules"].values()))}
 
 

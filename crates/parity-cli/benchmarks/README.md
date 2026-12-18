@@ -22,6 +22,29 @@ Single samples from the v3 release CLI while other tests were running on the sha
 
 The historical rewrite removed `async` from the named public export `importMessageKey`. The replacement can serve as a constructor. With a null `crypto` global, a call also throws synchronously where the original returned a rejected promise. The restricted worker confirms these observations against both emitted modules in QuickJS. That v3 run stopped at one witness and still lists 429 changed executions, 142 dependency changes and eight new modules without a decision. The observation includes every original module as an entry. A route-level failure would require evidence that a caller reaches the difference.
 
+## Compiler-generated inputs
+
+Run the [language effects driver](language-effects.py) from the repository root after the release build above. It starts three fresh CLI processes on the historical Git revisions and checks that all module decisions, emitted trees and counterexamples agree. The final invocation isolates six verified private-helper edits.
+
+```sh
+python3 -B crates/parity-cli/benchmarks/language-effects.py /tmp/parity-guided
+```
+
+The v7 run used both bundler contracts and the intrinsic Promise assumption. Against the v6 report at `1ed8420`, compiler options, assumptions, input and output hashes and Lean script digest matched. All 192 prior witnesses retained their observations. Of the 382 open paths, 44 now have a distinguishing event and **338 remain open**. No new path received equivalence credit. The full rewrite remains `NOT_EQUIVALENT`.
+
+| Source of the new observation                                      | Modules |
+| ------------------------------------------------------------------ | ------: |
+| Generated JSON arguments with the default host                     |      17 |
+| Generated arguments with observable property reads                 |       1 |
+| Generated arguments with synthetic imported tuple results          |      25 |
+| Existing callable profile on a newly classified conditional export |       1 |
+
+The compiler reached 41 of the 215 previously scheduled pairs without a witness. Three other findings came from exports without a prior signal. Of the 44 new observations, 25 first differed at JSX dispatch, 14 exposed a RegExp Unicode flag, three exposed an external call difference and two differed on a property read versus a return. These are [specific host observations](../../parity-core/docs/application-graph.md#generate-inputs-for-branches). A synthetic function returning its argument and an inert callback does not establish how any particular package behaves.
+
+The new inventory scheduled 448 pairs in 19 batches without truncation or failed batches. Of the remaining 338 paths, 214 were scheduled without a witness, 42 had no signal and 23 had no eligible export pair. The static closure walk first encountered module URLs on 48 paths, the module limit on ten and a JSON asset on one. By graph reason, 216 have changed execution, 102 changed dependencies, 12 unaccounted consumers and eight added modules. Twelve blocked module instances and four declaration gaps remain separate.
+
+The three runs took 28,423, 32,061 and 26,439 ms on a shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota. Median latency was **28,423 ms**, including Git extraction and excluding final serialization. Separate medians were 3,537 ms for compilation, 948 ms for graph analysis, 954 ms for Lean and 20,928 ms for language search. The controlled 2,636-module comparison completed in 5,818 ms with zero unresolved paths. The v6 median below was 21,048 ms. Both sessions ran concurrent validation and retained filesystem caches, so these timings do not isolate the cost of input generation. Tool versions were Rust 1.100.1 release, TypeScript 7.0.2, Node 26.13.1 and Lean 4.36.0.
+
 ## Language effects
 
 Run the [three-sample driver](language-effects.py) with the release CLI and the same Git objects as above. It requires stable decisions, graph contents, snapshot hashes and witness details across fresh processes. It checks witness counts and resolves recorded declaration pairs and dependency digests back to the compiled trees.
