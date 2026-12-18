@@ -11,6 +11,7 @@ pub use certificate::{
     Certificate, MAX_BATCH_BYTES, MAX_PROOF_BATCH, PROOF_SOURCE_BYTES, SourceBinding, number_model,
     output_model, sha256,
 };
+pub use frontend::contracts;
 pub use frontend::{
     AccessObservation, AccessSite, Application, ApplicationGraph, ApplicationHost,
     ApplicationInput, ApplicationInputs, ArrayCallback, ArrayComparison, ArrayComposition,

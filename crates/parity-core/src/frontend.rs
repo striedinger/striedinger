@@ -67,6 +67,7 @@ pub use hosts::{
     RoleCheck, StaticRender, SubtreeCheck, VisitCheck, component_targets, host_changes,
     linked_renders, render_module, render_requests, static_renders,
 };
+pub mod contracts;
 mod controls;
 pub use controls::{ControlChecks, control_checks};
 mod interactions;
@@ -468,6 +469,7 @@ fn draft(
             state: State::default(),
             result: Returned {
                 shape: Shape::Constant,
+                normal: None,
                 values: vec![Expr::Literal(*value)],
             },
         });
@@ -490,6 +492,22 @@ enum Target<'a> {
 }
 
 fn lower_target(
+    program: &oxc_ast::ast::Program<'_>,
+    scoping: &Scoping,
+    name: Option<&str>,
+    intrinsics: Intrinsics,
+    records: bool,
+    target: Target<'_>,
+    imports: Option<&Imports>,
+) -> Result<Draft, String> {
+    let draft = lower_completions(program, scoping, name, intrinsics, records, target, imports)?;
+    if draft.result.normal.is_some() {
+        return Err("throw statements require correctness verification".into());
+    }
+    Ok(draft)
+}
+
+fn lower_completions(
     program: &oxc_ast::ast::Program<'_>,
     scoping: &Scoping,
     name: Option<&str>,
@@ -827,6 +845,15 @@ impl Control<'_, '_> {
                             }),
                         );
                     }
+                }
+                Statement::ThrowStatement(t) if rest.is_empty() => {
+                    let mut value =
+                        returned(&t.argument, &env, self.context, depth, &mut self.nodes)?;
+                    if value.shape != Shape::Scalar {
+                        return Err("only primitive throws supported".into());
+                    }
+                    value.normal = Some(Expr::Literal(Value::Boolean(false)));
+                    return Ok(value);
                 }
                 Statement::ReturnStatement(r) if rest.is_empty() => {
                     if let Some(expression) = &r.argument {

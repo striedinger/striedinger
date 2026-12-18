@@ -1,8 +1,12 @@
 # Parity CLI
 
-Parity compares two versions of JavaScript or TypeScript and reports what it could verify, where behavior changed and what remains unknown. The original program supplies the baseline. You can start with two files, two directories or two Git revisions.
+Parity checks JavaScript and TypeScript against explicit requirements or an existing implementation. You can start with one module, a Git worktree, or two versions of a program. Each report lists the scope, assumptions, verification results and remaining gaps.
 
 [Command and JSON API](docs/api.md) · [Rust library](../parity-core/docs/api.md) · [Supported language](../parity-core/README.md#supported-subset) · [Application examples](applications/README.md) · [Benchmarks](benchmarks/README.md)
+
+## Verify one implementation or check a bug fix
+
+Run `parity verify file.ts` to check for reachable primitive throws in supported exports. Add `--spec spec.ts` to check explicit preconditions and postconditions. Use `parity refine old.ts new.ts --spec spec.ts` to enforce the same contract while preserving previously valid behavior. For scalar reducers, `parity model step.ts --spec progress.ts --boolean-actions` checks invariants and eventual progress. The [correctness walkthrough](docs/correctness.md) shows a repair, a repeating counterexample and a worktree scan.
 
 ## Check a whole emitted tree
 

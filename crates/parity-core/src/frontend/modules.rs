@@ -36,12 +36,14 @@ pub(super) fn identifier<'a>(name: &'a ModuleExportName<'_>) -> Result<&'a str, 
     }
 }
 
-enum Binding<'a> {
+pub(super) enum Binding<'a> {
     Local(&'a str),
     Default(Target<'a>),
 }
 
-fn exports<'a>(program: &'a Program<'a>) -> Result<BTreeMap<String, Binding<'a>>, String> {
+pub(super) fn exports<'a>(
+    program: &'a Program<'a>,
+) -> Result<BTreeMap<String, Binding<'a>>, String> {
     let mut names = BTreeMap::new();
     let mut insert = |public: &str, local: Binding<'a>| {
         if names.insert(public.to_owned(), local).is_some() {
@@ -135,6 +137,21 @@ fn parse_side(
     })
 }
 
+pub(super) fn reassigned(binding: &Binding<'_>, scoping: &super::Scoping) -> bool {
+    let local = match binding {
+        Binding::Local(name) => Some(*name),
+        Binding::Default(Target::Function(f)) => f.id.as_ref().map(|id| id.name.as_str()),
+        Binding::Default(_) => None,
+    };
+    local.is_some_and(|name| {
+        scoping.get_root_binding(name.into()).is_none_or(|symbol| {
+            scoping
+                .get_resolved_references(symbol)
+                .any(oxc_semantic::Reference::is_write)
+        })
+    })
+}
+
 fn lower_bindings<'a>(
     program: &'a Program<'a>,
     scoping: &super::Scoping,
@@ -148,19 +165,7 @@ fn lower_bindings<'a>(
     }
     let mut entries = BTreeMap::new();
     for (public, binding) in names {
-        let local = match &binding {
-            Binding::Local(name) => Some(*name),
-            Binding::Default(Target::Function(f)) => f.id.as_ref().map(|id| id.name.as_str()),
-            Binding::Default(_) => None,
-        };
-        let reassigned = local.is_some_and(|name| {
-            scoping.get_root_binding(name.into()).is_none_or(|symbol| {
-                scoping
-                    .get_resolved_references(symbol)
-                    .any(oxc_semantic::Reference::is_write)
-            })
-        });
-        let result = if reassigned {
+        let result = if reassigned(&binding, scoping) {
             Err(format!("unresolved or reassigned binding {public}"))
         } else {
             match binding {

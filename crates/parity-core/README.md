@@ -1,6 +1,6 @@
 # Parity
 
-Parity asks whether a JavaScript or TypeScript rewrite preserves a specific observation. For a pure function that can mean returning the same value for every allowed input. For a React component it might mean taking the same branch and passing the same properties to a child. A successful check applies only to the observation and assumptions in its report.
+Parity checks [correctness requirements](../parity-cli/docs/correctness.md) on JavaScript or TypeScript functions and asks whether a rewrite preserves a specific observation. For a pure function that can mean returning the same value for every allowed input. For a React component it might mean taking the same branch and passing the same properties to a child. A successful check applies only to the observation and assumptions in its report.
 
 [CLI quickstart](../parity-cli/README.md) · [Commands and JSON](../parity-cli/docs/api.md) · [Rust API](docs/api.md) · [Supported subset](#supported-subset) · [Contributing a rule](#contributing-a-rule)
 

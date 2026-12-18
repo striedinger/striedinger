@@ -269,3 +269,31 @@ with tempfile.TemporaryDirectory() as folder:
             batch["entries"][0]["proof_artifacts"] = batch["entries"][1]["proof_artifacts"]
             if batch_validator.is_valid(batch):
                 raise RuntimeError("batch accepted an inconsistent boolean theorem")
+
+correctness = json.loads((directory / "correctness.schema.json").read_text())
+Draft202012Validator.check_schema(correctness)
+contracts = Draft202012Validator(correctness)
+with tempfile.TemporaryDirectory() as root:
+    old = Path(root) / "old.ts"
+    new = Path(root) / "new.ts"
+    spec = Path(root) / "spec.ts"
+    old.write_text("export const step = (s:number) => s;")
+    new.write_text("export const step = (s:number) => s === -1 ? 0 : s;")
+    spec.write_text("export const requires_step = s => s === -1; export const ensures_step = result => result === 0;")
+    for args, code in [
+        (["verify", old, "--spec", spec], 1),
+        (["refine", old, new, "--spec", spec], 0),
+        (["verify", old, "--spec", old], 2),
+        (["model", new, "--spec", spec, "--boolean-actions"], 0),
+    ]:
+        if args[0] == "model":
+            spec.write_text("export const initial_step = () => -1; export const eventually_step = s => s === 0;")
+        output = subprocess.run([cli, *args], capture_output=True, timeout=30)
+        report = json.loads(output.stdout)
+        contracts.validate(report)
+        if output.returncode != code:
+            raise RuntimeError(report)
+        if code == 0:
+            report["entries"][0]["obligations"] = []
+            if contracts.is_valid(report):
+                raise RuntimeError("missing correctness obligations accepted")
