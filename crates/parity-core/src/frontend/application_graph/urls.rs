@@ -5,7 +5,10 @@ use oxc_ast::{
 };
 use oxc_semantic::Semantic;
 
-pub(super) fn literal<'a>(sem: &Semantic<'a>, meta: &ImportMeta) -> Option<&'a StringLiteral<'a>> {
+pub(super) fn literal<'a>(
+    sem: &Semantic<'a>,
+    meta: &ImportMeta,
+) -> Option<(&'a StringLiteral<'a>, oxc_span::Span)> {
     let nodes = sem.nodes();
     let AstKind::StaticMemberExpression(member) = nodes.parent_kind(meta.node_id.get()) else {
         return None;
@@ -37,7 +40,7 @@ pub(super) fn literal<'a>(sem: &Semantic<'a>, meta: &ImportMeta) -> Option<&'a S
     let Expression::StringLiteral(text) = first.as_expression()? else {
         return None;
     };
-    Some(text)
+    Some((text, member.span))
 }
 
 impl Module {

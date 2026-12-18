@@ -22,6 +22,29 @@ Single samples from the v3 release CLI while other tests were running on the sha
 
 The historical rewrite removed `async` from the named public export `importMessageKey`. The replacement can serve as a constructor. With a null `crypto` global, a call also throws synchronously where the original returned a rejected promise. The restricted worker confirms these observations against both emitted modules in QuickJS. That v3 run stopped at one witness and still lists 429 changed executions, 142 dependency changes and eight new modules without a decision. The observation includes every original module as an entry. A route-level failure would require evidence that a caller reaches the difference.
 
+## Receiver and path search
+
+Run the [language effects driver](language-effects.py) with the release CLI and both historical revisions available locally. Use a fresh output directory.
+
+```sh
+python3 -B crates/parity-cli/benchmarks/language-effects.py /tmp/parity-path-search
+```
+
+With both bundler contracts and intrinsic Promises selected, v8 compared the same emitted snapshots as v7 at `8ef4f2e`. All 236 earlier witnesses survived. The three runs agreed on every module decision and witness.
+
+| Earlier gap                    | Previously open | Newly distinguished | Still open |
+| ------------------------------ | --------------: | ------------------: | ---------: |
+| Replay attempted               |             214 |                   5 |        209 |
+| First blocker was a module URL |              48 |                  11 |         37 |
+| Other                          |              76 |                   0 |         76 |
+| Total                          |             338 |                  16 |        322 |
+
+Only 24 of the 48 URL-blocked pairs fit the other replay limits. The new differences appeared before any worker request. Five changed JSX factory observations, four changed external callback observations and seven required a synthetic method receiver. They describe public emitted entries on the specified host. They do not establish user-visible regressions.
+
+Z3 attempted 269 queries and contributed 208 distinct additional vectors for 84 pairs. No extra historical witness required Z3 after the cheaper probes. The [integration tests](../applications/application_graph_cases.py) exercise branches that require simultaneous constraints. The positive control covering 15 private helpers in six modules still passed with zero unresolved modules.
+
+The three fresh processes took 30,308, 30,758 and 30,164 ms. Median total latency was **30,308 ms** compared with the earlier 28,423 ms. Separate medians were 3,214 ms compiling, 572 ms in graph analysis, 890 ms checking Lean laws and 23,360 ms in language search. The samples ran on shared Linux x86-64, AMD EPYC 9V74 with four CPUs of quota, Rust 1.100.1, Node 26.13.1 and Z3 5.5.0. This comparison cannot attribute the timing change to any single feature.
+
 ## Compiler-generated inputs
 
 Run the [language effects driver](language-effects.py) from the repository root after the release build above. It starts three fresh CLI processes on the historical Git revisions and checks that all module decisions, emitted trees and counterexamples agree. The final invocation isolates six verified private-helper edits.

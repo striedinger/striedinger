@@ -103,6 +103,15 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
     if modules[0].inventory.asynchronous_functions != modules[1].inventory.asynchronous_functions {
         kinds.push("async_functions");
     }
+    let [left_urls, right_urls] = modules.map(|m| {
+        m.requests
+            .iter()
+            .filter(|e| e.kind == "module_url")
+            .map(|e| e.specifier.as_str())
+    });
+    if !left_urls.eq(right_urls) {
+        kinds.push("module_url");
+    }
     let mut changed = Vec::new();
     let mut unchanged = Vec::new();
     let mut modifier = false;

@@ -79,3 +79,32 @@ fn infer_tuple_dependencies_from_resolved_imports_only() {
             .is_empty()
     );
 }
+
+#[test]
+fn path_models_use_bounded_slots_and_never_emit_source_strings() {
+    let text = r#"export function run(x, y) {
+        if (x.tag !== "(assert false)") return;
+        if (x.n + y === 91 && 3*x.n - y === 17) return true
+    }"#;
+    let plan = application_inputs([text, text], &["run"]);
+    assert!((1..=4).contains(&plan.queries.len()));
+    assert!(plan.queries.iter().any(|q| q.width() == 3));
+    for q in &plan.queries {
+        assert!(q.smt().len() <= 4096);
+        assert!(!q.smt().contains("assert false"));
+        assert!(q.materialize(&[]).is_none());
+        assert!(q.materialize(&vec![usize::MAX; q.width()]).is_none());
+        assert!(q.materialize(&vec![0; q.width()]).is_some());
+    }
+}
+
+#[test]
+fn receiver_plans_follow_aliases_and_exclude_shadowed_parameters() {
+    let text =
+        "export function run(x,y){const alias=y;function f(x){x.call()}return alias.send(x)}";
+    let plan = application_inputs([text, text], &["run"]);
+    assert_eq!(
+        plan.receivers.into_iter().collect::<Vec<_>>(),
+        [("run".to_string(), 1)]
+    );
+}
