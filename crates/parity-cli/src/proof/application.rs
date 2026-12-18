@@ -2,7 +2,7 @@ use super::{CALLBACK, CALLBACK_AUDIT, Json, audit, json, pinned_lean, run_lean, 
 use std::time::Instant;
 
 const RULE: &str = include_str!("../../../parity-core/proofs/Application.lean");
-const THEOREMS: [&str; 13] = [
+const THEOREMS: [&str; 14] = [
     "relocate",
     "eliminate",
     "awaitMethod",
@@ -16,6 +16,7 @@ const THEOREMS: [&str; 13] = [
     "sameLifecycle",
     "discardReactions",
     "cancelBeforeCatch",
+    "fifoReactions",
 ];
 
 pub(crate) fn check(report: &mut Json) -> Result<(), String> {
@@ -37,6 +38,6 @@ pub(crate) fn check(report: &mut Json) -> Result<(), String> {
         .chain(["Parity.Callback.sameHistory"])
         .collect();
     report["rules"] = json!({"sha256":sha256(rules.as_bytes()),"lean":version,"theorems":names,"axioms":[],"duration_ms":ms,
-        "scope":"Generic ordered projection, return, method/await, branch, callback history, inert initialization, receiver, scheduler, sharing, lifecycle, discarded reactions and cancellation laws. Rust checks applicability and composes emitted modules."});
+        "scope":"Generic ordered projection, return, method/await, branch, callback history, inert initialization, receiver, scheduler, sharing, lifecycle, discarded reactions, cancellation and FIFO scheduling laws. Rust checks applicability and composes emitted modules."});
     Ok(())
 }

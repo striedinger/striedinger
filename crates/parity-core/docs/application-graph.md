@@ -20,7 +20,7 @@ The host must supply matching external packages for each importer and bare speci
 
 1. **Resolve both graphs.** Oxc's module records supply the names needed by static imports and re-exports. The ordered request list includes literal dynamic imports. Relative requests resolve case-sensitively by path, or uniquely via `.js` or `/index.js`. For each specifier the first static edge carries the union of required names. The resolver follows aliases and star exports, tracks visited module/name pairs, excludes star defaults and blocks missing or ambiguous names. Distinct aliases for the same underlying cell can cause a conservative rejection. Namespace access stays in the unchanged execution context. Bare requests remain explicit external interfaces. An exact side-effect import of an unchanged non-module file records its path and SHA-256. Default JSON imports with the sole `with { type: "json" }` attribute require the same asset or external interface.
 2. **Match every module.** Byte identity and narrowly checked punctuation, layout or comment changes preserve the execution context. Additional rules below match one local change in a file. Unchanged code can still call changed code. The gate requires a replacement rule for every changed dependency, even in cycles, dead code and lazy branches. Cycles keep the same order and live cells. The checker does not sort or execute initializers.
-3. **Check the laws.** The CLI concatenates [Application.lean](../proofs/Application.lean), one LF and [Callback.lean](../proofs/Callback.lean), invokes Lean 4.36.0 and checks the complete axiom audit for all fourteen reported theorems. The report binds the script by SHA-256. These are reusable abstract laws. Rust is trusted for recognition, ECMAScript correspondence and graph composition. Lean does not parse the sources or certify the whole application.
+3. **Check the laws.** The CLI concatenates [Application.lean](../proofs/Application.lean), one LF and [Callback.lean](../proofs/Callback.lean), invokes Lean 4.36.0 and checks the complete axiom audit for all fifteen reported theorems. The report binds the script by SHA-256. These are reusable abstract laws. Rust is trusted for recognition, ECMAScript correspondence and graph composition. Lean does not parse the sources or certify the whole application.
 4. **Gate the union.** An unmatched path, unaccounted asset, blocked dependency or failed check prevents success. Changed non-module files and renamed source paths also block. No lower assurance fallback runs.
 
 ### Extract a private helper
@@ -73,6 +73,37 @@ In `graph.consumption.sites[].reactions`, the checker follows direct calls to st
 The report marks ordinary callbacks whose normal results are restricted syntactically to undefined, including early bare returns and unshadowed `return undefined;`. Conditional alignment preserves the other text, handler phases and order. This conservative check can reject nested returns. A matched producer still needs equivalent effects and settlement. A matching callback can close over different bindings.
 
 The Lean `discardReactions` law projects away an extra silent wait for undefined when the result is discarded. The effect state includes the trace. Under the recorded conditions, a fulfilled reaction invokes the same effect. If it throws, the rejection reaches the same catch after a corresponding intervening state change. `cancelBeforeCatch` checks the case where that change disables a guarded handler. For instance, cancellation between a throwing `display` and recovery suppresses `showError`. Neither law applies to observing the returned promise. They assume native promises with inert intrinsic lookup and species, matched captures and settlements, and no observation of extra silent jobs. The 15 fixed schedules exercise cancellation before, between and after reactions. Neither these tests nor `conditional_rule` discharges a module.
+
+### Verify a discarded reaction
+
+Suppose an effect starts a request and the caller discards the resulting promise.
+
+```js
+load(key).then(function show(value) {
+  if (live) display(value);
+  return undefined;
+});
+```
+
+The replacement imports the closed `deliver` function above from a new private module.
+
+```js
+deliver(load(key), function show(value) {
+  if (live) display(value);
+});
+```
+
+Run `target/release/parity emission --application --assume-promise-intrinsics before after` **only if you can enforce the contract below**. Without the flag this rewrite stays unsupported. Keep the policy under the control of the baseline owner.
+
+- The checker resolves the producer to a stable local async function or a direct named async export. It must construct a native promise in the same realm. Callback parameters, captures, effects and ordering must correspond. Oxc compares the pending call, including the source bytes of the arguments, and the ordinary function expressions. On a normal path the handlers can only finish with undefined. They may throw, diverge or cause further effects. Parity permits removal of a final bare return or unshadowed `return undefined;`. A following `.catch(handler)` gets the same checks.
+- The registration has to be an expression statement, optionally under `void`. Parity pairs the exact surrounding statements, including setup and cleanup, with ordered slots for the verified expressions. It permits a trailing comma in an object binding. The added import must be fresh and used only for these calls. No handler or call may be moved. These constraints preserve which lexical cells the code reads and writes even when the cells change between reactions. They do not require React state or DOM operations to be pure.
+- The entire dependency graph still has to pass. The verifier checks every incoming edge to the new helper. An unmatched use blocks its consumers. Replacing a producer with a different async function needs independent evidence for that module, even when both return a promise. A local plan is insufficient for approval.
+
+**Host contract.** Throughout the run, including code in dependencies, native async results and derived promises stay in one realm with standard inert lookup and behavior for `then`, `catch`, `constructor` and `Symbol.species`. Reads of the global `undefined` are inert and yield undefined. Microtasks follow FIFO order. Discarded promises, rejection tracking, async context, job counts and additional silent turns cannot be observed. An overridden getter on `Promise.prototype.then` violates this contract. Direct chaining can call the getter where intrinsic await bypasses it. The CLI does not prove these host conditions.
+
+**Scheduling argument.** [PerformPromiseThen](https://tc39.es/ecma262/#sec-performpromisethen) and [Await](https://tc39.es/ecma262/#await) register the corresponding reaction on the native input. On normal fulfillment, the helper additionally awaits undefined. The result is discarded and any catch on this successful path only forwards fulfillment. If the handler throws, both sides reject before that extra wait. A subsequent catch still runs behind previously queued work, including cancellation. The `fifoReactions` theorem models a queue of effectful jobs with intervening silent steps. Given the same state transitions and newly enqueued visible jobs, every finite prefix of visible jobs and resulting states agrees. This is a conditional simulation. The existing reaction laws, the Rust checks above and the host contract supply its premises. Lean does not validate the AST matcher or the entire ECMAScript execution model.
+
+See the [benchmark and negative controls](../../parity-cli/benchmarks/README.md#discarded-reactions) for a way to separate a consumer rewrite from a change to its producer.
 
 ### Distinguish an export before checking its callers
 

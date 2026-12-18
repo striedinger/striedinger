@@ -1,7 +1,10 @@
 use super::{
     BTreeMap, BTreeSet, Json, Snapshot, changes, compiler, identity, initial_report, json,
 };
-use parity_core::{ApplicationHost, ECMA262_REVISION, application_graph_with_host};
+use parity_core::{
+    ApplicationHost, ECMA262_REVISION, application_graph_with_host,
+    application_graph_with_intrinsic_promises,
+};
 use std::time::Instant;
 
 const REPLAY: &str = include_str!("consumption.js.fixture");
@@ -50,8 +53,8 @@ fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
 fn configure(report: &mut Json) {
     *report = initial_report();
     report.as_object_mut().expect("report").remove("changes");
-    report["schema_version"] = json!("parity.application-graph.v3");
-    report["semantic_model"] = json!("contextual-esm-v3");
+    report["schema_version"] = json!("parity.application-graph.v4");
+    report["semantic_model"] = json!("contextual-esm-v4");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["scope"] = json!(
         "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
@@ -129,12 +132,10 @@ fn record_difference(report: &mut Json, unresolved: usize) -> Result<(), String>
     Ok(())
 }
 
-pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
-    configure(report);
-    let args = match args {
-        [rest @ .., a, b] if a == "--format" && b == "json" => rest,
-        _ => args,
-    };
+fn host_options<'a>(
+    args: &'a [String],
+    report: &mut Json,
+) -> (ApplicationHost, bool, &'a [String]) {
     let (bundler_urls, args) = match args {
         [flag, rest @ ..] if flag == "--bundler-urls" => (true, rest),
         _ => (false, args),
@@ -151,6 +152,31 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if bundler_json {
         report["assumptions"].as_array_mut().expect("assumptions").push(json!("Bundler JSON contract. Relative default imports of recorded .json assets without attributes use the same fixed loader, default binding, identity sharing, errors and effects in both trees."));
     }
+    let (intrinsic_promises, args) = match args {
+        [flag, rest @ ..] if flag == "--assume-promise-intrinsics" => (true, rest),
+        _ => (false, args),
+    };
+    report["intrinsic_promises"] = json!(intrinsic_promises);
+    if intrinsic_promises {
+        report["assumptions"].as_array_mut().expect("assumptions").push(json!("Intrinsic Promise contract. For the entire execution, same-realm native async results and reaction chains use inert unmodified then, catch, constructor and species, and global undefined reads are inert. FIFO microtasks, no observation of discarded promises, rejection tracking, async context, job counts or extra silent turns, including through dependencies."));
+    }
+    (
+        ApplicationHost {
+            bundler_urls,
+            bundler_json,
+        },
+        intrinsic_promises,
+        args,
+    )
+}
+
+pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
+    configure(report);
+    let args = match args {
+        [rest @ .., a, b] if a == "--format" && b == "json" => rest,
+        _ => args,
+    };
+    let (host, intrinsic_promises, args) = host_options(args, report);
     let (assets_match, args) = match args {
         [flag, a, b, rest @ ..] if flag == "--artifacts" => {
             (super::artifacts::check([a, b], report)?, rest)
@@ -188,14 +214,12 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .map(|(_, file)| (file.path.clone(), file.digest.clone()))
         .collect();
     let started = Instant::now();
-    let graph = application_graph_with_host(
-        [&inputs[0], &inputs[1]],
-        &fixed_assets,
-        ApplicationHost {
-            bundler_urls,
-            bundler_json,
-        },
-    )?;
+    let analyze = if intrinsic_promises {
+        application_graph_with_intrinsic_promises
+    } else {
+        application_graph_with_host
+    };
+    let graph = analyze([&inputs[0], &inputs[1]], &fixed_assets, host)?;
     report["analysis_ms"] = json!(started.elapsed().as_secs_f64() * 1000.);
     report["coverage"] = json!({"modules":inputs.each_ref().map(BTreeMap::len),"different":0,"unresolved":graph.unresolved,"blocked_module_sides":graph.boundaries,"artifact_gaps":gaps.len()});
     report["artifact_gaps"] = json!(gaps);

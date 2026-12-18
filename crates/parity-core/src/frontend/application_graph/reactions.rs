@@ -250,7 +250,10 @@ fn normal<'a>(sem: &'a Semantic<'a>, f: &Function<'_>) -> Option<Vec<&'a str>> {
     Some(segments)
 }
 
-fn chain<'a>(sem: &'a Semantic<'a>, call: &CallExpression<'_>) -> Option<&'a CallExpression<'a>> {
+pub(super) fn chain<'a>(
+    sem: &'a Semantic<'a>,
+    call: &CallExpression<'_>,
+) -> Option<&'a CallExpression<'a>> {
     let nodes = sem.nodes();
     let AstKind::StaticMemberExpression(m) = nodes.parent_kind(call.node_id.get()) else {
         return None;
@@ -351,5 +354,14 @@ pub(super) fn pair<'a>(
         observations: [a, b],
         aligned_void_handlers,
         conditional_rule,
+    }
+}
+
+impl Pair {
+    pub(super) fn provider(&self) -> Option<&str> {
+        self.conditional_rule?;
+        let [a, b] = self.observations.each_ref().map(|o| o.producer.as_ref());
+        let path = a?.path.as_str();
+        (path == b?.path).then_some(path)
     }
 }

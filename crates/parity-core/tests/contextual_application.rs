@@ -2,21 +2,22 @@ use parity_core::{ProjectFile, application_graph};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+fn files<'a>(modules: &[(&'a str, &'a str)]) -> BTreeMap<String, ProjectFile<'a>> {
+    modules
+        .iter()
+        .map(|&(path, source)| {
+            (
+                path.to_owned(),
+                ProjectFile {
+                    path,
+                    text: Some(source),
+                },
+            )
+        })
+        .collect::<BTreeMap<_, _>>()
+}
 fn check(original: &[(&str, &str)], candidate: &[(&str, &str)]) -> Value {
-    let files = [original, candidate].map(|modules| {
-        modules
-            .iter()
-            .map(|&(path, source)| {
-                (
-                    path.to_owned(),
-                    ProjectFile {
-                        path,
-                        text: Some(source),
-                    },
-                )
-            })
-            .collect::<BTreeMap<_, _>>()
-    });
+    let files = [original, candidate].map(files);
     json!(application_graph([&files[0], &files[1]], &BTreeMap::new(), false).unwrap())
 }
 
@@ -425,6 +426,148 @@ fn reaction_pairs_follow_producers_handlers_and_cleanup_bindings() {
         assert!(
             observed["observations"][1]["callbacks"][0]["cancellation"].is_null(),
             "{mutation}"
+        );
+    }
+}
+
+fn reactions(old: &str, new: &str, provider: &str, helper: &str) -> Value {
+    let base = "export async function load(x){return x}";
+    let pair = [
+        files(&[("app.js", old), ("p.js", base)]),
+        files(&[("app.js", new), ("p.js", provider), ("h.js", helper)]),
+    ];
+    json!(
+        parity_core::application_graph_with_intrinsic_promises(
+            [&pair[0], &pair[1]],
+            &BTreeMap::new(),
+            parity_core::ApplicationHost::default()
+        )
+        .unwrap()
+    )
+}
+
+#[test]
+fn prove_only_discarded_intrinsic_reactions_in_paired_contexts() {
+    let prefix = "import {load} from './p.js';";
+    let extra = "import {observe as send} from './h.js';";
+    let handler = "function show(x){if(live)write(x);return undefined;}";
+    let catch = ".catch(function fail(e){if(live)write(e);})";
+    let tail = "return function stop(){live=false;}}";
+    let a = format!(
+        "{prefix}export function setup({{write}}){{let live=true;load(1).then({handler}){catch};{tail}"
+    );
+    let b = format!(
+        "{prefix}{extra}export function setup({{write,}}){{let live=true;send(load(1),{}){catch};{tail}",
+        handler.replace("return undefined;", "")
+    );
+    let producer = "export async function load(x){return x}";
+    let helper = format!("export {CONSUMER}");
+    let analyze = |x: &str, y: &str| reactions(x, y, producer, &helper);
+    let graph = analyze(&a, &b);
+    assert_eq!(graph["unresolved"], 0, "{graph}");
+    assert_eq!(graph["modules"]["app.js"]["rule"], "discarded_reactions");
+    assert_eq!(
+        graph["modules"]["app.js"]["plan"]["registrations"][0]["producer"],
+        "p.js"
+    );
+    assert_eq!(graph["modules"]["h.js"]["owner"], "app.js");
+    assert_ne!(
+        check(
+            &[("app.js", &a), ("p.js", producer)],
+            &[("app.js", &b), ("p.js", producer), ("h.js", &helper)]
+        )["unresolved"],
+        0
+    );
+    for bad in [
+        b.replace("live=true", "live=false"),
+        b.replace("live=false", "live=true"),
+        b.replace("write(e)", "write(x)"),
+        b.replace("write(x);", "return write(x);"),
+        b.replace("write(x);", "write(x);return 0;"),
+        b.replace("write(x);", "try{write(x)}finally{return x;}"),
+        b.replace("write(x);", "write(x);throw 1;"),
+        b.replace("show(x)", "show(live)"),
+        b.replace("function show", "async function show"),
+        b.replace("load(1)", "load(2)"),
+        b.replace("send(load", "return send(load"),
+        b.replace("send(load", "send?.(load"),
+        b.replace("let live", "let x=send; let live"),
+        b.replace("let live", "let send=alias;let live"),
+        b.replace("if(live)", "if(!live)"),
+        b.replace("write,", "write,undefined,"),
+        b.replace("write,", "write:other,"),
+        b.replace("load}", "load as other}"),
+        format!("{b} export {{send}};"),
+    ] {
+        assert_ne!(analyze(&a, &bad)["unresolved"], 0, "{bad}");
+    }
+    for bad in [
+        "export async function* load(x){return x}",
+        "export function load(x){return x}",
+        "export async function load(x){return x+1}",
+        "export async function load(x){return x} load=other;",
+    ] {
+        assert_ne!(reactions(&a, &b, bad, &helper)["unresolved"], 0, "{bad}");
+    }
+    for bad in [
+        helper.replace("await ok", "return ok"),
+        helper.replace("try{", "try{effect();"),
+        format!("{helper}observe=other;"),
+    ] {
+        assert_ne!(reactions(&a, &b, producer, &bad)["unresolved"], 0);
+    }
+    for (left, right) in [
+        ("let live", "send();let live"),
+        ("let live", "const foo=()=>send;let live"),
+        ("let live", "const captured=eval('send');let live"),
+        ("let live", "const load=()=>({then(){}});let live"),
+        ("let live", "const undefined=7;let live"),
+        ("let live", "const load=async function*(){};let live"),
+    ] {
+        assert_ne!(
+            analyze(&a.replace(left, right), &b.replace(left, right))["unresolved"],
+            0,
+            "{right}"
+        );
+    }
+}
+
+#[test]
+fn discard_requires_a_real_statement_and_preserves_registration_order() {
+    let producer = "export async function load(x){return x}";
+    let helper = format!("export {CONSUMER}");
+    let pair = |x: &str, y: &str| {
+        reactions(
+            &format!("{producer} export function run(){{{x}}}"),
+            &format!("import {{observe}} from './h.js';{producer} export function run(){{{y}}}"),
+            producer,
+            &helper,
+        )
+    };
+    let a = "load(1).then(function a(x){write(x);},function b(e){fail(e);})";
+    let b = "observe(load(1),function a(x){write(x);},function b(e){fail(e);})";
+    for prefix in ["", "void "] {
+        let left = format!("{prefix}{a};{prefix}{};", a.replace('1', "2"));
+        let right = format!("{prefix}{b};{prefix}{};", b.replace('1', "2"));
+        assert_eq!(pair(&left, &right)["unresolved"], 0);
+        assert_ne!(
+            pair(
+                &left,
+                &format!("{prefix}{};{prefix}{b};", b.replace('1', "2"))
+            )["unresolved"],
+            0
+        );
+    }
+    for prefix in [
+        "return ",
+        "const v=",
+        "return ()=>",
+        "const f=async()=>",
+        "return async()=>",
+    ] {
+        assert_ne!(
+            pair(&format!("{prefix}{a};"), &format!("{prefix}{b};"))["unresolved"],
+            0
         );
     }
 }

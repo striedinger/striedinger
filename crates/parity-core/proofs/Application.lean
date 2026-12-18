@@ -340,4 +340,81 @@ theorem cancelBeforeCatch (current : S → Bool) (stop : S → S)
 #print axioms discardReactions
 #print axioms cancelBeforeCatch
 
+def visible : List (Option A) → List A
+  | [] => []
+  | none :: rest => visible rest
+  | some job :: rest => job :: visible rest
+
+theorem visibleAppend (q r : List (Option A)) :
+    visible (q ++ r) = visible q ++ visible r := by
+  induction q with
+  | nil => rfl
+  | cons job q ih =>
+    cases job with
+    | none => exact ih
+    | some a => exact congrArg (List.cons a) ih
+
+def pull : List (Option A) → Option (A × List (Option A))
+  | [] => none
+  | none :: rest => pull rest
+  | some job :: rest => some (job, rest)
+
+def dispatch (step : S → A → S × List (Option A)) :
+    Nat → S → List (Option A) → List (A × S)
+  | 0, _, _ => []
+  | n+1, s, q =>
+    match pull q with
+    | none => []
+    | some (job, rest) =>
+      let (t, more) := step s job
+      (job,t) :: dispatch step n t (rest ++ more)
+
+theorem pullVisible (q : List (Option A)) :
+    visible q = match pull q with
+                | none => []
+                | some (job,rest) => job :: visible rest := by
+  induction q with
+  | nil => rfl
+  | cons job q ih =>
+    cases job with
+    | none => exact ih
+    | some _ => rfl
+
+theorem fifoReactions (left right : S → A → S × List (Option A))
+    (effects : ∀ s j, (left s j).1 = (right s j).1)
+    (enqueued : ∀ s j, visible (left s j).2 = visible (right s j).2)
+    (n : Nat) (s : S) (q r : List (Option A)) (paired : visible q = visible r) :
+    dispatch left n s q = dispatch right n s r := by
+  induction n generalizing s q r with
+  | zero => rfl
+  | succ n ih =>
+    rw [pullVisible q, pullVisible r] at paired
+    cases hq : pull q with
+    | none =>
+      cases hr : pull r with
+      | some b =>
+        obtain ⟨_,_⟩ := b
+        rw [hq, hr] at paired
+        cases paired
+      | none =>
+        rw [dispatch, dispatch, hq, hr]
+    | some a =>
+      obtain ⟨j, qs⟩ := a
+      cases hr : pull r with
+      | none =>
+        rw [hq, hr] at paired
+        cases paired
+      | some b =>
+        obtain ⟨k, rs⟩ := b
+        rw [hq, hr] at paired
+        obtain ⟨rfl, tails⟩ := List.cons.inj paired
+        rw [dispatch, dispatch, hq, hr]
+        change (j,(left s j).1) :: dispatch left n (left s j).1 (qs ++ (left s j).2) = (j,(right s j).1) :: dispatch right n (right s j).1 (rs ++ (right s j).2)
+        rw [effects]
+        apply congrArg (List.cons _)
+        apply ih
+        rw [visibleAppend, visibleAppend, tails, enqueued]
+
+#print axioms fifoReactions
+
 end Parity.Application

@@ -279,6 +279,89 @@ def check_boundary(cli, folder, validator):
     assert "counterexample" not in compare(2)
 
 
+def check_discarded(cli, folder, validator):
+    roots = [folder / name for name in ("discard-old","discard-new")]
+    for root in roots:
+        root.mkdir()
+        (root/"source.js").write_text("export async function load(x) {if(x<0) throw x; return x;}")
+    (roots[1]/"deliver.js").write_text(SHARED)
+    for side, root in enumerate(roots):
+        tail = "" if side else "return undefined;"
+        callback = "function consume(v){if(active) write(v);" + tail + "}"
+        chain = f"deliver(load(x),{callback})" if side else f"load(x).then({callback})"
+        source = ('import {deliver} from "./deliver.js";' if side else "") + """
+import {load} from "./source.js";
+export function start(x, write) {
+    let active = true;
+    CHAIN.catch(function recover(e){if(active)write("caught:"+e);});
+    return function cancel(){active=false;};
+}"""
+        (root/"start.js").write_text(source.replace("CHAIN",chain))
+        (root/"package.json").write_text('{"type":"module"}')
+
+    def compare(code,*flags):
+        result = subprocess.run([cli,"emission","--application",*flags,*roots],capture_output=True,timeout=90)
+        report = json.loads(result.stdout)
+        validator.validate(report)
+        assert result.returncode == code, report
+        return report
+
+    flag = "--assume-promise-intrinsics"
+    assert compare(2)["status"] == "UNSUPPORTED"
+    approved = compare(0,flag)
+    assert approved["intrinsic_promises"] is True
+    assert approved["graph"]["modules"]["start.js"]["rule"] == "discarded_reactions"
+    assert "fifoReactions" in approved["rules"]["theorems"]
+    approved["intrinsic_promises"] = False
+    assert not validator.is_valid(approved)
+    approved["assumptions"].pop()
+    assert not validator.is_valid(approved)
+
+    driver = """
+import {start} from "./start.js";
+const traces=[];
+for (const value of [1,-1,2]) {
+  for (const stop of [0,1,2,3]) {
+    const events=[];
+    const cancel=start(value,v=>{
+      events.push(v);
+      if(v===2)throw "write";
+    });
+    start(3,v=>events.push(v));
+    const stopNow=()=>{events.push("stop");cancel()};
+    if(stop===0)stopNow();
+    queueMicrotask(()=>{
+      if(stop===1)stopNow();
+      queueMicrotask(()=>{if(stop===2)stopNow()});
+    });
+    for(let i=0;i<5;i++)await 0;
+    traces.push(events);
+  }
+}
+const saved=Object.getOwnPropertyDescriptor(Promise.prototype,"then");
+let reads=0;
+Object.defineProperty(Promise.prototype,"then",{configurable:true,get(){reads++;return saved.value}});
+try {start(4,()=>{});} finally {Object.defineProperty(Promise.prototype,"then",saved);}
+console.log(JSON.stringify({traces,reads}));
+"""
+    for engine in ("node","bun"):
+        rows=[]
+        for root in roots:
+            (root/"driver.mjs").write_text(driver)
+            rows.append(json.loads(subprocess.check_output([engine,"driver.mjs"],cwd=root,timeout=20)))
+            (root/"driver.mjs").unlink()
+        left,right=rows
+        assert left["traces"] == right["traces"]
+        assert left["traces"][0]==["stop",3] and left["traces"][9]==[2,3,"stop"]
+        assert left["traces"][10]==[2,3,"caught:write","stop"]
+        assert left["traces"][6]==[3,"caught:-1","stop"]
+        assert left["reads"]==right["reads"]+1
+
+    entry=roots[1]/"start.js"
+    entry.write_text(entry.read_text().replace("active=false","active=true"))
+    assert compare(2,flag)["status"]=="UNSUPPORTED"
+
+
 def check_attestation(cli, folder, validator):
     inputs = [folder / name for name in ("attest-a","attest-b")]
     artifacts = [folder / name for name in ("build-a","build-b")]
@@ -317,6 +400,7 @@ console.log(JSON.stringify([Buffer.from(publicKey.export({format:"jwk"}).x,"base
     signed=["--signature",key,sig]
     run(0,signed)
     run(2,signed,["--bundler-urls"])
+    run(2,signed,["--assume-promise-intrinsics"])
     run(2,signed,manifest="00"*32)
     run(2,["--signature",key,"00"*64])
     run(2,["--signature","00"*32,sig])
@@ -358,6 +442,7 @@ def check_application_graph(cli, folder):
     assert modules["owner.js"]["leaf"]["name"] == "pass"
     assert report["graph"]["trees"][0]["main.js"]["inventory"]["jsx_factories"] == 1
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
+    check_discarded(cli,folder,validator)
     check_boundary(cli,folder,validator)
     check_attestation(cli,folder,validator)
     check_forwarding(cli,folder,validator)

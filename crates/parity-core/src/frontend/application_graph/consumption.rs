@@ -1,4 +1,4 @@
-use super::{BTreeMap, Files, Index, imported, parse_bounded, range};
+use super::{BTreeMap, Evidence, Files, Index, discarded, imported, parse_bounded, range};
 use crate::frontend::{continuations::wrapper, emitted_jsx::exported};
 use oxc_ast::{
     AstKind,
@@ -29,13 +29,13 @@ pub(super) fn provider(program: &Program<'_>) -> Option<Protocol> {
 #[derive(Serialize)]
 pub(super) struct Site {
     caller: String,
-    helper: String,
-    call: [u32; 2],
-    original: Option<[u32; 2]>,
+    pub(super) helper: String,
+    pub(super) call: [u32; 2],
+    pub(super) original: Option<[u32; 2]>,
     handlers: usize,
     handler_alignment: &'static str,
     pub(super) direct_export: Option<String>,
-    reactions: Option<super::reactions::Pair>,
+    pub(super) reactions: Option<super::reactions::Pair>,
 }
 
 #[derive(Default, Serialize)]
@@ -45,7 +45,7 @@ pub(super) struct Analysis {
     truncated: bool,
 }
 
-fn then<'a>(call: &'a CallExpression<'a>) -> Option<&'a Expression<'a>> {
+pub(super) fn then<'a>(call: &'a CallExpression<'a>) -> Option<&'a Expression<'a>> {
     let Expression::StaticMemberExpression(m) = &call.callee else {
         return None;
     };
@@ -262,7 +262,12 @@ fn pair<'a>(
     sites
 }
 
-pub(super) fn analyze(files: [&Files<'_>; 2], trees: &[Index; 2]) -> Analysis {
+pub(super) fn analyze(
+    files: [&Files<'_>; 2],
+    trees: &[Index; 2],
+    intrinsic_promises: bool,
+    modules: &mut BTreeMap<String, Evidence>,
+) -> Analysis {
     let mut out = Analysis::default();
     let mut budget = 512;
     for (path, module) in &trees[1] {
@@ -294,9 +299,20 @@ pub(super) fn analyze(files: [&Files<'_>; 2], trees: &[Index; 2]) -> Analysis {
         budget -= 1;
         let sources = files.map(|t| t[path].text.expect("indexed"));
         match parse_bounded(sources, SourceType::mjs(), true, 8192, true, |parsed| {
-            Ok(pair(path, trees, &targets, parsed))
+            let sites = pair(path, trees, &targets, parsed);
+            let plan =
+                if intrinsic_promises && !sites.is_empty() && sites.len() <= 4096 - out.sites.len()
+                {
+                    discarded::check(path, trees, parsed, &sites)
+                } else {
+                    None
+                };
+            Ok((sites, plan))
         }) {
-            Ok(mut sites) => {
+            Ok((mut sites, plan)) => {
+                if let Some(plan) = plan {
+                    modules.insert(path.clone(), Evidence::DiscardedReactions { plan });
+                }
                 if sites.len() > 4096 - out.sites.len() {
                     out.truncated = true;
                     sites.truncate(4096 - out.sites.len());

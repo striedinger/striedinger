@@ -191,12 +191,15 @@ pub(super) fn check(
 pub(super) fn close(modules: &mut BTreeMap<String, Evidence>, inbound: &BTreeMap<&str, usize>) {
     let mut groups = BTreeMap::<String, Vec<String>>::new();
     for (owner, evidence) in modules.iter() {
-        if let Evidence::Extraction { leaf } = evidence {
-            groups
-                .entry(leaf.module.clone())
-                .or_default()
-                .push(owner.clone());
-        }
+        let module = match evidence {
+            Evidence::Extraction { leaf } => &leaf.module,
+            Evidence::DiscardedReactions { plan } => &plan.helper,
+            _ => continue,
+        };
+        groups
+            .entry(module.clone())
+            .or_default()
+            .push(owner.clone());
     }
     for (path, owners) in groups {
         if inbound.get(path.as_str()) != Some(&owners.len()) {
