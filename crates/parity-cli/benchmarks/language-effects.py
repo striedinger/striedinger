@@ -29,6 +29,10 @@ def summarize(report):
     if counts != search["patterns"]:
         raise ValueError("pattern count mismatch")
     profiles = Counter()
+    solver = search["path_search"]
+    if solver["failed"] or solver["failed_replays"] or solver["vectors"] + solver["unsat"] > solver["queries"]:
+        raise ValueError("incomplete path search")
+    solved = 0
     confirmed = 0
     for path, witness in by_path.items():
         if graph["modules"][path]["rule"] != "counterexample":
@@ -38,11 +42,15 @@ def summarize(report):
         confirmed += 1
         profile = witness["profile"]
         profiles[profile] += 1
-        if profile in ("guided", "reads", "tuple"):
+        if profile in ("guided", "reads", "tuple", "receiver"):
             if len(witness["arguments"]) != witness["arity"]:
                 raise ValueError("missing generated argument")
         elif witness["arguments"] is not None:
             raise ValueError("unexpected generated arguments")
+        solved += witness["path_query_sha256"] is not None
+        slot = witness["receiver_slot"]
+        if (profile == "receiver") != (slot is not None) or slot is not None and not 0 <= slot < witness["arity"]:
+            raise ValueError("invalid receiver")
         if (profile == "tuple") != bool(witness["tuple_bindings"]):
             raise ValueError("unknown tuple host")
         for specifier, name in witness["tuple_bindings"]:
@@ -53,13 +61,19 @@ def summarize(report):
         if not any(all(witness[k] == t[k] for k in ("arity", "declarations")) and witness["export"] == t["name"]
                    for t in graph["patterns"][path]["exports"]):
             raise ValueError("unbound target")
-        for tree, files in zip(graph["trees"], witness["graphs"], strict=True):
+        for tree, files, bases in zip(graph["trees"], witness["graphs"], witness["url_bases"], strict=True):
+            if set(bases) != {k for k in files if tree[k.removeprefix("local:")].get("url_bases")}:
+                raise ValueError("missing URL substitutions")
+            for key, record in bases.items():
+                base = "https://parity.invalid/" + hashlib.sha256(key.removeprefix("local:").encode()).hexdigest()
+                if record["base"] != base or record["original"] != files[key] or record["sha256"] == files[key]:
+                    raise ValueError("stale URL substitution")
             if "local:"+path not in files:
                 raise ValueError("missing entry")
             for key, digest in files.items():
                 if tree[key.removeprefix("local:")]["sha256"] != digest:
                     raise ValueError("stale module")
-    if confirmed != search["confirmed"]:
+    if confirmed != search["confirmed"] or solved != solver["confirmed"]:
         raise ValueError("unconfirmed count")
     return {"profiles":dict(profiles),"patterns":dict(counts),"with_witness":dict(hits),"rules":dict(Counter(
         module.get("reason",module["rule"]) for module in graph["modules"].values()))}

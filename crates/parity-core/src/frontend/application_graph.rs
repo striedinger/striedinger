@@ -54,6 +54,8 @@ struct Edge {
 struct Module {
     sha256: String,
     requests: Vec<Edge>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    url_bases: Vec<[u32; 2]>,
     inventory: Inventory,
     #[serde(skip)]
     profile: patterns::Profile,
@@ -176,6 +178,7 @@ impl Module {
         let mut out = Self {
             sha256: sha256(sem.source_text().as_bytes()),
             requests: Vec::new(),
+            url_bases: Vec::new(),
             inventory: Inventory::default(),
             profile: patterns::Profile::default(),
             protocol: None,
@@ -214,7 +217,8 @@ impl Module {
                     None
                 }
                 AstKind::ImportMeta(meta) => {
-                    if let Some(text) = urls::literal(sem, meta) {
+                    if let Some((text, base)) = urls::literal(sem, meta) {
+                        out.url_bases.push(range(base));
                         Some(("module_url", text))
                     } else {
                         out.barriers.insert("import_meta");

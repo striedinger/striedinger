@@ -53,8 +53,8 @@ fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
 fn configure(report: &mut Json) {
     *report = initial_report();
     report.as_object_mut().expect("report").remove("changes");
-    report["schema_version"] = json!("parity.application-graph.v7");
-    report["semantic_model"] = json!("contextual-esm-v7");
+    report["schema_version"] = json!("parity.application-graph.v8");
+    report["semantic_model"] = json!("contextual-esm-v8");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["scope"] = json!(
         "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
@@ -78,7 +78,7 @@ fn configure(report: &mut Json) {
         "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
         "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
         "Rust producer path interpreter, synthetic hosts and isolated QuickJS WASM replay of ordered effects and settlements",
-        "Oxc change classification, static ESM closure, synthetic package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
+        "Oxc change classification, static ESM closure, module URL base substitution, synthetic URL, receiver and package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
         "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
     ]);
     report["resource_budget"]["artifact_limits"] = super::artifacts::limits();

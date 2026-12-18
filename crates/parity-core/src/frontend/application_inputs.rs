@@ -13,11 +13,14 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod paths;
+pub use paths::PathQuery;
+
 const PATHS: usize = 64;
 const DEPTH: usize = 5;
 const TRIALS: usize = 8;
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct ApplicationInput {
     pub name: String,
     pub arguments: Vec<Value>,
@@ -172,6 +175,7 @@ struct Hints {
     roots: BTreeMap<u32, Path>,
     domains: BTreeMap<Path, Domain>,
     regexes: usize,
+    receivers: std::collections::BTreeSet<usize>,
 }
 
 impl Hints {
@@ -285,6 +289,9 @@ impl Hints {
             return Some(());
         }
         let path = self.resolve(scope, method.object(), DEPTH)?;
+        if path.keys.is_empty() {
+            self.receivers.insert(path.slot);
+        }
         if matches!(
             key,
             "map" | "some" | "every" | "filter" | "forEach" | "find" | "flatMap"
@@ -409,6 +416,8 @@ impl Hints {
 
 #[derive(Default)]
 pub struct ApplicationInputs {
+    pub receivers: std::collections::BTreeSet<(String, usize)>,
+    pub queries: Vec<PathQuery>,
     pub vectors: Vec<ApplicationInput>,
     pub tuples: std::collections::BTreeSet<(String, String)>,
 }
@@ -445,7 +454,26 @@ pub fn application_inputs(mut sources: [&str; 2], names: &[&str]) -> Application
                 {
                     let mut hints = Hints::default();
                     hints.collect(sem, f);
+                    result
+                        .receivers
+                        .extend(hints.receivers.iter().map(|&i| (key.to_owned(), i)));
                     if !hints.domains.is_empty() {
+                        if result.queries.len() < 4 {
+                            let mut arguments = vec![json!("a"); f.params.items.len()];
+                            for (path, domain) in &hints.domains {
+                                path.write(&mut arguments, domain.sample(0));
+                            }
+                            paths::collect(
+                                sem,
+                                f,
+                                &hints,
+                                &ApplicationInput {
+                                    name: key.to_owned(),
+                                    arguments,
+                                },
+                                &mut result.queries,
+                            );
+                        }
                         plans.push((key, f.params.items.len(), hints.domains));
                     }
                 }

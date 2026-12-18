@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:application-graph:v7",
+  "$id": "urn:parity:application-graph:v8",
   "type": "object",
   "required": [
     "schema_version",
@@ -23,10 +23,10 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.application-graph.v7"
+      "const": "parity.application-graph.v8"
     },
     "semantic_model": {
-      "const": "contextual-esm-v7"
+      "const": "contextual-esm-v8"
     },
     "specification_revision": {
       "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
@@ -48,7 +48,7 @@
         "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
         "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
         "Rust producer path interpreter, synthetic hosts and isolated QuickJS WASM replay of ordered effects and settlements",
-        "Oxc change classification, static ESM closure, synthetic package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
+        "Oxc change classification, static ESM closure, module URL base substitution, synthetic URL, receiver and package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
         "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
       ]
     },
@@ -119,12 +119,22 @@
           "node_heap_mib": 64,
           "pairs": 512,
           "targets": 8,
-          "trials_per_pair": 36,
+          "trials_per_pair": 60,
           "worker_address_space_mib": 4096,
           "worker_seconds": 5,
           "workers": 2,
           "guided_vectors": 8,
-          "vector_bytes": 2048
+          "vector_bytes": 2048,
+          "receiver_trials_per_pass": 6,
+          "url_sites_per_graph": 64,
+          "queries_per_pair": 4,
+          "query_bytes": 4096,
+          "solver_fields": 6,
+          "solver_ms": 100,
+          "solver_memory_mb": 128,
+          "solver_rlimit": 250000,
+          "queries_per_process": 12,
+          "solver_process_seconds": 2
         },
         "lean_seconds": 20,
         "link_steps_per_name": 256,
@@ -630,7 +640,9 @@
         "confirmed",
         "batches",
         "failed_batches",
-        "truncated"
+        "truncated",
+        "url_pairs",
+        "path_search"
       ],
       "properties": {
         "duration_ms": {
@@ -674,6 +686,11 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 20000
+            },
+            "module_url": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20000
             }
           },
           "additionalProperties": false
@@ -710,6 +727,65 @@
         },
         "truncated": {
           "type": "boolean"
+        },
+        "url_pairs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 512
+        },
+        "path_search": {
+          "type": "object",
+          "required": [
+            "z3",
+            "queries",
+            "unsat",
+            "failed",
+            "vectors",
+            "pairs",
+            "failed_replays",
+            "confirmed"
+          ],
+          "properties": {
+            "z3": {
+              "type": ["null", "string"]
+            },
+            "queries": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2048
+            },
+            "unsat": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2048
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2048
+            },
+            "vectors": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2048
+            },
+            "pairs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "failed_replays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            },
+            "confirmed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -848,6 +924,13 @@
               "type": "null"
             }
           ]
+        },
+        "url_bases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/span"
+          }
         }
       },
       "additionalProperties": false
@@ -2046,7 +2129,7 @@
         "kinds": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 7,
           "items": {
             "enum": [
               "regexp_flags",
@@ -2055,7 +2138,8 @@
               "promise_consumption",
               "async_functions",
               "async_modifier",
-              "conditional"
+              "conditional",
+              "module_url"
             ]
           },
           "uniqueItems": true
@@ -2223,6 +2307,43 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["base", "url"],
+          "properties": {
+            "base": {
+              "type": "string",
+              "pattern": "^https://parity\\.invalid/[0-9a-f]{64}$"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["receiver", "callback"],
+          "properties": {
+            "receiver": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "callback": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "maxItems": 64
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -2245,7 +2366,10 @@
         "wasm_sha256",
         "scope",
         "tuple_bindings",
-        "arguments"
+        "arguments",
+        "url_bases",
+        "path_query_sha256",
+        "receiver_slot"
       ],
       "properties": {
         "kind": {
@@ -2283,7 +2407,8 @@
             "nested",
             "guided",
             "reads",
-            "tuple"
+            "tuple",
+            "receiver"
           ]
         },
         "graphs": {
@@ -2335,7 +2460,7 @@
           "minLength": 1
         },
         "worker_sha256": {
-          "const": "cfe975adcd30fd7b35dfa75d63ee7bb7555b0bc45ef9acc7147e9d2e67a785d2"
+          "const": "31306d9f6cce783a1d6a88bb43481ac763a08de0f4ea8ac33df25eee9a24a86c"
         },
         "wasm_sha256": {
           "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
@@ -2371,6 +2496,50 @@
           "items": {
             "$ref": "#/$defs/generated_value"
           }
+        },
+        "receiver_slot": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "url_bases": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "pattern": "^local:"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "required": ["base", "sha256", "original"],
+              "properties": {
+                "base": {
+                  "type": "string",
+                  "pattern": "^https://parity\\.invalid/[0-9a-f]{64}$"
+                },
+                "sha256": {
+                  "$ref": "#/$defs/hash"
+                },
+                "original": {
+                  "$ref": "#/$defs/hash"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "path_query_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -2397,12 +2566,136 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "profile": {
+                "const": "receiver"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "receiver_slot": {
+                "type": "integer"
+              },
+              "arity": {
+                "minimum": 1
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "arity": {
+                      "const": 1
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "receiver_slot": {
+                      "maximum": 0
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "arity": {
+                      "const": 2
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "receiver_slot": {
+                      "maximum": 1
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "arity": {
+                      "const": 3
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "receiver_slot": {
+                      "maximum": 2
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "arity": {
+                      "const": 4
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "receiver_slot": {
+                      "maximum": 3
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "arity": {
+                      "const": 5
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "receiver_slot": {
+                      "maximum": 4
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "arity": {
+                      "const": 6
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "receiver_slot": {
+                      "maximum": 5
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "else": {
+            "properties": {
+              "receiver_slot": {
+                "type": "null"
+              }
+            }
+          }
         }
       ],
       "if": {
         "properties": {
           "profile": {
-            "enum": ["guided", "reads", "tuple"]
+            "enum": ["guided", "reads", "tuple", "receiver"]
           }
         }
       },
@@ -2537,6 +2830,9 @@
       "else": {
         "properties": {
           "arguments": {
+            "type": "null"
+          },
+          "path_query_sha256": {
             "type": "null"
           }
         }
@@ -3069,6 +3365,26 @@
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "bundler_urls": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "language_search": {
+            "properties": {
+              "url_pairs": {
+                "const": 0
               }
             }
           }

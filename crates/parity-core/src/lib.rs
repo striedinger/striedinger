@@ -25,7 +25,7 @@ pub use frontend::{
     JsxProject, KeyProbe, Language, Layout, LayoutEdit, LayoutIdentity, LazyChecks, LinkedReturns,
     ListCheck, LoadingModule, LoadingPlan, Lowered, MappedReturn, ModuleSource, NamespaceIndex,
     NamespacePair, NullRead, PANEL_RULE, PackageComparison, PackageEntry, PackageInitialization,
-    PanelChecks, ParameterKind, ParameterSite, Path as RecordPath, PreservedOperation,
+    PanelChecks, ParameterKind, ParameterSite, Path as RecordPath, PathQuery, PreservedOperation,
     PreservedTest, ProducerEffects, ProducerProbe, ProjectFile, ProjectGraph, PropLinks,
     QueryChain, QueryLoaders, QueryPages, QueryProjections, RESOURCE_RULE, RangeWrite, Receiver,
     RegExpEquivalence, RegExpKey, RegExpObservation, RegExpSite, RenderModule, RenderPath,

@@ -539,6 +539,72 @@ def check_producer_effects(cli, folder, validator):
     assert capped["coverage"]["different"] == 4 and capped["coverage"]["unresolved"] == 1
 
 
+def check_path_search(cli, folder, validator):
+    roots = [folder / name for name in ("path-old", "path-new")]
+    for root in roots:
+        root.mkdir()
+    fixtures = {
+        "sum": 'export function run(a,b){return a+b===91 && a*3-b===17 ? 5:0}',
+        "gate": 'export function run({type,x,y}){if(type!=="go")return 0;if(x+y===91 && x*3-y===17)return 5;return 0}',
+        "length": 'export function run(name,delta){return name.length===2*delta && name.length+delta===21?5:0}',
+        "dead": 'export function run(x){return x>10 && x<2?5:0}',
+        "call": 'export function run(api,x){if(x===7){api.open().write(); return 5}return 0}',
+        "callback": 'export function run(api){if(api)api.map(function named5(x){return x})}',
+        "url": 'export function run(){new Worker(new URL("./one.ts",import.meta.url))}',
+        "package": 'export function run(){return new URL("pkg/one.mjs",import.meta.url)}',
+        "stop": 'export function run(x){try{new URL("./one.ts",import.meta.url)}catch{} return x===1?5:0}',
+        "one": 'throw new Error("never import workers");export const id=1',
+        "two": 'export const id=2',
+    }
+    for name,source in fixtures.items():
+        other = source.replace("one","two") if name in ("url","package") else source.replace("5","6")
+        for root,text in zip(roots,[source,other],strict=True):
+            (root/(name+".ts")).write_text(text)
+
+    def compare(sides,*flags):
+        run = subprocess.run([cli,"emission","--application",*flags,*sides],capture_output=True,timeout=90)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        assert run.returncode == 1 and report["status"]=="NOT_EQUIVALENT"
+        search = report["language_search"]
+        stats = search["path_search"]
+        assert stats["confirmed"]==3 and stats["unsat"] and not stats["failed"] and not stats["failed_replays"], stats
+        cases = {w["entry"]:w for w in [report["counterexample"],*report["additional_counterexamples"]]}
+        assert set(cases)=={"sum.js","gate.js","length.js","call.js","callback.js"} | ({"url.js","package.js"} if flags else set()), set(cases)
+        assert bool(search["url_pairs"]) == bool(flags)
+        return cases
+
+    compare(roots)
+    cases = compare(roots,"--bundler-urls")
+    reverse = compare(roots[::-1],"--bundler-urls")
+    for key,case in cases.items():
+        for field in ("arguments","receiver_slot","path_query_sha256","prefix"):
+            assert case[field]==reverse[key][field],key
+        assert case["original"]==reverse[key]["candidate"] and case["candidate"]==reverse[key]["original"]
+    for name,args in [("sum",[27,64]),("gate",[{"type":"go","x":27,"y":64}]),("length",["a"*14,7])]:
+        case=cases[name+".js"]
+        assert case["path_query_sha256"] and case["arguments"]==args
+        for side,value in [("original","5"),("candidate","6")]:
+            js=fixtures[name].replace("5",value)+"\nconsole.log(run(..."+json.dumps(args)+"));"
+            for command in (["node","--input-type=module"],["bun","-"]):
+                output=subprocess.check_output(command,input=js.encode(),timeout=15).decode().strip()
+                assert case[side]=={"result":output}=={"result":value}
+    assert cases["call.js"]["receiver_slot"]==0 and cases["call.js"]["prefix"]==[{"call":0}]*2
+    assert cases["callback.js"]["original"]=={"receiver":0,"callback":list(map(ord,"named5"))}
+    for path in ["url.js","package.js"]:
+        case=cases[path]
+        base="https://parity.invalid/"+hashlib.sha256(path.encode()).hexdigest()
+        for record,graph,side in zip(case["url_bases"],case["graphs"],["original","candidate"],strict=True):
+            key="local:"+path
+            assert set(graph)=={key} and record[key]["original"]==graph[key]!=record[key]["sha256"]
+            assert case[side]["base"]==base==record[key]["base"]
+        assert "one" in case["original"]["url"] and "two" in case["candidate"]["url"]
+    witness=Draft202012Validator({"$defs":validator.schema["$defs"],"$ref":"#/$defs/language_effect"})
+    assert not witness.is_valid(dict(cases["call.js"],receiver_slot=2))
+    assert not witness.is_valid(dict(cases["sum.js"],path_query_sha256="invalid"))
+    assert not witness.is_valid(dict(cases["url.js"],path_query_sha256="0"*64))
+
+
 def check_generated_inputs(cli, folder, validator):
     roots = [folder / name for name in ("inputs-old", "inputs-new")]
     for root in roots:
@@ -732,6 +798,7 @@ def check_application_graph(cli, folder):
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
     check_language_effects(cli,folder,validator)
     check_generated_inputs(cli,folder,validator)
+    check_path_search(cli,folder,validator)
     check_producer_effects(cli,folder,validator)
     check_discarded(cli,folder,validator)
     check_boundary(cli,folder,validator)
