@@ -112,7 +112,7 @@
           "guest_stack_kib": 256,
           "interrupt_checks": 128,
           "jobs_drained": 0,
-          "jobs_per_batch": 24,
+          "jobs_per_batch": 16,
           "modules_per_graph": 32,
           "names_per_external": 64,
           "node_cpu_seconds": 4,

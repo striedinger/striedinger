@@ -44,6 +44,8 @@ The compiler supplied 616 call-derived vectors for 167 of the 492 scheduled pair
 
 Fresh process times were 38,970, 38,650 and 38,519 ms. The **38,650 ms median** compares with 30,308 ms on the earlier v8 run. Separate medians were 3,659 ms compiling, 873 ms analyzing the graph, 998 ms checking Lean laws and 30,862 ms searching for language effects. The private-helper positive control passed in 6,977 ms. Shared Linux x86-64, AMD EPYC 9V74 with four CPUs of quota, Rust 1.100.1, Node 26.13.1 and Z3 5.5.0. Earlier development runs lost batches to worker limits. The final runs skipped redundant attempts after failed module initialization, with the same worker deadlines. The measurements include extra inputs and 20 more scheduled pairs. They cannot isolate the cost of any one change.
 
+In a follow-up run at `51dc7b9`, the first sample reproduced all 270 witnesses. Two workers failed in the second sample, dropping 22 witnesses. The benchmark rejected that run. To reduce work per worker, the current scheduler limits each batch to 16 pairs, down from 24. Deadlines, the 32-batch cap and the 512-pair limit are unchanged. A byte-limited batch can fill before reaching 16 pairs, so check `truncated` when measuring large jobs.
+
 ## Receiver and path search
 
 Run the [language effects driver](language-effects.py) with the release CLI and both historical revisions available locally. Use a fresh output directory.

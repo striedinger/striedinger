@@ -9,7 +9,7 @@ const WORKER: &str = concat!(
 );
 const WORKERS: usize = 2;
 const LIMIT: usize = 512;
-const BATCH: usize = 24;
+const BATCH: usize = 16;
 const BYTES: usize = 1_048_576;
 const BATCHES: usize = 32;
 const MODULES: usize = 32;
