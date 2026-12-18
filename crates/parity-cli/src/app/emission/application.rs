@@ -53,8 +53,8 @@ fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
 fn configure(report: &mut Json) {
     *report = initial_report();
     report.as_object_mut().expect("report").remove("changes");
-    report["schema_version"] = json!("parity.application-graph.v4");
-    report["semantic_model"] = json!("contextual-esm-v4");
+    report["schema_version"] = json!("parity.application-graph.v5");
+    report["semantic_model"] = json!("contextual-esm-v5");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["scope"] = json!(
         "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
@@ -77,12 +77,14 @@ fn configure(report: &mut Json) {
         "Lean 4.36.0 kernel and toolchain for generic laws only",
         "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
         "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
+        "Rust producer path interpreter, synthetic hosts and isolated QuickJS WASM replay of ordered effects and settlements",
         "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
     ]);
     report["resource_budget"]["artifact_limits"] = super::artifacts::limits();
     report["resource_budget"]["consumer_modules"] = json!(512);
     report["resource_budget"]["consumer_sites"] = json!(4096);
     report["resource_budget"]["replay_seconds"] = json!(5);
+    report["resource_budget"]["producer_replay"] = super::producer_effects::limits();
     report["resource_budget"]["export_replay"] = json!({"contexts":2,"guest_heap_mib":8,"guest_stack_kib":256,"jobs_per_context":4,"interrupt_checks":128,"node_cpu_seconds":4,"node_heap_mib":64,"worker_address_space_mib":4096});
     report["resource_budget"]["requests_per_tree"] = json!(100_000);
     report["resource_budget"]["link_steps_per_name"] = json!(256);
@@ -112,24 +114,46 @@ fn artifacts(inputs: &[Snapshot; 2], outputs: &[Snapshot; 2]) -> Vec<Json> {
     gaps
 }
 
-fn record_difference(report: &mut Json, unresolved: usize) -> Result<(), String> {
-    let entry = report["counterexample"]["entry"]
-        .as_str()
-        .expect("witness entry")
-        .to_owned();
-    if report["graph"]["modules"][&entry]["rule"] != "unsupported" {
-        report
-            .as_object_mut()
-            .expect("report")
-            .remove("counterexample");
-        return Err("witness contradicts a replacement rule".into());
+fn differences(
+    report: &mut Json,
+    outputs: &[Snapshot; 2],
+    unresolved: usize,
+    closed: bool,
+) -> Result<bool, String> {
+    if !replay(report, closed)? {
+        super::boundary::witness(report, outputs)?;
     }
-    report["graph"]["modules"][&entry] = json!({"rule":"counterexample"});
-    report["coverage"]["different"] = json!(1);
-    report["coverage"]["unresolved"] = json!(unresolved - 1);
-    report["graph"]["unresolved"] = json!(unresolved - 1);
+    let primary = report
+        .as_object_mut()
+        .expect("report")
+        .remove("counterexample");
+    let mut findings = super::producer_effects::find(report, outputs, primary.as_ref())?;
+    if let Some(witness) = primary {
+        findings.insert(0, witness);
+    }
+    if findings.is_empty() {
+        return Ok(false);
+    }
+    let mut entries = BTreeSet::new();
+    for finding in &findings {
+        let entry = finding["entry"].as_str().expect("witness entry");
+        if !entries.insert(entry) || report["graph"]["modules"][entry]["rule"] != "unsupported" {
+            return Err("witness contradicts a replacement rule or duplicates an entry".into());
+        }
+    }
+    let remaining = unresolved
+        .checked_sub(entries.len())
+        .ok_or("invalid unresolved count")?;
+    for entry in entries {
+        report["graph"]["modules"][entry] = json!({"rule":"counterexample"});
+    }
+    report["coverage"]["different"] = json!(findings.len());
+    report["coverage"]["unresolved"] = json!(remaining);
+    report["graph"]["unresolved"] = json!(remaining);
+    report["counterexample"] = findings.remove(0);
+    report["additional_counterexamples"] = Json::Array(findings);
     report["status"] = json!("NOT_EQUIVALENT");
-    Ok(())
+    Ok(true)
 }
 
 fn host_options<'a>(
@@ -229,11 +253,15 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if let Some(request) = attestation {
         request.verify(report)?;
     }
-    if graph.unresolved != 0 {
-        let direct = replay(report, graph.boundaries == 0 && gaps.is_empty())?;
-        if direct || super::boundary::witness(report, &outputs)? {
-            return record_difference(report, graph.unresolved);
-        }
+    if graph.unresolved != 0
+        && differences(
+            report,
+            &outputs,
+            graph.unresolved,
+            graph.boundaries == 0 && gaps.is_empty(),
+        )?
+    {
+        return Ok(());
     }
     if !assets_match {
         report["status"] = json!("UNSUPPORTED");

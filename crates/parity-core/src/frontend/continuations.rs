@@ -6,7 +6,7 @@ mod predicate;
 pub use predicate::{KeyProbe, RenderPath};
 pub(super) mod completion;
 mod producer;
-pub use producer::ProducerProbe;
+pub use producer::{ProducerEffects, ProducerProbe, producer_effects};
 mod registration;
 pub(super) mod wrapper;
 use super::{

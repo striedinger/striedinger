@@ -1,3 +1,5 @@
+pub(super) mod effects;
+use effects::{Backend, Service};
 use oxc_ast::ast::{
     AssignmentTarget, BindingPattern, CallExpression, ChainElement, Expression, Function,
     Statement, VariableDeclarationKind,
@@ -5,6 +7,7 @@ use oxc_ast::ast::{
 use oxc_semantic::Scoping;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -17,6 +20,15 @@ pub enum Mode {
 #[derive(Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Event {
+    Read {
+        global: String,
+        property: String,
+    },
+    Call {
+        global: String,
+        property: String,
+        arguments: Vec<String>,
+    },
     WriteText,
     Create,
     Append,
@@ -41,6 +53,8 @@ pub struct Observation {
 
 #[derive(Clone, PartialEq)]
 enum Value {
+    Service(String),
+    Method(String, String),
     Navigator,
     Clipboard,
     WriteText,
@@ -77,7 +91,8 @@ use Exit::Unsupported;
 
 struct Host<'a> {
     scope: &'a Scoping,
-    mode: Mode,
+    backend: Backend,
+    globals: BTreeSet<String>,
     locals: BTreeMap<u32, Value>,
     events: Vec<Event>,
     area_created: bool,
@@ -85,7 +100,33 @@ struct Host<'a> {
     steps: usize,
 }
 
-impl Host<'_> {
+impl<'a> Host<'a> {
+    fn start(f: &Function<'_>, scope: &'a Scoping, backend: Backend) -> Option<Self> {
+        if f.params.rest.is_some() || f.params.items.len() > 4 {
+            return None;
+        }
+        let mut locals = BTreeMap::new();
+        for param in &f.params.items {
+            let BindingPattern::BindingIdentifier(id) = &param.pattern else {
+                return None;
+            };
+            if param.initializer.is_some() {
+                return None;
+            }
+            locals.insert(id.span.start, Value::Text("sample".into()));
+        }
+        Some(Self {
+            scope,
+            backend,
+            globals: BTreeSet::new(),
+            locals,
+            events: vec![],
+            area_created: false,
+            read_clipboard: false,
+            steps: 0,
+        })
+    }
+
     fn tick(&mut self, depth: usize) -> Outcome<()> {
         self.steps += 1;
         if depth > 32 || self.steps > 512 {
@@ -94,11 +135,29 @@ impl Host<'_> {
         Ok(())
     }
 
+    fn method(&mut self, root: &str, key: &str) -> Outcome<Value> {
+        if !effects::simple_name(key) {
+            return Err(Unsupported);
+        }
+        self.events.push(Event::Read {
+            global: root.into(),
+            property: key.into(),
+        });
+        if matches!(self.backend, Backend::Service(Service::ThrowOnRead)) {
+            return Err(Exit::Rejected);
+        }
+        Ok(Value::Method(root.into(), key.into()))
+    }
+
     fn read(&mut self, object: Value, key: &str) -> Outcome<Value> {
         match (object, key) {
+            (Value::Service(root), key) => self.method(&root, key),
             (Value::Navigator, "clipboard") => {
+                let Backend::Clipboard(mode) = self.backend else {
+                    return Err(Unsupported);
+                };
                 self.read_clipboard = true;
-                Ok(match self.mode {
+                Ok(match mode {
                     Mode::Missing => Value::Undefined,
                     _ => Value::Clipboard,
                 })
@@ -119,6 +178,9 @@ impl Host<'_> {
             return Err(Unsupported);
         }
         let receiver = self.expr(&m.object, depth)?;
+        if let Value::Service(root) = &receiver {
+            self.method(root, m.property.name.as_str())?;
+        }
         let args = call
             .arguments
             .iter()
@@ -126,9 +188,28 @@ impl Host<'_> {
             .collect::<Outcome<Vec<_>>>()?;
         let mut result = Value::Undefined;
         match (receiver, m.property.name.as_str(), args.as_slice()) {
+            (Value::Service(global), property, _) if awaited => {
+                let arguments = args
+                    .into_iter()
+                    .map(|value| match value {
+                        Value::Text(text) => Ok(text),
+                        _ => Err(Unsupported),
+                    })
+                    .collect::<Outcome<Vec<_>>>()?;
+                self.events.push(Event::Call {
+                    global,
+                    property: property.into(),
+                    arguments,
+                });
+                return match self.backend {
+                    Backend::Service(Service::Fulfill) => Ok(Value::Boolean(true)),
+                    Backend::Service(Service::Reject) => Err(Exit::Rejected),
+                    _ => Err(Unsupported),
+                };
+            }
             (Value::Clipboard, "writeText", [Value::Text(text)]) if awaited && text == "sample" => {
                 self.events.push(Event::WriteText);
-                if matches!(self.mode, Mode::Rejected) {
+                if matches!(self.backend, Backend::Clipboard(Mode::Rejected)) {
                     return Err(Exit::Rejected);
                 }
             }
@@ -167,6 +248,13 @@ impl Host<'_> {
                         .cloned()
                         .ok_or(Unsupported);
                 }
+                if matches!(self.backend, Backend::Service(_)) && id.name != "undefined" {
+                    if !effects::simple_name(id.name.as_str()) {
+                        return Err(Unsupported);
+                    }
+                    self.globals.insert(id.name.to_string());
+                    return Ok(Value::Service(id.name.to_string()));
+                }
                 match id.name.as_str() {
                     "navigator" => Ok(Value::Navigator),
                     "document" => Ok(Value::Document),
@@ -199,7 +287,7 @@ impl Host<'_> {
                 match (u.operator.as_str(), self.expr(&u.argument, next)?) {
                     ("!", v) => Ok(Value::Boolean(!v.truthy())),
                     ("-", Value::Number(n)) => Ok(Value::Number(-n)),
-                    ("typeof", Value::WriteText | Value::ElementClass) => {
+                    ("typeof", Value::WriteText | Value::ElementClass | Value::Method(..)) => {
                         Ok(Value::Text("function".into()))
                     }
                     ("typeof", Value::Undefined) => Ok(Value::Text("undefined".into())),
@@ -285,7 +373,10 @@ impl Host<'_> {
                 if matches!(completion, Err(Exit::Rejected))
                     && let Some(handler) = &t.handler
                 {
-                    if handler.param.is_some() {
+                    if handler.param.as_ref().is_some_and(|p| {
+                        matches!(self.backend, Backend::Clipboard(_))
+                            || !matches!(p.pattern, BindingPattern::BindingIdentifier(_))
+                    }) {
                         return Err(Unsupported);
                     }
                     completion = self.block(&handler.body.body, next);
@@ -306,24 +397,10 @@ impl Host<'_> {
 }
 
 fn trace((f, scope): (&Function<'_>, &Scoping), mode: Mode) -> Option<(Trace, bool)> {
-    let [param] = f.params.items.as_slice() else {
-        return None;
-    };
-    let BindingPattern::BindingIdentifier(id) = &param.pattern else {
-        return None;
-    };
-    if param.initializer.is_some() || f.params.rest.is_some() {
+    if f.params.items.len() != 1 {
         return None;
     }
-    let mut host = Host {
-        scope,
-        mode,
-        locals: BTreeMap::from([(id.span.start, Value::Text("sample".into()))]),
-        events: vec![],
-        area_created: false,
-        read_clipboard: false,
-        steps: 0,
-    };
+    let mut host = Host::start(f, scope, Backend::Clipboard(mode))?;
     let Value::Boolean(result) = host.block(&f.body.as_ref()?.statements, 0).ok()?? else {
         return None;
     };

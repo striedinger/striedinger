@@ -417,4 +417,34 @@ theorem fifoReactions (left right : S → A → S × List (Option A))
 
 #print axioms fifoReactions
 
+def finish (fallback : A) (r : Step S V (Option A)) : Step S V A :=
+  next r fun s x => .done s (x.getD fallback)
+
+def returning (r : Step S V A) : Step S V (Option A) :=
+  next r fun s x => .done s (some x)
+
+def handled (r : Step S V A) (recover : S → V → Step S V A) : Step S V A :=
+  match r with
+  | .thrown s e => recover s e
+  | .done s x => .done s x
+  | .diverged s => .diverged s
+
+theorem tryResult (k : A) (body : Step S V (Option A)) (recover : S → V → Step S V A) :
+    finish k (handled body (fun s e => returning (recover s e))) =
+    handled (finish k body) recover := by
+  cases body with
+  | thrown s e =>
+    change finish k (returning (recover s e)) = recover s e
+    cases recover s e <;> rfl
+  | _ => rfl
+
+#print axioms tryResult
+
+theorem catchResult (k : A) (body : Step S V A) (recover : S → V → Step S V (Option A)) :
+    finish k (handled (returning body) recover) =
+    handled body (fun s e => finish k (recover s e)) := by
+  cases body <;> rfl
+
+#print axioms catchResult
+
 end Parity.Application

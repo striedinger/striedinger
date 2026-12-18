@@ -53,8 +53,8 @@ pub use bindings::{BindingIdentity, binding_identity};
 pub use comments::{CommentIdentity, comment_identity};
 pub use continuations::{
     AsyncLibrary, BATCH_PROVIDER, BatchEffect, BatchEntry, CallbackCheck, CallbackReplacement,
-    Continuation, JoinPath, KeyProbe, ProducerProbe, RenderPath, batch_effects, batch_entries,
-    callback_equivalence, continuations,
+    Continuation, JoinPath, KeyProbe, ProducerEffects, ProducerProbe, RenderPath, batch_effects,
+    batch_entries, callback_equivalence, continuations, producer_effects,
 };
 pub use groups::{CallGroupIdentity, call_group_identity};
 pub use hosts::{

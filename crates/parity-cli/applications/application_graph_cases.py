@@ -413,6 +413,132 @@ console.log(JSON.stringify([Buffer.from(publicKey.export({format:"jwk"}).x,"base
     assert run(2,signed)["emitted_snapshot_sha256"]==unsigned["emitted_snapshot_sha256"]
 
 
+PRODUCER_TRIALS = """
+import assert from 'node:assert/strict';
+const token = {};
+let events, mode;
+const queueService = new Proxy({}, {get(_, property) {
+    events.push({read:{global:"queueService",property}});
+    if (mode === "throw_on_read") throw token;
+    return async function(...args) {
+        assert.equal(this,queueService);
+        events.push({call:{global:"queueService",property,arguments:args}});
+        if (mode === "reject") throw token;
+        return true;
+    };
+}});
+const traces = [];
+for (mode of ["fulfill", "reject", "throw_on_read"]) {
+    events = [];
+    const ok = await send("sample");
+    traces.push({events,completion:ok ? "fulfilled_true" : "fulfilled_false"});
+}
+let db;
+function notify(e) {
+    assert.equal(e,token);
+    events.push("caught");
+}
+for (const method of ["save","read"]) {
+    for (const outcome of ["ok","getter","call","reject","thenable"]) {
+        events = [];
+        db = {get [method]() {
+            events.push("get");
+            if (outcome === "getter") throw token;
+            return function(x) {
+                assert.equal(this,db);
+                assert.equal(x,"sample");
+                events.push("call");
+                if (outcome === "call") throw token;
+                if (outcome === "reject") return Promise.reject(token);
+                if (outcome === "thenable") return {then(resolve){events.push("then");resolve(42)}};
+                return 42;
+            };
+        }};
+        const pending = (method === "save" ? save : recover)("sample");
+        queueMicrotask(()=>events.push("tick"));
+        const value = await pending;
+        assert.equal(value, outcome === "ok" || outcome === "thenable" ? (method === "save" ? true : 42) : false);
+        traces.push({method,outcome,events,value});
+    }
+}
+console.log(JSON.stringify(traces));
+"""
+
+
+def compare_engines(roots, cases):
+    baseline = None
+    for side, root in zip(("original","candidate"),roots):
+        sources = [(root / name).read_text() for name in ("a.ts","success.ts","failure.ts")]
+        script = "\n".join([*sources, PRODUCER_TRIALS]).encode()
+        for command in (["node","--input-type=module"],["bun","-"]):
+            rows = json.loads(subprocess.check_output(command, input=script, timeout=15))
+            assert rows[:3] == [trial[side] for trial in cases]
+            if baseline is None:
+                baseline = rows[3:]
+            assert rows[3:] == baseline
+
+
+def check_producer_effects(cli, folder, validator):
+    roots = [folder / f"producers-{side}" for side in ("before", "after")]
+    for root in roots:
+        root.mkdir()
+
+    def compare(code):
+        run = subprocess.run([cli, "emission", "--application", *roots], capture_output=True, timeout=150)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        assert run.returncode == code, report.get("diagnostic")
+        return report
+
+    def service(name, global_name):
+        for root, method in zip(roots, ("store", "replace")):
+            (root / name).write_text(f"export async function send(x){{try {{await {global_name}.{method}(x);return true}} catch {{return false}}}}")
+
+    for root, (save, recover) in zip(roots, [
+        ("try{await db.save(x);return true}catch{return false}", "try{return await db.read(x)}catch(e){notify(e);return false}"),
+        ("try{await db.save(x)}catch{return false}return true", "try{return await db.read(x)}catch(e){notify(e)}return false")
+    ]):
+        (root / "success.ts").write_text("export async function save(x){"+save+"}")
+        (root / "failure.ts").write_text("export async function recover(x){"+recover+"}")
+    verified = compare(0)
+    assert verified["status"] == "PROVEN_EQUIVALENT"
+    assert {"tryResult", "catchResult"}.issubset(verified["rules"]["theorems"])
+    assert verified["graph"]["modules"]["success.js"]["plan"]["rewrite"] == "try_result"
+    assert verified["graph"]["modules"]["failure.js"]["plan"]["rewrite"] == "catch_result"
+
+    service("a.ts","Math")
+    refused = compare(2)
+    assert refused["status"] == "UNSUPPORTED" and "counterexample" not in refused
+    assert refused["producer_search"]["unconfirmed"] == 1
+    service("a.ts","queueService")
+    for root, fallback in zip(roots, ("true", "false")):
+        (root / "b.ts").write_text("export async function publish(x){try{if(navigator.clipboard){await navigator.clipboard.writeText(x);return true}}catch{}return "+fallback+"}")
+    report = compare(1)
+    assert report["status"] == "NOT_EQUIVALENT" and report["coverage"]["different"] == 2
+    first = report["counterexample"]
+    assert first["inputs"] == ["sample"] and first["registrations"] == []
+    assert [c["host"]["service"] for c in first["cases"]] == ["fulfill","reject","throw_on_read"]
+    for case in first["cases"]:
+        assert case["original"]["completion"] == case["candidate"]["completion"]
+        assert case["original"]["events"][0]["read"]["property"] == "store"
+        assert case["candidate"]["events"][0]["read"]["property"] == "replace"
+    compare_engines(roots,first["cases"])
+    second, = report["additional_counterexamples"]
+    assert [c["host"]["clipboard"] for c in second["cases"]] == ["missing","rejected"]
+    assert second["cases"][1]["candidate"] == {"events":["write_text"],"completion":"fulfilled_false"}
+    for field, invalid in [(first, {"worker_sha256":"0"*64}), (report["coverage"], {"different":1}),
+                           (second["cases"][0]["original"], {"completion":"success"}), (report, {"additional_counterexamples":[]})]:
+        saved = field.copy()
+        field.update(invalid)
+        assert not validator.is_valid(report)
+        field.update(saved)
+    for name in ("c.ts","d.ts","e.ts"):
+        service(name,"bus")
+    capped=compare(1)
+    assert capped["producer_search"]["truncated"]
+    assert capped["coverage"]["different"] == 4 and capped["coverage"]["unresolved"] == 1
+
+
 def check_application_graph(cli, folder):
     schema = json.loads((Path(__file__).resolve().parents[1] / "application-graph.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
@@ -442,6 +568,7 @@ def check_application_graph(cli, folder):
     assert modules["owner.js"]["leaf"]["name"] == "pass"
     assert report["graph"]["trees"][0]["main.js"]["inventory"]["jsx_factories"] == 1
     assert report["graph"]["trees"][0]["actions.js"]["inventory"]["awaits"] == 1
+    check_producer_effects(cli,folder,validator)
     check_discarded(cli,folder,validator)
     check_boundary(cli,folder,validator)
     check_attestation(cli,folder,validator)

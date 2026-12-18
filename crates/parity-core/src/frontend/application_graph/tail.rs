@@ -5,7 +5,9 @@ use crate::frontend::{
 };
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, Expression, FunctionBody, Statement},
+    ast::{
+        BindingPattern, Expression, FunctionBody, Statement, TryStatement, VariableDeclarationKind,
+    },
 };
 use oxc_semantic::Semantic;
 use oxc_span::{ContentEq, GetSpan, SourceType, Span};
@@ -105,6 +107,46 @@ fn fallthrough(
     })
 }
 
+fn same_block(a: &[Statement<'_>], b: &[Statement<'_>], texts: [&str; 2]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(s,t)| {
+        !matches!(s, Statement::VariableDeclaration(d) if matches!(d.kind, VariableDeclarationKind::Using | VariableDeclarationKind::AwaitUsing))
+        && s.content_eq(t) && s.span().source_text(texts[0]) == t.span().source_text(texts[1])
+    })
+}
+
+fn settlement<'a>(
+    a: &'a TryStatement<'a>,
+    b: &'a TryStatement<'a>,
+    texts: [&str; 2],
+) -> Option<(&'static str, &'a Expression<'a>)> {
+    let (left, right) = (a.handler.as_ref()?, b.handler.as_ref()?);
+    if a.finalizer.is_some()
+        || b.finalizer.is_some()
+        || !left.param.content_eq(&right.param)
+        || left
+            .param
+            .as_ref()
+            .is_some_and(|p| !matches!(p.pattern, BindingPattern::BindingIdentifier(_)))
+    {
+        return None;
+    }
+    let bodies = [a.block.body.as_slice(), b.block.body.as_slice()];
+    let handlers = [left.body.body.as_slice(), right.body.body.as_slice()];
+    for (rule, [prefix, full], [fixed, other]) in [
+        ("try_result", bodies, handlers),
+        ("catch_result", handlers, bodies),
+    ] {
+        if let Some((tail, prior)) = full.split_last()
+            && matches!(fixed.last(), Some(Statement::ReturnStatement(_)))
+            && same_block(fixed, other, texts)
+            && same_block(prefix, prior, texts)
+        {
+            return Some((rule, returned(tail)?));
+        }
+    }
+    None
+}
+
 fn match_body<'a>(
     side: usize,
     sem: &Semantic<'_>,
@@ -141,35 +183,47 @@ fn match_body<'a>(
         return None;
     }
     let result = returned(last)?;
-    let compact = returned(direct)?;
-    let (rewrite, pairs) = if let Statement::IfStatement(guard) = first {
-        if guard.alternate.is_some() {
+    let (rewrite, pairs) = if let (Statement::TryStatement(a), Statement::TryStatement(b)) =
+        (first, direct)
+    {
+        if !matches!(result, Expression::BooleanLiteral(_))
+            || !matches!(sem.nodes().parent_kind(before.node_id.get()), AstKind::Function(f) if f.r#async && !f.generator)
+        {
             return None;
         }
-        let Expression::ConditionalExpression(c) = compact else {
-            return None;
-        };
-        (
-            "conditional",
-            vec![
-                (
-                    guard.test.without_parentheses(),
-                    c.test.without_parentheses(),
-                ),
-                (
-                    branch(&guard.consequent)?,
-                    c.consequent.without_parentheses(),
-                ),
-                (result, c.alternate.without_parentheses()),
-            ],
-        )
-    } else if let Some((base, receiver)) =
-        super::guard::receivers(result, compact, [texts[side], texts[1 - side]])
-    {
-        ("receiver", vec![(value(sem, first, base)?, receiver)])
+        let (rule, moved) = settlement(a, b, [texts[side], texts[1 - side]])?;
+        (rule, vec![(result, moved)])
     } else {
-        let stored = value(sem, first, result)?;
-        ("return_value", vec![(stored, compact)])
+        let compact = returned(direct)?;
+        if let Statement::IfStatement(guard) = first {
+            if guard.alternate.is_some() {
+                return None;
+            }
+            let Expression::ConditionalExpression(c) = compact else {
+                return None;
+            };
+            (
+                "conditional",
+                vec![
+                    (
+                        guard.test.without_parentheses(),
+                        c.test.without_parentheses(),
+                    ),
+                    (
+                        branch(&guard.consequent)?,
+                        c.consequent.without_parentheses(),
+                    ),
+                    (result, c.alternate.without_parentheses()),
+                ],
+            )
+        } else if let Some((base, receiver)) =
+            super::guard::receivers(result, compact, [texts[side], texts[1 - side]])
+        {
+            ("receiver", vec![(value(sem, first, base)?, receiver)])
+        } else {
+            let stored = value(sem, first, result)?;
+            ("return_value", vec![(stored, compact)])
+        }
     };
     let mut operands = Vec::new();
     for (left, right) in pairs {

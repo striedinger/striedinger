@@ -80,9 +80,16 @@ def repair_control(folder):
         if source.count(token) != 1:
             raise ValueError(path)
         target.write_bytes(source.replace(token, b"export async function importMessageKey("))
-        report = bench["measure"](folder, "restored", "UNSUPPORTED", "--bundler-urls", "--bundler-json", *roots)
+        report = bench["measure"](folder, "restored", "NOT_EQUIVALENT", "--bundler-urls", "--bundler-json", *roots)
         if report["graph"]["modules"][str(Path(path).with_suffix(".js"))]["rule"] != "identity":
             raise ValueError("restoring the modifier did not recover the emitted module")
+        if report["counterexample"]["export"] != "copyText":
+            raise ValueError("missing independent clipboard witness")
+        clipboard = Path("lib/copy-text.ts")
+        (roots[1] / clipboard).write_bytes((roots[0] / clipboard).read_bytes())
+        control = bench["measure"](folder, "restored-both", "UNSUPPORTED", "--bundler-urls", "--bundler-json", *roots)
+        if control["graph"]["modules"]["lib/copy-text.js"]["rule"] != "identity":
+            raise ValueError("clipboard control did not restore module identity")
 
 
 def main():
