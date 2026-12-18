@@ -79,13 +79,12 @@ function observationHost() {
       log('{"call":' + i + '}');
       throw token;
     }
+    define(stop,Symbol.toPrimitive,{value(){return 1}});
     return new Proxy(stop,{
       get(_, key) {
         if (key === symbol) return function*(){yield 1};
         if (typeof key !== "string") return undefined;
         log('{"argument":' + i + ',"read":' + encode(key) + '}');
-        if (key === "numPages" || key === "size" || key === "length") return 1;
-        if (key === "throwIfAborted") return function(){};
         return stop;
       }
     });

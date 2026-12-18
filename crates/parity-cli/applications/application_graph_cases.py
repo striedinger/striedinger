@@ -577,7 +577,7 @@ def check_language_effects(cli, folder, validator):
     assert blocked["coverage"]["unresolved"] == 4
 
     regex = "export function accept(x){/start/.test(x);return /a/.test(x)}"
-    loop = "export async function walk(xs,notify){for(const x of xs){notify(x)}}"
+    loop = "export async function walk(xs,notify){if(xs.quota>0)for(const x of xs){notify(x)}}"
     fixture("regexp.ts",regex,regex.replace("/a/","/a/u"))
     fixture("iteration.ts",loop,loop.replace("for(","for await ("))
     function = 'import {make} from "./value.js";export function trans(x){return make(x)}'
@@ -598,6 +598,7 @@ def check_language_effects(cli, folder, validator):
     assert by_entry["regexp.js"]["candidate"] == {"unicode":True}
     assert by_entry["element.js"]["original"]["tag"] == "section"
     assert by_entry["element.js"]["candidate"]["tag"] == "aside"
+    assert by_entry["iteration.js"]["prefix"] == [{"argument":0,"read":"quota"}]
     assert by_entry["iteration.js"]["original"] == {"call":1}
     assert by_entry["iteration.js"]["candidate"] == "returned"
     assert by_entry["callback.js"]["original"] == {"binding":"register","index":0,"prototype":True}
@@ -622,17 +623,22 @@ Object.defineProperty(RegExp.prototype,"exec",{get(){
 }});
 accept("a");
 const events=[];
-walk([1],()=>events.push({call:1}));
+const rows = [1];
+Object.defineProperty(rows,"quota",{get(){
+  events.push({argument:0,read:"quota"});
+  return {[Symbol.toPrimitive](){return 1}};
+}});
+walk(rows,()=>events.push({call:1}));
 events.push("returned");
-console.log(JSON.stringify([trace,events[0]]));
+console.log(JSON.stringify([trace,events]));
 """
     for i, side in enumerate(("original","candidate")):
         for command in (["node","--input-type=module"],["bun","-"]):
             code = "\n".join([regex if i==0 else regex.replace("/a/","/a/u"),
                               loop if i==0 else loop.replace("for(","for await ("),source])
-            trace, first = json.loads(subprocess.check_output(command,input=code.encode(),timeout=15))
+            trace, events = json.loads(subprocess.check_output(command,input=code.encode(),timeout=15))
             assert trace == [*by_entry["regexp.js"]["prefix"], by_entry["regexp.js"][side]]
-            assert first == by_entry["iteration.js"][side]
+            assert events[:2] == [*by_entry["iteration.js"]["prefix"], by_entry["iteration.js"][side]]
 
 
 def check_application_graph(cli, folder):
