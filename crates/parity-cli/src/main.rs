@@ -13,6 +13,7 @@ use std::{
 
 mod app;
 mod build;
+mod correctness;
 mod jsx;
 mod modules;
 mod proof;
@@ -47,11 +48,14 @@ fn main() {
     );
     let success = matches!(
         result["status"].as_str(),
-        Some("PROVEN_EQUIVALENT" | "SOLVER_VERIFIED")
+        Some("PROVEN_EQUIVALENT" | "SOLVER_VERIFIED" | "MODEL_CHECKED")
     );
     std::process::exit(if success {
         0
-    } else if result["status"] == "NOT_EQUIVALENT" {
+    } else if matches!(
+        result["status"].as_str(),
+        Some("NOT_EQUIVALENT" | "VIOLATED")
+    ) {
         1
     } else {
         2
@@ -90,6 +94,12 @@ fn language(path: &str) -> Result<Language, String> {
 }
 
 fn run(args: &[String], r: &mut Json) -> Result<(), String> {
+    if matches!(
+        args.first().map(String::as_str),
+        Some("verify" | "refine" | "model")
+    ) {
+        return correctness::run(args, r);
+    }
     if args.first().is_some_and(|s| s == "prove-stderr") {
         return proof::stderr::run(&args[1..], r);
     }
@@ -152,7 +162,7 @@ fn run(args: &[String], r: &mut Json) -> Result<(), String> {
         return app::against(args, r);
     }
     if args.len() < 3 || !matches!(args[0].as_str(), "compare" | "check" | "app" | "project") {
-        return Err("usage: parity prove-stderr (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-forms (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-choices (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-props [--require-arguments|--require-entry|--require-initialization|--require-linked-calls|--require-flow] (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-loaders (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-scripts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-registrations (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-controls (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-interactions (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-pages (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-hosts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity emission --application [--bundler-urls] [--bundler-json] [--assume-promise-intrinsics] [--artifacts OLD NEW [--build-inputs SHA256 [--signature KEY_HEX SIG_HEX]]] (before after | --against REV [--candidate REV] [--root path]); parity emission [--runtime [--routes] [--assume-regexp-intrinsics] [--assume-string-intrinsics[=unicode-17]] [--assume-global-undefined] [--assume-data-props] [--assume-array-intrinsics] [--assume-local-esm]] (before after | --against REV [--candidate REV] [--root path]); parity changes (before after | --against REV [--candidate REV] [--root path]); parity jsx original.tsx candidate.tsx; parity project (original-dir candidate-dir | --against REV [--candidate REV] [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--candidate REV] [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics | --assume-stable-math] [--emit-smt path] [--proof certificate.json]; parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
+        return Err("usage: parity verify file.ts [--spec spec.ts] [--finite]; parity refine old.ts new.ts --spec spec.ts; parity model reducer.ts --spec spec.ts --boolean-actions; parity prove-stderr (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-forms (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-choices (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-props [--require-arguments|--require-entry|--require-initialization|--require-linked-calls|--require-flow] (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-loaders (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-scripts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-registrations (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-controls (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-interactions (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-pages (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity prove-hosts (--emit-lean fresh.lean | --check-lean existing.lean) (before after | --against REV [--candidate REV] [--root path]); parity emission --application [--bundler-urls] [--bundler-json] [--assume-promise-intrinsics] [--artifacts OLD NEW [--build-inputs SHA256 [--signature KEY_HEX SIG_HEX]]] (before after | --against REV [--candidate REV] [--root path]); parity emission [--runtime [--routes] [--assume-regexp-intrinsics] [--assume-string-intrinsics[=unicode-17]] [--assume-global-undefined] [--assume-data-props] [--assume-array-intrinsics] [--assume-local-esm]] (before after | --against REV [--candidate REV] [--root path]); parity changes (before after | --against REV [--candidate REV] [--root path]); parity jsx original.tsx candidate.tsx; parity project (original-dir candidate-dir | --against REV [--candidate REV] [--root path]) [assumptions]; parity app original-dir candidate-dir [assumptions]; parity check --against REV [--candidate REV] [--root path] [assumptions]; parity check source-dir emitted-dir [assumptions]; parity compare original.ts candidate.ts [--domain number,number] [--function name] [--assume-immutable-records] [--assume-math-max | --assume-numeric-intrinsics | --assume-stable-math] [--emit-smt path] [--proof certificate.json]; parity verify-proof model.json (--choice | --panel | --resource) [--emit-lean fresh.lean]; parity verify-proof <certificate.json|Bitwise.lean|JsxGuard.lean|StrictSwap.lean|BatchEntry.lean|BatchEffects.lean|DataProps.lean|ArrayCallbacks.lean|ArrayForward.lean|JsxOrder.lean|JsxPaths.lean|UnicodeScan.lean|UnicodeMatches.lean|UnicodeRuns.lean|AsciiLetters.lean|RoleQueries.lean|SubtreeQueries.lean|ListQueries.lean|ListVisits.lean|Discard.lean|SearchParam.lean|QueryLoader.lean|Callback.lean|Join.lean|RangeWrite.lean> [--original source.ts --candidate source.ts] [--emit-lean fresh.lean]; parity verify-batch [--bind-sources] [--emit-lean fresh.lean] cert.json ...".into());
     }
     let options = options(args, r)?;
     if args[0] == "app" || args[0] == "project" {
@@ -222,7 +232,7 @@ fn compare_files(
         }
         return verify(
             r,
-            &entry.components[0],
+            entry.components[0].each_ref().map(|f| &f.function),
             entry.layout.as_ref(),
             &domains,
             &query,
@@ -273,12 +283,11 @@ fn prepare(
 
 fn verify(
     r: &mut Json,
-    functions: &[Lowered; 2],
+    [a, b]: [&Function; 2],
     layout: Option<&Layout>,
     domains: &[Domain],
     query: &str,
 ) -> Result<(), String> {
-    let [a, b] = functions.each_ref().map(|f| &f.function);
     if a != b {
         let mut witnesses = counterexamples(a, b, domains)?;
         if !witnesses.is_empty() {
@@ -502,6 +511,10 @@ struct CompareOptions<'a> {
     proof_path: Option<&'a String>,
 }
 fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, String> {
+    parse_flags(&args[3..], r)
+}
+
+fn parse_flags<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, String> {
     let mut domains = None;
     let mut intrinsics = Intrinsics::None;
     let mut name = None;
@@ -509,7 +522,7 @@ fn options<'a>(args: &'a [String], r: &mut Json) -> Result<CompareOptions<'a>, S
     let mut emit = None;
     let mut proof_path = None;
     let mut seen = std::collections::BTreeSet::new();
-    let mut i = 3;
+    let mut i = 0;
     while i < args.len() {
         if !seen.insert(&args[i]) {
             return Err(format!("duplicate option {}", args[i]));

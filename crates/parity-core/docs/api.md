@@ -4,6 +4,14 @@
 
 The Rust API follows the workspace revision. Add `parity-core = { path = "../parity-core" }` under `[dependencies]` in a sibling crate. From the repository root, `cargo doc --locked -p parity-core --no-deps` generates the searchable reference at `target/doc/parity_core/index.html`. Run `cargo test --locked -p parity-core --doc` to check this example.
 
+## Build correctness obligations
+
+`contracts::lower_exports(source, language, intrinsics)` returns one lowering result per runtime export. Retain every error. On a `Routine`, `normal()` is the Boolean return condition, with `None` meaning every path returns. `value()` is the returned or thrown payload. `predicate()` rejects throwing declarations.
+
+`Routine::obligations(requires, ensures, finite, baseline)` composes validated expressions by positional substitution. Use the same runtime domain on all jobs and pass each pair of `observed` and `expected` functions to `obligation`. All goals require equality except `Goal::PreconditionWitness`, which requires a replayed difference. A failed `Goal::BooleanPrecondition` invalidates the spec. See [contract and refinement semantics](../../parity-cli/docs/correctness.md).
+
+`contracts::explore(step, initial, invariant, eventually)` accepts nonthrowing functions from `Routine::predicate()`. Inspect `graph.violation` first and require `graph.closed` before claiming success. The library returns the graph without external replay. The CLI additionally checks graph observations in Node.
+
 ## Inspect a pair of emitted graphs
 
 `application_graph([&before, &after], &fixed_assets, false)` accepts two `BTreeMap<String, ProjectFile>` values keyed by normalized emitted JavaScript path and a shared `BTreeMap<String, String>` of exact non-module asset paths to SHA-256 digests. Store the exact source path in each `ProjectFile` and the emitted text in `text`. Validate the shared assets against both manifests first. The final parameter enables the additional bundler URL contract when true. For a separate choice of JSON loading policy, call `application_graph_with_host([&before, &after], &fixed_assets, ApplicationHost { bundler_urls: true, bundler_json: true })`. Both fields default to false. Only enable the assumptions your host satisfies. The original function always leaves `bundler_json` off.

@@ -1,7 +1,7 @@
 pub(super) mod changes;
 pub(super) mod emission;
 mod locals;
-mod snapshot;
+pub(super) mod snapshot;
 mod views;
 
 use self::snapshot::{File, Snapshot};
@@ -108,7 +108,7 @@ fn policy(opts: &CompareOptions<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn identity(tree: &Snapshot) -> String {
+pub(super) fn identity(tree: &Snapshot) -> String {
     let manifest: Vec<_> = tree
         .files
         .iter()

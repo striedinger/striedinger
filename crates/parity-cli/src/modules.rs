@@ -59,9 +59,15 @@ fn assess(
         describe(&mut report, functions, sources);
         let layout = entry.layout.as_ref();
         let domains = verify_domain(&mut report, functions, layout, options.domains.clone());
-        if let Err(e) = prepare(&mut report, functions, &domains, None)
-            .and_then(|query| verify(&mut report, functions, layout, &domains, &query))
-        {
+        if let Err(e) = prepare(&mut report, functions, &domains, None).and_then(|query| {
+            verify(
+                &mut report,
+                functions.each_ref().map(|f| &f.function),
+                layout,
+                &domains,
+                &query,
+            )
+        }) {
             report["diagnostic"] = json!(e);
         }
         report["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);

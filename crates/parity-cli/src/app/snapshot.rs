@@ -14,7 +14,7 @@ const MAX_TREE: usize = 128 * 1024 * 1024;
 const MAX_FILES: usize = 20_000;
 type Result<T> = std::result::Result<T, String>;
 
-pub(super) struct File {
+pub(crate) struct File {
     pub path: String,
     pub digest: String,
     pub source: Result<(Language, String)>,
@@ -48,7 +48,7 @@ impl File {
 }
 
 #[derive(Default)]
-pub(super) struct Snapshot {
+pub(crate) struct Snapshot {
     pub(super) package: Option<String>,
     pub files: BTreeMap<String, File>,
     bytes: usize,

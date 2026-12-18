@@ -14,6 +14,7 @@ pub enum Shape {
 pub(super) struct Returned {
     pub shape: Shape,
     pub values: Vec<Expr>,
+    pub normal: Option<Expr>,
 }
 
 impl Returned {
@@ -21,10 +22,14 @@ impl Returned {
         Self {
             shape: Shape::Scalar,
             values: vec![value],
+            normal: None,
         }
     }
 
     pub(super) fn into_scalar(mut self) -> Result<Expr, String> {
+        if self.normal.is_some() {
+            return Err("throwing helpers unsupported".into());
+        }
         if self.shape != Shape::Scalar {
             return Err("expected a primitive result".into());
         }
@@ -33,19 +38,32 @@ impl Returned {
 
     pub(super) fn select(
         test: Expr,
-        yes: Self,
-        no: Self,
+        mut yes: Self,
+        mut no: Self,
         nodes: &mut usize,
     ) -> Result<Self, String> {
         if yes.shape != no.shape {
             return Err("return shape must be identical on every path".into());
         }
         if yes.shape == Shape::Scalar {
-            return Ok(Self::scalar(Expr::Select(
+            let normal = match (yes.normal.take(), no.normal.take()) {
+                (None, None) => None,
+                (a, b) => {
+                    let success = || Expr::Literal(super::Value::Boolean(true));
+                    Some(Expr::Select(
+                        Box::new(test.clone()),
+                        Box::new(a.unwrap_or_else(success)),
+                        Box::new(b.unwrap_or_else(success)),
+                    ))
+                }
+            };
+            let mut result = Self::scalar(Expr::Select(
                 Box::new(test),
                 Box::new(yes.into_scalar()?),
                 Box::new(no.into_scalar()?),
-            )));
+            ));
+            result.normal = normal;
+            return Ok(result);
         }
         *nodes += (yes.values.len() - 1) * (1 + metrics(&test).0);
         if *nodes > 4096 {
@@ -59,6 +77,7 @@ impl Returned {
             .collect();
         Ok(Self {
             shape: yes.shape,
+            normal: None,
             values,
         })
     }
@@ -113,6 +132,7 @@ pub(super) fn returned(
                 values.push(expr(&p.value, env, context, depth + 1, nodes)?);
             }
             Ok(Returned {
+                normal: None,
                 shape: Shape::Record { keys },
                 values,
             })
@@ -135,6 +155,7 @@ pub(super) fn returned(
                 )?);
             }
             Ok(Returned {
+                normal: None,
                 shape: Shape::Array { length },
                 values,
             })
