@@ -4,6 +4,7 @@ use oxc_span::Span;
 
 #[derive(Default)]
 pub(super) struct Profile {
+    branches: BTreeSet<u32>,
     flags: Vec<u8>,
     factories: Vec<Span>,
     asynchronous_loops: usize,
@@ -12,6 +13,7 @@ pub(super) struct Profile {
 
 struct Function {
     span: Span,
+    conditional: bool,
     asynchronous: bool,
     arity: usize,
 }
@@ -23,6 +25,15 @@ impl Profile {
 
     pub(super) fn visit(&mut self, kind: AstKind<'_>) {
         match kind {
+            AstKind::IfStatement(s) => {
+                self.branches.insert(s.span.start);
+            }
+            AstKind::ConditionalExpression(s) => {
+                self.branches.insert(s.span.start);
+            }
+            AstKind::SwitchStatement(s) => {
+                self.branches.insert(s.span.start);
+            }
             AstKind::RegExpLiteral(re) => self.flags.push(re.regex.flags.bits()),
             AstKind::ForOfStatement(each) if each.r#await => self.asynchronous_loops += 1,
             _ => (),
@@ -41,6 +52,11 @@ impl Profile {
                 name.into(),
                 Function {
                     span: f.span,
+                    conditional: self
+                        .branches
+                        .range(f.span.start..f.span.end)
+                        .next()
+                        .is_some(),
                     asynchronous: f.r#async,
                     arity: f.params.items.len(),
                 },
@@ -90,6 +106,7 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
     let mut changed = Vec::new();
     let mut unchanged = Vec::new();
     let mut modifier = false;
+    let mut conditional = false;
     for (name, left) in &a.functions {
         let Some(right) = b.functions.get(name) else {
             continue;
@@ -97,16 +114,17 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
         if left.asynchronous != right.asynchronous {
             modifier = true;
         }
-        if left.arity != right.arity
-            || (kinds.is_empty() && left.asynchronous == right.asynchronous)
-        {
+        if left.arity != right.arity {
             continue;
         }
-        let targets = if left.span.source_text(texts[0]) == right.span.source_text(texts[1]) {
-            &mut unchanged
-        } else {
-            &mut changed
-        };
+        let same = left.span.source_text(texts[0]) == right.span.source_text(texts[1]);
+        if kinds.is_empty() && left.asynchronous == right.asynchronous {
+            if same || !(left.conditional || right.conditional) || left.arity == 0 {
+                continue;
+            }
+            conditional = true;
+        }
+        let targets = if same { &mut unchanged } else { &mut changed };
         if targets.len() < 8 {
             targets.push(Target {
                 name: name.clone(),
@@ -116,6 +134,9 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
                 arity: left.arity,
             });
         }
+    }
+    if conditional {
+        kinds.push("conditional");
     }
     if modifier {
         kinds.push("async_modifier");

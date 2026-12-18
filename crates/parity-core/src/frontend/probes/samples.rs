@@ -7,6 +7,15 @@ use std::collections::BTreeSet;
 pub(in crate::frontend) struct Samples(BTreeSet<String>);
 
 impl Samples {
+    pub(in crate::frontend) fn example(pattern: &Pattern<'_>) -> Option<String> {
+        let mut sample = Sample {
+            text: String::new(),
+            variant: 0,
+            remaining: 128,
+        };
+        sample.sequence(&pattern.body, 0)?;
+        (sample.text.len() <= 64).then_some(sample.text)
+    }
     pub(super) fn literal(&mut self, text: &str) {
         self.insert(text, false);
     }

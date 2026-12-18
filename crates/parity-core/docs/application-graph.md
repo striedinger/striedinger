@@ -117,16 +117,33 @@ A witness for such a closed export refutes the universal application claim even 
 
 Start with the places the normal graph rules could not decide. Oxc collects information during the graph's existing semantic pass. It uses the resolved import binding for an automatic JSX factory, even if the local name changes. A parameter named `jsx` does not count as that import. The classifier uses these signals to choose experiments.
 
-| Signal                | Comparison                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `regexp_flags`        | Ordered RegExp literal flag sets, including added or removed literals                                               |
-| `jsx_factory`         | Ordered emitted source slices of calls bound to `jsx` or `jsxs` from `react/jsx-runtime`, including their arguments |
-| `async_iteration`     | Number of `for await...of` statements                                                                               |
-| `async_functions`     | Number of async functions, including nested callbacks and arrows                                                    |
-| `async_modifier`      | Opposite async modifiers on a paired direct function export                                                         |
-| `promise_consumption` | A recognized await-helper registration paired with an earlier reaction                                              |
+| Signal                | Comparison                                                                                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `regexp_flags`        | Ordered RegExp literal flag sets, including added or removed literals                                                                                                |
+| `jsx_factory`         | Ordered emitted source slices of calls bound to `jsx` or `jsxs` from `react/jsx-runtime`, including their arguments                                                  |
+| `async_iteration`     | Number of `for await...of` statements                                                                                                                                |
+| `async_functions`     | Number of async functions, including nested callbacks and arrows                                                                                                     |
+| `async_modifier`      | Opposite async modifiers on a paired direct function export                                                                                                          |
+| `promise_consumption` | A recognized await-helper registration paired with an earlier reaction                                                                                               |
+| `conditional`         | A changed same-arity direct function with at least one parameter and an if, switch or conditional expression, when the other module signals do not already select it |
 
 A module can have several signals. Equal counts can hide edits. Changing a nested expression can also change the surrounding JSX slice. These are search hints, never equivalence rules or automatic attributions of cause. For current gaps, intersect `graph.patterns` with `graph.modules[path].rule == "unsupported"`. Added and removed modules have no paired syntax to classify.
+
+### Generate inputs for branches
+
+Suppose two implementations disagree only for a particular combination of arguments.
+
+```js
+export function price({ account: { id } }, n) {
+  return id === "rare" && 40 < n && n < 42 ? -0 : 2;
+}
+```
+
+The compiler resolves `id` to the first argument's `account.id` and `n` to slot one. The comparison supplies the string and the two strict integer bounds suggest 41. The worker tries `[{"account":{"id":"rare"}},41]` on both programs. Changing `-0` to `0` gives distinct number observations. A match leaves the obligation open.
+
+The CLI requests suggestions only for eligible paired declarations after checking both dependency closures. The frontend reads both emitted modules in canonical source order. It follows Oxc binding identities through destructuring, simple aliases, static properties, for-of variables and the element parameter of common array callbacks. It harvests literal comparisons, switch arms, string operations and bounded examples from the existing Oxc RegExp sampler. Numeric suggestions intersect lower and upper integer hints, try nearby boundaries, and reverse the inequality for a direct if-return or if-throw guard. String lengths count UTF-16 units. These are search heuristics. Branches can conflict, aliases can change and methods can be replaced. No algebraic identity, runtime type restriction or path feasibility follows from this analysis.
+
+A declaration contributes up to 64 roots and 64 paths, with at most five keys per path and four RegExp samples. Index keys zero through three suggest a dense array. Numeric literals are integral with magnitude at most one million. String literals and keys use at most 64 UTF-8 bytes. The search shares eight distinct argument vectors across targets and sides. Vectors use JSON values and have no aliasing or cycles. A missing suggestion, exhausted budget or unsuccessful replay provides no evidence of equivalence.
 
 ### Check synchronous events
 
@@ -137,7 +154,9 @@ For JSX the observation is a call to the imported factory. Replacing a `section`
 The CLI runs each experiment in fresh QuickJS WASM contexts with the real emitted entry and its static local dependencies. The loader uses the graph's request edges. Barriers, non-module assets, missing links or unsupported initialization prevent credit. The search does not exercise dynamic loading. Both sides use the same synthetic external interfaces. No installed application package or candidate code runs in the Node coordinator.
 
 - The JSX runtime exposes `jsx`, `jsxs` and a fragment symbol. A factory logs the operation, a string tag when present, and ordered own enumerable string keys paired with string data values up to 64 UTF-16 units. Other values project to null. It returns an object with `type` and `props`.
-- Each requested name of another bare package is a function. It observes each function argument's index and own `prototype` presence and returns a fresh empty array proxy with string fallback for missing fields. The function name in the trace is the imported name. External packages are synthetic, including React. The experiment does not establish what a particular provider or browser will display.
+- In the default host, each requested name of another bare package is a function. It observes each function argument's index and own `prototype` presence and returns a fresh empty array proxy with string fallback for missing fields. The function name in the trace is the imported name. External packages are synthetic, including React. The experiment does not establish what a particular provider or browser will display.
+- In a separate tuple experiment the compiler identifies named imports called directly in array destructuring declarations. For the selected external bindings on both sides a call logs its imported name and argument count, then returns a fresh pair of its first argument and an inert function. Other imports retain the default host behavior. This tests an explicit external choice and does not implement a framework's state or scheduling model.
+- Generated argument vectors run as ordinary data first. A separate experiment recursively wraps object and array arguments in read-observing proxies. The get trap logs the root argument slot and string property key, then delegates with `Reflect.get`. On ordinary synchronous returns the generated trials distinguish null, undefined, booleans, Number values including signed zero and NaN, and strings up to 64 UTF-16 units. Other returned values share a generic return marker. No object equality is inferred.
 - For modules with a RegExp flag signal the host installs the inherited `exec` getter after module evaluation. The controlled clock reads zero. The worker refuses traces that touch its guards for Date, random numbers or function source inspection.
 - The host selects a paired, stable direct exported function declaration with matching arity and no generator or rest parameter. For a modifier change it observes the export's own `prototype` without calling it. Other trials call the export once with undefined receiver and the [recorded input profile](../../parity-cli/docs/api.md#inspect-a-language-effect). Events include initialization. The caller can record a successful synchronous return, including an async function returning a pending promise. No promise jobs are drained. Missing markers, timeouts, incomplete execution and unequal trace lengths alone cannot distinguish the pair.
 

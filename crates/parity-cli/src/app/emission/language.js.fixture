@@ -47,8 +47,12 @@ function observationHost() {
       }
     });
   }
-  function external(binding) {
+  function external(binding,tuple) {
     return function(...args) {
+      if(tuple){
+        log('{"binding":'+encode(binding)+',"arity":'+args.length+'}');
+        return [args[0],function(){}];
+      }
       for(let i=0;i<args.length;i++) {
         if(typeof args[i] === "function") {
           const own = !!desc(args[i],"prototype");
@@ -89,7 +93,34 @@ function observationHost() {
       }
     });
   }
-  function inputs(profile, arity) {
+  function observed(value,slot) {
+    if(value===null || typeof value!=="object")return value;
+    for(const key of keys(value))value[key]=observed(value[key],slot);
+    return new Proxy(value,{get(target,key,receiver){
+      if(typeof key==="string")log('{"argument":'+slot+',"read":'+encode(key)+'}');
+      return get(target,key,receiver);
+    }});
+  }
+  const get=Reflect.get;
+  const same=Object.is;
+  const stringify=String;
+  const charCode=String.prototype.charCodeAt;
+  function returned(value){
+    const kind=typeof value;
+    if(kind==="string" && value.length<=64){
+      let units="";
+      for(let i=0;i<value.length;i++)units+=(i?",":"")+apply(charCode,value,[i]);
+      log('{"result":"string","units":['+units+']}');
+    }else if(kind==="number"||kind==="boolean"||kind==="undefined"||value===null){
+      const text=same(value,-0)?"-0":stringify(value);
+      log('{"result":'+encode(text)+'}');
+    }else log('"returned"');
+  }
+  function inputs(profile, arity, data) {
+    if(profile==="guided"||profile==="reads"||profile==="tuple"){
+      const list=JSON.parse(data);
+      return profile==="reads"?list.map(observed):list;
+    }
     const args = [];
     for(let i=0;i<arity;i++){
       const value = profile === "port" ? argument(i) : profile === "record" ? {} : profile === "tree" ? tree() : profile === "nested" ? tree(true) :
@@ -98,9 +129,11 @@ function observationHost() {
     }
     return args;
   }
-  function call(fn,args,modifier) {
+  function call(fn,args,modifier,guided) {
     if(modifier) {log('{"prototype":' + !!desc(fn,"prototype") + '}');return;}
-    return apply(fn,undefined,args);
+    const result=apply(fn,undefined,args);
+    if(guided)returned(result);
+    return result;
   }
   define(globalThis,"Date",{get:deny});
   define(Math,"random",{get:deny});
@@ -112,23 +145,24 @@ function observationHost() {
 const setupLanguage = 'const host = (' + observationHost.toString() +
   ')();export const {install,trace,inputs,call,external,jsx,jsxs}=host;';
 
-function externalModule(request,names) {
+function externalModule(request,names,tuples) {
   if(request === "react/jsx-runtime")
     return "export {jsx,jsxs} from 'parity:host'; export const Fragment=Symbol();";
   return "import {external} from 'parity:host';"+names.map((name,i)=>{
     if(!/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(name))throw new Error("invalid binding");
-    return "const f"+i+"=external("+JSON.stringify(name)+");export {f"+i+" as "+name+"};";
+    const tuple=tuples.some(([module,key])=>module===request && key===name);
+    return "const f"+i+"=external("+JSON.stringify(name)+","+tuple+");export {f"+i+" as "+name+"};";
   }).join("");
 }
 
-function languageRun(world,pool,externals,target,profile,regexp) {
+function languageRun(world,pool,externals,target,profile,regexp,input,tuples) {
   const guest=context();
   using vm=guest.vm;
   const options={type:"module"};
   using host=vm.evalCode(setupLanguage,"parity:host",options);
   if(host.error)return null;
   for (const [request,names] of Object.entries(externals)) {
-    using module=vm.evalCode(externalModule(request,names),"external:"+request,options);
+    using module=vm.evalCode(externalModule(request,names,tuples),"external:"+request,options);
     if(module.error)return null;
   }
   using trace=vm.getProp(host.value,"trace");
@@ -136,7 +170,8 @@ function languageRun(world,pool,externals,target,profile,regexp) {
   using make=vm.getProp(host.value,"inputs");
   using kind=vm.newString(profile);
   using arity=vm.newNumber(target.arity);
-  using args=vm.callFunction(make,vm.undefined,kind,arity);
+  using data=vm.newString(input ? JSON.stringify(input.arguments) : "");
+  using args=vm.callFunction(make,vm.undefined,kind,arity,data);
   if(args.error)return null;
   const missing=guest.link({world,pool,audit:false});
   using entry=vm.evalCode(pool.get(world.files[world.root]),world.root,options);
@@ -148,14 +183,14 @@ function languageRun(world,pool,externals,target,profile,regexp) {
     using result=vm.callFunction(install,vm.undefined);
     if(result.error)return null;
   }
-  using output=vm.callFunction(invoke,vm.undefined,fn,args.value,target.modifier ? vm.true : vm.false);
+  using output=vm.callFunction(invoke,vm.undefined,fn,args.value,target.modifier ? vm.true : vm.false,input && !target.asynchronous ? vm.true : vm.false);
   if(missing()||guest.interrupted())return null;
   using recorded=vm.callFunction(trace,vm.undefined);
   if(recorded.error||guest.interrupted()||vm.typeof(recorded.value)!=="string")return null;
   const text=vm.getString(recorded.value);
   if(!text||text.length>16384)return null;
   const events=JSON.parse(text);
-  if(!output.error) {
+  if(!output.error && (!input || target.asynchronous)) {
     if(target.asynchronous && !target.modifier) {
       const state=vm.getPromiseState(output.value);
       if(state.type==="rejected")state.error.dispose();
@@ -172,20 +207,33 @@ function distinguish(job,pool) {
   const profiles=regexp?["text","tree","port","array","empty","nested"]:
     job.kinds.includes("async_iteration")||job.kinds.includes("promise_consumption")?
       ["port","tree","array","nested"]:["record","tree","nested","port","text"];
+  function trial(target,profile,input){
+    const observe=i=>languageRun(job.worlds[i],pool,job.externals,target,profile,regexp,input,profile==="tuple"?job.tuples:[]);
+    const a=observe(0);
+    if(!a?.length)return null;
+    const b=observe(1);
+    if(!b?.length)return null;
+    const offset=a.findIndex((event,i)=>i<b.length&&JSON.stringify(event)!==JSON.stringify(b[i]));
+    if(offset<0)return null;
+    if(JSON.stringify(b)!==JSON.stringify(observe(1))||JSON.stringify(a)!==JSON.stringify(observe(0)))return null;
+    return {target,profile,input,prefix:a.slice(0,offset),original:a[offset],candidate:b[offset]};
+  }
   let remaining=12;
-  for(const profile of profiles) {
+  fixed: for(const profile of profiles) {
     for(const target of job.exports) {
       if((!target.arity||target.modifier)&&profile!==profiles[0])continue;
-      if(!remaining--)return null;
-      const observe=i=>languageRun(job.worlds[i],pool,job.externals,target,profile,regexp);
-      const a=observe(0);
-      if(!a?.length)continue;
-      const b=observe(1);
-      if(!b?.length)continue;
-      const offset=a.findIndex((event,i)=>i<b.length&&JSON.stringify(event)!==JSON.stringify(b[i]));
-      if(offset<0)continue;
-      if(JSON.stringify(b)!==JSON.stringify(observe(1))||JSON.stringify(a)!==JSON.stringify(observe(0)))continue;
-      return {target,profile,prefix:a.slice(0,offset),original:a[offset],candidate:b[offset]};
+      if(!remaining--)break fixed;
+      const result=trial(target,profile);
+      if(result)return result;
+    }
+  }
+  for(const profile of ["guided","reads","tuple"]){
+    if(profile==="tuple"&&!job.tuples.length)continue;
+    for(const input of job.inputs){
+      if(profile==="reads" && !input.arguments.some(v=>v!==null&&typeof v==="object"))continue;
+      const target=job.exports.find(t=>t.name===input.name);
+      const result=trial(target,profile,input);
+      if(result)return result;
     }
   }
   return null;

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:parity:application-graph:v6",
+  "$id": "urn:parity:application-graph:v7",
   "type": "object",
   "required": [
     "schema_version",
@@ -23,10 +23,10 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "parity.application-graph.v6"
+      "const": "parity.application-graph.v7"
     },
     "semantic_model": {
-      "const": "contextual-esm-v6"
+      "const": "contextual-esm-v7"
     },
     "specification_revision": {
       "const": "7cff4afe1dd8ee44d877de8dd7e6853f71cf1fd1"
@@ -119,10 +119,12 @@
           "node_heap_mib": 64,
           "pairs": 512,
           "targets": 8,
-          "trials_per_pair": 12,
+          "trials_per_pair": 36,
           "worker_address_space_mib": 4096,
           "worker_seconds": 5,
-          "workers": 2
+          "workers": 2,
+          "guided_vectors": 8,
+          "vector_bytes": 2048
         },
         "lean_seconds": 20,
         "link_steps_per_name": 256,
@@ -664,6 +666,11 @@
               "maximum": 20000
             },
             "async_modifier": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20000
+            },
+            "conditional": {
               "type": "integer",
               "minimum": 0,
               "maximum": 20000
@@ -2047,7 +2054,8 @@
               "async_iteration",
               "promise_consumption",
               "async_functions",
-              "async_modifier"
+              "async_modifier",
+              "conditional"
             ]
           },
           "uniqueItems": true
@@ -2169,6 +2177,52 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["result"],
+          "properties": {
+            "result": {
+              "type": "string",
+              "pattern": "^(?:null|undefined|true|false|NaN|-?Infinity|-?[0-9]+(?:\\.[0-9]+)?(?:e[+-][0-9]+)?)$"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["result", "units"],
+          "properties": {
+            "result": {
+              "const": "string"
+            },
+            "units": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["binding", "arity"],
+          "properties": {
+            "binding": {
+              "type": "string",
+              "pattern": "^[A-Za-z_$][A-Za-z_$0-9]{0,63}$"
+            },
+            "arity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -2189,7 +2243,9 @@
         "node",
         "worker_sha256",
         "wasm_sha256",
-        "scope"
+        "scope",
+        "tuple_bindings",
+        "arguments"
       ],
       "properties": {
         "kind": {
@@ -2217,7 +2273,18 @@
           "maximum": 6
         },
         "profile": {
-          "enum": ["record", "tree", "port", "array", "text", "empty", "nested"]
+          "enum": [
+            "record",
+            "tree",
+            "port",
+            "array",
+            "text",
+            "empty",
+            "nested",
+            "guided",
+            "reads",
+            "tuple"
+          ]
         },
         "graphs": {
           "type": "array",
@@ -2268,16 +2335,251 @@
           "minLength": 1
         },
         "worker_sha256": {
-          "const": "4d7baf8a9ecb874973ca29c8b67b952b02bfe5c9bb9218d4357bf9f9db2df3e4"
+          "const": "cfe975adcd30fd7b35dfa75d63ee7bb7555b0bc45ef9acc7147e9d2e67a785d2"
         },
         "wasm_sha256": {
           "const": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
         },
         "scope": {
           "const": "First differing synchronous event on an emitted public entry under the recorded synthetic host. Both orders replayed. No production reachability claim."
+        },
+        "tuple_bindings": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z_$][A-Za-z_$0-9]{0,63}$"
+              }
+            ]
+          }
+        },
+        "arguments": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/generated_value"
+          }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "profile": {
+                "const": "tuple"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tuple_bindings": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "tuple_bindings": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ],
+      "if": {
+        "properties": {
+          "profile": {
+            "enum": ["guided", "reads", "tuple"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "arguments": {
+            "type": "array"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 0
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 0,
+                  "maxItems": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 1
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 1,
+                  "maxItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 2
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 3
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 4
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 4,
+                  "maxItems": 4
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 5
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 5,
+                  "maxItems": 5
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "arity": {
+                  "const": 6
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "arguments": {
+                  "minItems": 6,
+                  "maxItems": 6
+                }
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "arguments": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "generated_value": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": -1000001,
+          "maximum": 1000001
+        },
+        {
+          "type": "string",
+          "maxLength": 192
+        },
+        {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/generated_value"
+          }
+        },
+        {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "maxLength": 64,
+            "not": {
+              "const": "__proto__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/generated_value"
+          }
+        }
+      ]
     }
   },
   "if": {
