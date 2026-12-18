@@ -114,6 +114,7 @@ impl Inventory {
             }
             AstKind::CallExpression(c) => {
                 self.calls += 1;
+                profile.call(sem, c);
                 self.methods += usize::from(c.callee.without_parentheses().is_member_expression());
                 if matches!(
                     imported(sem, &c.callee),

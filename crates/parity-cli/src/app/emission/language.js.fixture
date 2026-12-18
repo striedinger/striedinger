@@ -170,7 +170,7 @@ function observationHost() {
       list[slot]=receiver(slot);
       return list;
     }
-    if(profile==="guided"||profile==="reads"||profile==="tuple"){
+    if(profile==="flow"||profile==="guided"||profile==="reads"||profile==="tuple"){
       const list=JSON.parse(data);
       return profile==="reads"?list.map(observed):list;
     }
@@ -188,6 +188,32 @@ function observationHost() {
     if(guided)returned(result);
     return result;
   }
+  const opaque={
+    __proto__:null, get:deny, set:deny, defineProperty:deny, deleteProperty:deny, has:deny,
+    ownKeys:deny, getOwnPropertyDescriptor:deny, getPrototypeOf:deny, setPrototypeOf:deny,
+    preventExtensions:deny, isExtensible:deny
+  };
+  class TextEncoder {
+    constructor(...args){
+      if(new.target!==TextEncoder||args.length)deny();
+      log('{"codec":"TextEncoder"}');
+      return new proxy(this,opaque);
+    }
+  }
+  class TextDecoder {
+    constructor(label="utf-8",options){
+      if(new.target!==TextDecoder||label!=="utf-8"||arguments.length>2)deny();
+      if(options!=null){
+        if(typeof options!=="object")deny();
+        void options.fatal;
+        void options.ignoreBOM;
+      }
+      log('{"codec":"TextDecoder"}');
+      return new proxy(this,opaque);
+    }
+  }
+  define(globalThis,"TextEncoder",{value:TextEncoder});
+  define(globalThis,"TextDecoder",{value:TextDecoder});
   define(globalThis,"Date",{get:deny});
   define(Math,"random",{get:deny});
   define(Function.prototype,"toString",{get:deny});
@@ -208,6 +234,7 @@ function externalModule(request,names,tuples) {
   }).join("");
 }
 
+const initializationFailed=Symbol();
 function languageRun(world,pool,externals,target,profile,regexp,input,tuples,urls,slot) {
   const guest=context();
   using vm=guest.vm;
@@ -235,7 +262,8 @@ function languageRun(world,pool,externals,target,profile,regexp,input,tuples,url
   if(args.error)return null;
   const missing=guest.link({world,pool,audit:false});
   using entry=vm.evalCode(pool.get(world.files[world.root]),world.root,options);
-  if(entry.error||missing()||guest.interrupted()||vm.runtime.hasPendingJob())return null;
+  if(guest.interrupted())return null;
+  if(entry.error||missing()||vm.runtime.hasPendingJob())return initializationFailed;
   using fn=vm.getProp(entry.value,target.name);
   if(vm.typeof(fn)!=="function")return null;
   if(regexp) {
@@ -268,8 +296,16 @@ function distinguish(job,pool) {
   const profiles=regexp?["text","tree","port","array","empty","nested"]:
     job.kinds.includes("async_iteration")||job.kinds.includes("promise_consumption")?
       ["port","tree","array","nested"]:["record","tree","nested","port","text"];
+  const blocked=[false,false];
   function trial(target,profile,input,slot){
-    const observe=i=>languageRun(job.worlds[i],pool,job.externals,target,profile,regexp,input,profile==="tuple"?job.tuples:[],job.urls,slot);
+    const host=profile==="tuple"?1:0;
+    if(blocked[host])return null;
+    function observe(i){
+      const events=languageRun(job.worlds[i],pool,job.externals,target,profile,regexp,input,host?job.tuples:[],job.urls,slot);
+      if(events!==initializationFailed)return events;
+      blocked[host]=true;
+      return null;
+    }
     const a=observe(0);
     if(!a?.length)return null;
     const b=observe(1);
@@ -306,7 +342,14 @@ function distinguish(job,pool) {
     const result=trial(target,"receiver",input,slot);
     if(result)return result;
   }
-  return null;
+  if(!job.symbolic){
+    for(const input of job.calls){
+      const target=job.exports.find(t=>t.name===input.name);
+      const result=trial(target,"flow",input);
+      if(result)return result;
+    }
+  }
+  return blocked[0]&&(!job.tuples.length||blocked[1])?"initialization":null;
 }
 
 const tasks=JSON.parse(readBinary(0,"utf8"));

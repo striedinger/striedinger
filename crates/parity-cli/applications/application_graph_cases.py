@@ -539,6 +539,74 @@ def check_producer_effects(cli, folder, validator):
     assert capped["coverage"]["different"] == 4 and capped["coverage"]["unresolved"] == 1
 
 
+def check_call_inputs(cli, folder, validator):
+    roots = [folder / name for name in ("calls-before", "calls-after")]
+    fixtures = {
+        "alternate": ('import {state} from "abstract";const [id,set]=state(1); if(typeof set!=="function")throw 0;export function run(x){return x===10?5:0}', "?5", "?6"),
+        "relay": ('function match({tag},n){return tag==="ready" && n===41?5:0} function invoke(f,n,row){const check=f;return check(row,n)} export function run(n,{row}){return invoke(match,n,row)}', "?5", "?6"),
+        "callback": ('const hasCode=({code})=>code==="secret"; function check(rows,fn){return rows.some(fn)} export function run(rows){return check(rows,hasCode)}', "secret", "hidden"),
+        "switch": ('function read(o){return o.id===41?5:0} export function run(s){switch(s.kind){case "other":return 0;case "hit":return read(s.data);default:return 0}}', "?5", "?6"),
+        "query": ('const result=(x,y)=>x+y===91 && 3*x-y===17?5:0; export function run(b,a){return result(a,b)}', "?5", "?6"),
+        "codec": ('const e=new TextEncoder(),d=new TextDecoder("utf-8",{fatal:true});export function run(x){return /q/.test(x)}', "/q/", "/q/u"),
+        "caught": ('const e=new TextEncoder(); export function run(x){try{e.encode(x)}catch{}return /q/.test(x)}', "/q/", "/q/u"),
+        "blocked": ('const d=new TextDecoder("latin1"); export function run(x){return /q/.test(x)}', "/q/", "/q/u"),
+        "dead": ('function pick(x){return x.code==="go"?5:0} export function run(x){return false?pick(x):0}', "?5", "?6"),
+        "inert": ('function pick(x){return x.code==="go"?5:0} export function run(x){return 0}', "?5", "?6"),
+    }
+    for i,root in enumerate(roots):
+        root.mkdir()
+        for name,(source,before,after) in fixtures.items():
+            assert before in source and before!=after
+            (root/(name+".ts")).write_text(source if i==0 else source.replace(before,after))
+
+    def compare(sides):
+        run = subprocess.run([cli,"emission","--application",*sides],capture_output=True,timeout=90)
+        report = json.loads(run.stdout)
+        validator.validate(report)
+        search=report["language_search"]
+        cases={w["entry"]:w for w in [report["counterexample"],*report["additional_counterexamples"]]}
+        assert run.returncode==1 and set(cases)=={"relay.js","callback.js","query.js","switch.js","codec.js","alternate.js"}, set(cases)
+        assert search["call_search"]["confirmed"]==3 and search["path_search"]["confirmed"]==1,search
+        assert search["initialization_blocked"]==["blocked.js"],search
+        assert report["graph"]["patterns"]["relay.js"]["kinds"]==["local_call"]
+        assert "inert.js" not in report["graph"]["patterns"]
+        return cases
+
+    cases=compare(roots)
+    reverse=compare(roots[::-1])
+    for name,case in cases.items():
+        assert case["original"]==reverse[name]["candidate"] and case["candidate"]==reverse[name]["original"]
+        assert case["arguments"]==reverse[name]["arguments"] and case["call_path"]==reverse[name]["call_path"]
+        if name=="alternate.js":
+            assert case["profile"]=="tuple" and case["tuple_bindings"]==[["abstract","state"]]
+            assert case["original"]=={"result":"5"} and case["candidate"]=={"result":"6"}
+            continue
+        if name=="codec.js":
+            assert case["prefix"]==[{"codec":"TextEncoder"},{"codec":"TextDecoder"}]
+            assert case["original"]=={"unicode":False} and case["candidate"]=={"unicode":True}
+            continue
+        if name=="query.js":
+            assert case["path_query_sha256"] and case["arguments"]==[64,27]
+        else:
+            assert case["profile"]=="flow"
+            hint=case["call_path"]
+            assert hint["module_sha256"] in [files["local:"+name] for files in case["graphs"]]
+            assert len(hint["calls"])==(1 if name=="switch.js" else 2)
+            lo,hi=hint["calls"][0]
+            assert any(start<=lo<hi<=end for start,end in case["declarations"])
+        source,before,after=fixtures[name[:-3]]
+        for side,text in [("original",source),("candidate",source.replace(before,after))]:
+            js=text+"\nconsole.log(String(run(..."+json.dumps(case["arguments"])+")));"
+            for engine in (["node","--input-type=module"],["bun","-"]):
+                output=subprocess.check_output(engine,input=js.encode(),timeout=15).decode().strip()
+                assert case[side]=={"result":output}
+    witness=Draft202012Validator({"$defs":validator.schema["$defs"],"$ref":"#/$defs/language_effect"})
+    assert not witness.is_valid(dict(cases["relay.js"],call_path=None))
+    assert not witness.is_valid(dict(cases["relay.js"],call_path=dict(cases["relay.js"]["call_path"],calls=[])))
+    assert not witness.is_valid(dict(cases["relay.js"],path_query_sha256="1"*64))
+    assert not witness.is_valid(dict(cases["codec.js"],call_path=cases["relay.js"]["call_path"]))
+
+
 def check_path_search(cli, folder, validator):
     roots = [folder / name for name in ("path-old", "path-new")]
     for root in roots:
@@ -799,6 +867,7 @@ def check_application_graph(cli, folder):
     check_language_effects(cli,folder,validator)
     check_generated_inputs(cli,folder,validator)
     check_path_search(cli,folder,validator)
+    check_call_inputs(cli,folder,validator)
     check_producer_effects(cli,folder,validator)
     check_discarded(cli,folder,validator)
     check_boundary(cli,folder,validator)

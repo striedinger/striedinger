@@ -108,3 +108,80 @@ fn receiver_plans_follow_aliases_and_exclude_shadowed_parameters() {
         [("run".to_string(), 1)]
     );
 }
+
+#[test]
+fn call_inputs_keep_argument_order_and_resolved_bindings() {
+    let source = r#"
+        function matches({token},count){return token==="real" && count===41}
+        function call(fn,n,v){const check=fn; return check(v,n)}
+        function unused(x){return x.token==="wrong"}
+        export function run(a,{row}){return call(matches,a,row)}
+    "#;
+    let plan = application_inputs([source, source], &["run"]);
+    let hit = plan
+        .calls
+        .iter()
+        .find(|v| json!(v.input.arguments) == json!([41,{"row":{"token":"real"}}]))
+        .expect("forwarded slots");
+    assert_eq!(
+        hit.calls
+            .iter()
+            .map(|&[lo, hi]| &source[lo as usize..hi as usize])
+            .collect::<Vec<_>>(),
+        ["call(matches,a,row)", "check(v,n)"]
+    );
+    assert_eq!(hit.module_sha256.len(), 64);
+    assert!(
+        plan.calls
+            .iter()
+            .all(|v| !json!(v.input.arguments).to_string().contains("wrong"))
+    );
+}
+
+#[test]
+fn callback_hints_are_scoped_to_the_invocation() {
+    let text = r#"
+        const good=({kind})=>kind==="keep";
+        const use=(rows,predicate)=>rows.some(predicate);
+        export function run(a,b){return use(a,good)||use(b,good)}
+    "#;
+    let calls = application_inputs([text, text], &["run"]).calls;
+    for slot in [0, 1] {
+        assert!(
+            calls
+                .iter()
+                .any(|c| c.input.arguments[slot][0]["kind"] == "keep"
+                    && c.input.arguments[1 - slot].is_string())
+        );
+    }
+    let shadow = r#"function check(t){return t.tag==="secret"} export function run(a,check){return check(a)}"#;
+    assert_eq!(application_inputs([shadow, shadow], &["run"]).calls, vec![]);
+}
+
+#[test]
+fn recursion_reassignment_and_alias_cycles_do_not_escape_the_budget() {
+    let a = "function f(x){return x.p===1||g(x)} function g(x){return f(x)} export function run(a){return f(a)}";
+    let b = a.replace('1', "2");
+    let plan = application_inputs([a, &b], &["run"]);
+    assert!(!plan.calls.is_empty() && plan.calls.len() <= 6);
+    assert!(plan.calls.iter().all(|c| c.calls.len() <= 2));
+    assert_eq!(plan.calls, application_inputs([&b, a], &["run"]).calls);
+    for s in [
+        r#"let f=x=>x.a==="x";f=other; export function run(x){return f(x)}"#,
+        "const f=g,g=f; export function run(x){return f(x)}",
+        "function f(a){return a.tag===1} export function run(x){return f(...x)}",
+    ] {
+        assert_eq!(application_inputs([s, s], &["run"]).calls, vec![]);
+    }
+}
+
+#[test]
+fn helper_queries_bind_reordered_slots() {
+    let text = "const result=(x,y)=>x+y===91 && 3*x-y===17 ? 5:0; export function run(b,a){return result(a,b)}";
+    let plan = application_inputs([text, text], &["run"]);
+    assert!(plan.queries.iter().any(|q| {
+        q.width() == 2
+            && q.materialize(&[1_000_027, 1_000_064])
+                .is_some_and(|v| v.arguments == [json!(64), json!(27)])
+    }));
+}

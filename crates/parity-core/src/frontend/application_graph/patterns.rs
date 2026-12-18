@@ -1,10 +1,12 @@
 use super::{AstKind, BTreeMap, BTreeSet, Evidence, Files, Index, Module, Serialize, range};
-use oxc_ast::ast::Function as Declaration;
+use oxc_ast::ast::{CallExpression, Expression, Function as Declaration};
+use oxc_semantic::Semantic;
 use oxc_span::Span;
 
 #[derive(Default)]
 pub(super) struct Profile {
     branches: BTreeSet<u32>,
+    calls: BTreeSet<u32>,
     flags: Vec<u8>,
     factories: Vec<Span>,
     asynchronous_loops: usize,
@@ -14,11 +16,44 @@ pub(super) struct Profile {
 struct Function {
     span: Span,
     conditional: bool,
+    calls: bool,
     asynchronous: bool,
     arity: usize,
 }
 
 impl Profile {
+    pub(super) fn call(&mut self, sem: &Semantic<'_>, call: &CallExpression<'_>) {
+        let local = |expr: &Expression<'_>| {
+            let Expression::Identifier(id) = expr.without_parentheses() else {
+                return false;
+            };
+            let Some(reference) = id.reference_id.get() else {
+                return false;
+            };
+            let Some(symbol) = sem.scoping().get_reference(reference).symbol_id() else {
+                return false;
+            };
+            match sem.symbol_declaration(symbol).kind() {
+                AstKind::Function(_) => true,
+                AstKind::VariableDeclarator(d) => matches!(
+                    d.init,
+                    Some(
+                        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+                    )
+                ),
+                _ => false,
+            }
+        };
+        if local(&call.callee)
+            || call
+                .arguments
+                .first()
+                .and_then(|a| a.as_expression())
+                .is_some_and(local)
+        {
+            self.calls.insert(call.span.start);
+        }
+    }
     pub(super) fn factory(&mut self, span: Span) {
         self.factories.push(span);
     }
@@ -52,6 +87,7 @@ impl Profile {
                 name.into(),
                 Function {
                     span: f.span,
+                    calls: self.calls.range(f.span.start..f.span.end).next().is_some(),
                     conditional: self
                         .branches
                         .range(f.span.start..f.span.end)
@@ -116,6 +152,7 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
     let mut unchanged = Vec::new();
     let mut modifier = false;
     let mut conditional = false;
+    let mut local_call = false;
     for (name, left) in &a.functions {
         let Some(right) = b.functions.get(name) else {
             continue;
@@ -128,10 +165,16 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
         }
         let same = left.span.source_text(texts[0]) == right.span.source_text(texts[1]);
         if kinds.is_empty() && left.asynchronous == right.asynchronous {
-            if same || !(left.conditional || right.conditional) || left.arity == 0 {
+            if left.arity == 0 {
                 continue;
             }
-            conditional = true;
+            if !same && (left.conditional || right.conditional) {
+                conditional = true;
+            } else if (left.calls || right.calls) && modules[0].sha256 != modules[1].sha256 {
+                local_call = true;
+            } else {
+                continue;
+            }
         }
         let targets = if same { &mut unchanged } else { &mut changed };
         if targets.len() < 8 {
@@ -143,6 +186,9 @@ fn compare(modules: [&Module; 2], texts: [&str; 2], consumption: bool) -> Change
                 arity: left.arity,
             });
         }
+    }
+    if local_call {
+        kinds.push("local_call");
     }
     if conditional {
         kinds.push("conditional");

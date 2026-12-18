@@ -99,6 +99,11 @@ pub(super) fn propose(
             if items[i]["inputs"]
                 .as_array()
                 .is_some_and(|xs| xs.contains(&vector))
+                || items[i]["calls"].as_array().is_some_and(|xs| {
+                    xs.iter().any(|x| {
+                        x["name"] == vector["name"] && x["arguments"] == vector["arguments"]
+                    })
+                })
                 || suggestions[i]
                     .iter()
                     .any(|x| x["name"] == vector["name"] && x["arguments"] == vector["arguments"])

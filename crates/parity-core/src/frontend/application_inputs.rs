@@ -13,6 +13,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod calls;
+pub use calls::CallInput;
 mod paths;
 pub use paths::PathQuery;
 
@@ -68,7 +70,7 @@ impl Path {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Domain {
     examples: Vec<Value>,
     lower: Option<i64>,
@@ -170,7 +172,7 @@ fn literal(expr: &Expression<'_>) -> Option<Value> {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Hints {
     roots: BTreeMap<u32, Path>,
     domains: BTreeMap<Path, Domain>,
@@ -339,83 +341,88 @@ impl Hints {
             .iter()
             .filter(|n| f.span.contains_inclusive(n.kind().span()))
         {
-            match node.kind() {
-                AstKind::ForOfStatement(s) => {
-                    if let ForStatementLeft::VariableDeclaration(d) = &s.left
-                        && let Some(item) = d.declarations.first()
-                        && let Some(path) = self
-                            .resolve(scope, &s.right, DEPTH)
-                            .and_then(|p| p.child("0"))
-                    {
-                        self.bind(&item.id, path);
-                    }
+            self.visit(scope, node.kind(), sem.nodes().parent_kind(node.id()));
+        }
+    }
+
+    fn visit(&mut self, scope: &Scoping, kind: AstKind<'_>, parent: AstKind<'_>) {
+        match kind {
+            AstKind::ForOfStatement(s) => {
+                if let ForStatementLeft::VariableDeclaration(d) = &s.left
+                    && let Some(item) = d.declarations.first()
+                    && let Some(path) = self
+                        .resolve(scope, &s.right, DEPTH)
+                        .and_then(|p| p.child("0"))
+                {
+                    self.bind(&item.id, path);
                 }
-                AstKind::VariableDeclarator(d) => {
-                    if let Some(value) = &d.init
-                        && let Some(path) = self.resolve(scope, value, DEPTH)
-                    {
-                        self.bind(&d.id, path);
-                    }
+            }
+            AstKind::VariableDeclarator(d) => {
+                if let Some(value) = &d.init
+                    && let Some(path) = self.resolve(scope, value, DEPTH)
+                {
+                    self.bind(&d.id, path);
                 }
-                AstKind::BinaryExpression(b) => {
-                    let negated = matches!(sem.nodes().parent_kind(node.id()),AstKind::IfStatement(s) if s.test.span()==b.span && matches!(s.consequent,Statement::ReturnStatement(_)|Statement::ThrowStatement(_)));
-                    let op = b.operator.as_str();
-                    if self
-                        .comparison(scope, &b.left, op, &b.right, negated)
-                        .is_none()
-                    {
-                        let reversed = match op {
-                            "<" => ">",
-                            ">" => "<",
-                            "<=" => ">=",
-                            ">=" => "<=",
-                            other => other,
-                        };
-                        self.comparison(scope, &b.right, reversed, &b.left, negated);
-                    }
+            }
+            AstKind::BinaryExpression(b) => {
+                let negated = matches!(parent,AstKind::IfStatement(s) if s.test.span()==b.span && matches!(s.consequent,Statement::ReturnStatement(_)|Statement::ThrowStatement(_)));
+                let op = b.operator.as_str();
+                if self
+                    .comparison(scope, &b.left, op, &b.right, negated)
+                    .is_none()
+                {
+                    let reversed = match op {
+                        "<" => ">",
+                        ">" => "<",
+                        "<=" => ">=",
+                        ">=" => "<=",
+                        other => other,
+                    };
+                    self.comparison(scope, &b.right, reversed, &b.left, negated);
                 }
-                AstKind::SwitchStatement(s) => {
-                    if let Some(path) = self.resolve(scope, &s.discriminant, DEPTH)
-                        && let Some(domain) = self.domain(path)
-                    {
-                        for c in &s.cases {
-                            if let Some(value) = c.test.as_ref().and_then(literal) {
-                                domain.add(value);
-                            }
+            }
+            AstKind::SwitchStatement(s) => {
+                if let Some(path) = self.resolve(scope, &s.discriminant, DEPTH)
+                    && let Some(domain) = self.domain(path)
+                {
+                    for c in &s.cases {
+                        if let Some(value) = c.test.as_ref().and_then(literal) {
+                            domain.add(value);
                         }
                     }
                 }
-                AstKind::CallExpression(c) => {
-                    self.call(scope, c);
-                }
-                AstKind::StaticMemberExpression(m) => {
-                    let key = m.property.name.as_str();
-                    if key != "length"
-                        && !matches!(sem.nodes().parent_kind(node.id()),AstKind::CallExpression(c) if c.callee.span()==m.span)
-                        && let Some(path) = self
-                            .resolve(scope, &m.object, DEPTH)
-                            .and_then(|p| p.child(key))
-                    {
-                        self.domain(path);
-                    }
-                }
-                AstKind::ComputedMemberExpression(m) => {
-                    if let Some(key) = literal(&m.expression)
-                        && let Some(path) = self.resolve(scope, &m.object, DEPTH).and_then(|p| {
-                            p.child(&key.as_str().map_or_else(|| key.to_string(), str::to_string))
-                        })
-                    {
-                        self.domain(path);
-                    }
-                }
-                _ => (),
             }
+            AstKind::CallExpression(c) => {
+                self.call(scope, c);
+            }
+            AstKind::StaticMemberExpression(m) => {
+                let key = m.property.name.as_str();
+                if key != "length"
+                    && !matches!(parent,AstKind::CallExpression(c) if c.callee.span()==m.span)
+                    && let Some(path) = self
+                        .resolve(scope, &m.object, DEPTH)
+                        .and_then(|p| p.child(key))
+                {
+                    self.domain(path);
+                }
+            }
+            AstKind::ComputedMemberExpression(m) => {
+                if let Some(key) = literal(&m.expression)
+                    && let Some(path) = self.resolve(scope, &m.object, DEPTH).and_then(|p| {
+                        p.child(&key.as_str().map_or_else(|| key.to_string(), str::to_string))
+                    })
+                {
+                    self.domain(path);
+                }
+            }
+            _ => (),
         }
     }
 }
 
 #[derive(Default)]
 pub struct ApplicationInputs {
+    pub calls: Vec<CallInput>,
     pub receivers: std::collections::BTreeSet<(String, usize)>,
     pub queries: Vec<PathQuery>,
     pub vectors: Vec<ApplicationInput>,
@@ -458,14 +465,16 @@ pub fn application_inputs(mut sources: [&str; 2], names: &[&str]) -> Application
                         .receivers
                         .extend(hints.receivers.iter().map(|&i| (key.to_owned(), i)));
                     if !hints.domains.is_empty() {
-                        if result.queries.len() < 4 {
+                        if result.queries.len() < 4
+                            && let Some(body) = &f.body
+                        {
                             let mut arguments = vec![json!("a"); f.params.items.len()];
                             for (path, domain) in &hints.domains {
                                 path.write(&mut arguments, domain.sample(0));
                             }
                             paths::collect(
                                 sem,
-                                f,
+                                (body.span, &body.statements),
                                 &hints,
                                 &ApplicationInput {
                                     name: key.to_owned(),
@@ -479,27 +488,32 @@ pub fn application_inputs(mut sources: [&str; 2], names: &[&str]) -> Application
                 }
             }
         }
-        for variant in 0..TRIALS {
-            for (name, arity, domains) in &plans {
-                let mut arguments = vec![json!("a"); *arity];
-                for (path, domain) in domains {
-                    path.write(&mut arguments, domain.sample(variant));
-                }
-                let input = ApplicationInput {
-                    name: (*name).to_owned(),
-                    arguments,
-                };
-                if !result.vectors.contains(&input)
-                    && serde_json::to_vec(&input).is_ok_and(|b| b.len() <= 2048)
-                {
-                    result.vectors.push(input);
-                    if result.vectors.len() >= TRIALS {
-                        return Ok(result);
-                    }
-                }
-            }
-        }
+        samples(&plans, &mut result.vectors);
+        calls::collect(modules, names, &mut result);
         Ok(result)
     })
     .unwrap_or_default()
+}
+
+fn samples(plans: &[(&str, usize, BTreeMap<Path, Domain>)], vectors: &mut Vec<ApplicationInput>) {
+    for variant in 0..TRIALS {
+        for (name, arity, domains) in plans {
+            let mut arguments = vec![json!("a"); *arity];
+            for (path, domain) in domains {
+                path.write(&mut arguments, domain.sample(variant));
+            }
+            let input = ApplicationInput {
+                name: (*name).to_owned(),
+                arguments,
+            };
+            if !vectors.contains(&input)
+                && serde_json::to_vec(&input).is_ok_and(|b| b.len() <= 2048)
+            {
+                vectors.push(input);
+                if vectors.len() >= TRIALS {
+                    return;
+                }
+            }
+        }
+    }
 }
