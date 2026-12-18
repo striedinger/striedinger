@@ -12,6 +12,8 @@ The separate `application_graph_with_intrinsic_promises(files, fixed_assets, hos
 
 `producer_effects([before_js, after_js])` accepts two emitted strict modules. It returns `Result<Option<ProducerEffects>, String>`. Serialize the plan with Serde for the export, spans, sample arguments and distinguishing host cases. An error signals parsing or analysis failure. `None` includes unsupported paths and matching trials. A forecast alone is insufficient for a verdict. The [CLI replay](application-graph.md#observe-an-async-producer) checks both emitted modules independently.
 
+The serialized `patterns` map is a [compiler inventory](application-graph.md#find-repeated-changes) over initially unresolved pairs. Each row includes overlapping change kinds and up to eight matched direct export declarations. The library never promotes a syntax signal into a counterexample. The CLI separately runs the isolated language worker.
+
 `ApplicationGraph` serializes both trees and a rule or gap for every module path. `unresolved` counts missing rules and `boundaries` counts blocked module instances. The library returns an analysis plan. The CLI additionally checks the source manifests, runs the pinned compiler and audits Lean. See the [composition rules and trust boundary](application-graph.md).
 
 ## Find a change in behavior

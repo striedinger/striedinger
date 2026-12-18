@@ -1,0 +1,197 @@
+function observationHost() {
+  "use strict";
+  const define = Object.defineProperty;
+  const keys = Object.keys;
+  const desc = Object.getOwnPropertyDescriptor;
+  const encode = JSON.stringify;
+  const apply = Reflect.apply;
+  const symbol = Symbol.iterator;
+  const token = Object.freeze(Object.create(null));
+  const prototype = RegExp.prototype;
+  const unicode = desc(prototype, "unicode").get;
+  const exec = prototype.exec;
+  let valid = true;
+  let events = "";
+  let count = 0;
+  function deny() {
+    valid = false;
+    throw token;
+  }
+  function log(value) {
+    if (++count > 64 || value.length > 2048) deny();
+    events += (events === "" ? "" : ",") + value;
+  }
+  function factory(method) {
+    return function(type, props) {
+      const tag = typeof type === "string" ? encode(type) : "null";
+      const names = keys(props);
+      if (names.length > 64) deny();
+      let fields = "";
+      for (let i = 0; i < names.length; i++) {
+        const key = names[i];
+        const property = desc(props, key);
+        const value = property && property.value;
+        const text = typeof value === "string" && value.length <= 64 ? encode(value) : "null";
+        fields += (i ? "," : "") + "[" + encode(key) + "," + text + "]";
+      }
+      log('{"factory":"' + method + '","tag":' + tag + ',"fields":[' + fields + ']}');
+      return { type, props };
+    };
+  }
+  function tree(nested=false) {
+    return new Proxy([], {
+      get(target, key) {
+        if (key === "then") return undefined;
+        if (key in target || typeof key !== "string") return target[key];
+        return nested ? tree(true) : "a";
+      }
+    });
+  }
+  function external(binding) {
+    return function(...args) {
+      for(let i=0;i<args.length;i++) {
+        if(typeof args[i] === "function") {
+          const own = !!desc(args[i],"prototype");
+          log('{"binding":' + encode(binding) + ',"index":' + i + ',"prototype":' + own + '}');
+        }
+      }
+      return tree();
+    };
+  }
+  function trace() {
+    if (!valid) return "";
+    return "[" + events + "]";
+  }
+  function install() {
+    define(prototype,"exec",{__proto__:null,configurable:true,get(){
+      const flag = apply(unicode,this,[]);
+      if (typeof flag === "boolean") log('{"unicode":' + flag + '}');
+      return exec;
+    }});
+  }
+  function argument(i) {
+    function stop(...args) {
+      for (let k = 0; k < args.length; k++) {
+        let flag;
+        try { flag = apply(unicode,args[k],[]); } catch { continue; }
+        if (typeof flag === "boolean") log('{"unicode":' + flag + '}');
+      }
+      log('{"call":' + i + '}');
+      throw token;
+    }
+    define(stop,Symbol.toPrimitive,{value(){return 1}});
+    return new Proxy(stop,{
+      get(_, key) {
+        if (key === symbol) return function*(){yield 1};
+        if (typeof key !== "string") return undefined;
+        log('{"argument":' + i + ',"read":' + encode(key) + '}');
+        return stop;
+      }
+    });
+  }
+  function inputs(profile, arity) {
+    const args = [];
+    for(let i=0;i<arity;i++){
+      const value = profile === "port" ? argument(i) : profile === "record" ? {} : profile === "tree" ? tree() : profile === "nested" ? tree(true) :
+        profile === "array" ? ["a"] : profile === "empty" ? "" : "a";
+      define(args,i,{__proto__:null,value});
+    }
+    return args;
+  }
+  function call(fn,args,modifier) {
+    if(modifier) {log('{"prototype":' + !!desc(fn,"prototype") + '}');return;}
+    return apply(fn,undefined,args);
+  }
+  define(globalThis,"Date",{get:deny});
+  define(Math,"random",{get:deny});
+  define(Function.prototype,"toString",{get:deny});
+  define(globalThis,"performance",{value:{now(){return 0}}});
+  return {install,trace,inputs,call,external,jsx:factory("jsx"),jsxs:factory("jsxs")};
+}
+
+const setupLanguage = 'const host = (' + observationHost.toString() +
+  ')();export const {install,trace,inputs,call,external,jsx,jsxs}=host;';
+
+function externalModule(request,names) {
+  if(request === "react/jsx-runtime")
+    return "export {jsx,jsxs} from 'parity:host'; export const Fragment=Symbol();";
+  return "import {external} from 'parity:host';"+names.map((name,i)=>{
+    if(!/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(name))throw new Error("invalid binding");
+    return "const f"+i+"=external("+JSON.stringify(name)+");export {f"+i+" as "+name+"};";
+  }).join("");
+}
+
+function languageRun(world,pool,externals,target,profile,regexp) {
+  const guest=context();
+  using vm=guest.vm;
+  const options={type:"module"};
+  using host=vm.evalCode(setupLanguage,"parity:host",options);
+  if(host.error)return null;
+  for (const [request,names] of Object.entries(externals)) {
+    using module=vm.evalCode(externalModule(request,names),"external:"+request,options);
+    if(module.error)return null;
+  }
+  using trace=vm.getProp(host.value,"trace");
+  using invoke=vm.getProp(host.value,"call");
+  using make=vm.getProp(host.value,"inputs");
+  using kind=vm.newString(profile);
+  using arity=vm.newNumber(target.arity);
+  using args=vm.callFunction(make,vm.undefined,kind,arity);
+  if(args.error)return null;
+  const missing=guest.link({world,pool,audit:false});
+  using entry=vm.evalCode(pool.get(world.files[world.root]),world.root,options);
+  if(entry.error||missing()||guest.interrupted()||vm.runtime.hasPendingJob())return null;
+  using fn=vm.getProp(entry.value,target.name);
+  if(vm.typeof(fn)!=="function")return null;
+  if(regexp) {
+    using install=vm.getProp(host.value,"install");
+    using result=vm.callFunction(install,vm.undefined);
+    if(result.error)return null;
+  }
+  using output=vm.callFunction(invoke,vm.undefined,fn,args.value,target.modifier ? vm.true : vm.false);
+  if(missing()||guest.interrupted())return null;
+  using recorded=vm.callFunction(trace,vm.undefined);
+  if(recorded.error||guest.interrupted()||vm.typeof(recorded.value)!=="string")return null;
+  const text=vm.getString(recorded.value);
+  if(!text||text.length>16384)return null;
+  const events=JSON.parse(text);
+  if(!output.error) {
+    if(target.asynchronous && !target.modifier) {
+      const state=vm.getPromiseState(output.value);
+      if(state.type==="rejected")state.error.dispose();
+      if(state.type==="fulfilled")state.value.dispose();
+      if(state.type!=="pending")return events;
+    }
+    events.push("returned");
+  }
+  return events;
+}
+
+function distinguish(job,pool) {
+  const regexp=job.kinds.includes("regexp_flags");
+  const profiles=regexp?["text","tree","port","array","empty","nested"]:
+    job.kinds.includes("async_iteration")||job.kinds.includes("promise_consumption")?
+      ["port","tree","array","nested"]:["record","tree","nested","port","text"];
+  let remaining=12;
+  for(const profile of profiles) {
+    for(const target of job.exports) {
+      if((!target.arity||target.modifier)&&profile!==profiles[0])continue;
+      if(!remaining--)return null;
+      const observe=i=>languageRun(job.worlds[i],pool,job.externals,target,profile,regexp);
+      const a=observe(0);
+      if(!a?.length)continue;
+      const b=observe(1);
+      if(!b?.length)continue;
+      const offset=a.findIndex((event,i)=>i<b.length&&JSON.stringify(event)!==JSON.stringify(b[i]));
+      if(offset<0)continue;
+      if(JSON.stringify(b)!==JSON.stringify(observe(1))||JSON.stringify(a)!==JSON.stringify(observe(0)))continue;
+      return {target,profile,prefix:a.slice(0,offset),original:a[offset],candidate:b[offset]};
+    }
+  }
+  return null;
+}
+
+const tasks=JSON.parse(readBinary(0,"utf8"));
+const languagePool=new Map(Object.entries(tasks.pool));
+const results=tasks.jobs.map(job=>distinguish(job,languagePool));
+process.stdout.write(JSON.stringify({results,node:process.version,wasm_sha256:hash}));

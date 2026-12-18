@@ -1,0 +1,111 @@
+import hashlib
+import json
+from collections import Counter
+from pathlib import Path
+import runpy
+from statistics import median
+import sys
+from tempfile import TemporaryDirectory
+
+
+bench = runpy.run_path(str(Path(__file__).with_name("application-graph.py")))
+
+
+def summarize(report):
+    graph = report["graph"]
+    search = report["language_search"]
+    if search["failed_batches"] or search["truncated"]:
+        raise ValueError("incomplete language search")
+    examples = [report["counterexample"], *report["additional_counterexamples"]]
+    by_path = {w["entry"]:w for w in examples}
+    if len(by_path) != len(examples) or len(by_path) != report["coverage"]["different"]:
+        raise ValueError("inconsistent witness count")
+    counts = Counter()
+    hits = Counter()
+    for path, row in graph["patterns"].items():
+        counts.update(row["kinds"])
+        if path in by_path:
+            hits.update(row["kinds"])
+    if counts != search["patterns"]:
+        raise ValueError("pattern count mismatch")
+    confirmed = 0
+    for path, witness in by_path.items():
+        if graph["modules"][path]["rule"] != "counterexample":
+            raise ValueError(path)
+        if witness.get("kind") != "language_effect":
+            continue
+        confirmed += 1
+        if witness["original"] == witness["candidate"]:
+            raise ValueError("identical event")
+        if not any(all(witness[k] == t[k] for k in ("arity", "declarations")) and witness["export"] == t["name"]
+                   for t in graph["patterns"][path]["exports"]):
+            raise ValueError("unbound target")
+        for tree, files in zip(graph["trees"], witness["graphs"], strict=True):
+            if "local:"+path not in files:
+                raise ValueError("missing entry")
+            for key, digest in files.items():
+                if tree[key.removeprefix("local:")]["sha256"] != digest:
+                    raise ValueError("stale module")
+    if confirmed != search["confirmed"]:
+        raise ValueError("unconfirmed count")
+    return {"patterns":dict(counts),"with_witness":dict(hits),"rules":dict(Counter(
+        module.get("reason",module["rule"]) for module in graph["modules"].values()))}
+
+
+def positive_control(folder, graph):
+    group = {path for path, item in graph["modules"].items() if item["rule"] == "discarded_returns"}
+    before, after = graph["trees"]
+    modules = {path for path in before if not path.startswith("scripts/")}
+    paths = bench["dependencies"](before, modules)
+    baseline = bench["sources"](paths)
+    replacements = bench["sources"](group, bench["CANDIDATE"])
+    if not group or set(baseline) != paths or any(baseline[k] != replacements[k] for k in group):
+        raise ValueError("incomplete private-helper control")
+    with TemporaryDirectory() as tmp:
+        old, new = [Path(tmp) / name for name in ("base","replacement")]
+
+        def versions(key, file):
+            yield bench["BASE"], old / file, bytes
+            yield bench["CANDIDATE" if key in group else "BASE"], new / file, bytes
+
+        bench["materialize"](baseline, versions)
+        result = bench["measure"](folder, "private-returns", "PROVEN_EQUIVALENT", "--bundler-urls", "--bundler-json", old, new)
+    control = result["graph"]
+    if set(control["modules"]) != modules:
+        raise ValueError("unexpected control graph")
+    for path in modules:
+        item = control["modules"][path]
+        if item != (graph["modules"][path] if path in group else {"rule":"identity"}):
+            raise ValueError("unexpected decision for "+path)
+        for i, tree in enumerate(control["trees"]):
+            expected = after if i and path in group else before
+            if tree[path]["sha256"] != expected[path]["sha256"]:
+                raise ValueError("unexpected emitted bytes for "+path)
+    print(len(group), "modules,", sum(len(control["modules"][p]["discard"]["helpers"]) for p in group), "private helpers")
+
+
+def main():
+    folder = Path(sys.argv[1])
+    folder.mkdir()
+    print("cli_sha256", hashlib.sha256(bench["CLI"].read_bytes()).hexdigest())
+    baseline = None
+    timings = []
+    for i in range(3):
+        report = bench["measure"](folder, f"history-{i}", "NOT_EQUIVALENT", "--bundler-urls", "--bundler-json",
+                                  "--assume-promise-intrinsics", "--against", bench["BASE"], "--candidate", bench["CANDIDATE"], "--root", "apps/web")
+        totals = summarize(report)
+        stable = [report[k] for k in ("snapshot_sha256", "emitted_snapshot_sha256", "graph",
+                                       "counterexample", "additional_counterexamples")]
+        if baseline is None:
+            baseline = stable
+            print(json.dumps(totals, sort_keys=True))
+        elif baseline != stable:
+            raise ValueError("non-deterministic decisions")
+        timings.append([report["duration_ms"], sum(report["compiler_ms"].values()), report["analysis_ms"],
+                        report["rules"]["duration_ms"], report["language_search"]["duration_ms"]])
+    print("median ms (total, compilers, graph, Lean, language search)", *[round(median(column),1) for column in zip(*timings)])
+    positive_control(folder,report["graph"])
+
+
+if __name__ == "__main__":
+    main()

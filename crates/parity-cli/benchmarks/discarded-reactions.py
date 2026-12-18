@@ -78,7 +78,7 @@ def main():
     print("cli_sha256", hashlib.sha256(bench["CLI"].read_bytes()).hexdigest())
     report = bench["measure"](folder, "history", "NOT_EQUIVALENT", *FLAGS,
                               "--against", BASE, "--candidate", CANDIDATE, "--root", "apps/web")
-    clipboard, = report["additional_counterexamples"]
+    clipboard, = [w for w in report["additional_counterexamples"] if w["kind"] == "async_producer"]
     verify_clipboard(report, clipboard)
     graph = report["graph"]
     callers = {s["caller"] for s in graph["consumption"]["sites"] if s["helper"] == HELPER}

@@ -28,7 +28,7 @@ pub(super) fn provider(program: &Program<'_>) -> Option<Protocol> {
 
 #[derive(Serialize)]
 pub(super) struct Site {
-    caller: String,
+    pub(super) caller: String,
     pub(super) helper: String,
     pub(super) call: [u32; 2],
     pub(super) original: Option<[u32; 2]>,

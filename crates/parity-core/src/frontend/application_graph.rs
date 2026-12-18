@@ -3,6 +3,7 @@ mod discarded;
 mod guard;
 mod leaf;
 mod links;
+mod patterns;
 mod reactions;
 mod tail;
 mod urls;
@@ -54,6 +55,8 @@ struct Module {
     sha256: String,
     requests: Vec<Edge>,
     inventory: Inventory,
+    #[serde(skip)]
+    profile: patterns::Profile,
     protocol: Option<consumption::Protocol>,
     #[serde(skip)]
     async_exports: BTreeMap<String, [u32; 2]>,
@@ -70,6 +73,7 @@ enum Evidence {
     Syntax { method: &'static str },
     Relocation { binding: DataProps },
     Return { plan: tail::Plan },
+    DiscardedReturns { discard: super::DiscardedReturns },
     Extraction { leaf: leaf::Extraction },
     Private { owner: String },
     Shared { owners: Vec<String> },
@@ -85,10 +89,17 @@ pub struct ApplicationGraph {
     pub unresolved: usize,
     pub boundaries: usize,
     consumption: consumption::Analysis,
+    patterns: BTreeMap<String, patterns::Changes>,
 }
 
 impl Inventory {
-    fn visit<'a>(&mut self, sem: &Semantic<'a>, kind: AstKind<'a>) {
+    fn visit<'a>(
+        &mut self,
+        sem: &Semantic<'a>,
+        kind: AstKind<'a>,
+        profile: &mut patterns::Profile,
+    ) {
+        profile.visit(kind);
         match kind {
             AstKind::AwaitExpression(_) => {
                 self.awaits += 1;
@@ -102,10 +113,13 @@ impl Inventory {
             AstKind::CallExpression(c) => {
                 self.calls += 1;
                 self.methods += usize::from(c.callee.without_parentheses().is_member_expression());
-                self.jsx_factories += usize::from(matches!(
+                if matches!(
                     imported(sem, &c.callee),
                     Some(("react/jsx-runtime", "jsx" | "jsxs"))
-                ));
+                ) {
+                    self.jsx_factories += 1;
+                    profile.factory(c.span);
+                }
             }
 
             _ => (),
@@ -163,6 +177,7 @@ impl Module {
             sha256: sha256(sem.source_text().as_bytes()),
             requests: Vec::new(),
             inventory: Inventory::default(),
+            profile: patterns::Profile::default(),
             protocol: None,
             async_exports: BTreeMap::new(),
             exports: links::Exports::default(),
@@ -213,7 +228,7 @@ impl Module {
                     None
                 }
                 _ => {
-                    out.inventory.visit(sem, node.kind());
+                    out.inventory.visit(sem, node.kind(), &mut out.profile);
                     None
                 }
             };
@@ -302,16 +317,19 @@ fn index(files: &Files<'_>, assets: &Assets, host: ApplicationHost) -> Result<In
         if !host.bundler_urls && module.requests.iter().any(|r| r.kind == "module_url") {
             module.barriers.insert("module_url_host_required");
         }
+
         module.protocol = consumption::provider(&parsed.program);
         if module.barriers.is_empty() {
             for f in super::emitted_jsx::exported(&parsed.program) {
-                if f.r#async
-                    && let Some(id) = &f.id
+                if let Some(id) = &f.id
                     && super::emitted_jsx::stable(checked.semantic.scoping(), id).is_some()
                 {
-                    module
-                        .async_exports
-                        .insert(id.name.to_string(), range(f.span));
+                    module.profile.export(id.name.as_str(), f);
+                    if f.r#async {
+                        module
+                            .async_exports
+                            .insert(id.name.to_string(), range(f.span));
+                    }
                 }
             }
         }
@@ -328,6 +346,9 @@ fn compare(sources: [&str; 2]) -> Evidence {
     }
     if let Ok(Some(binding)) = data_props(sources) {
         return Evidence::Relocation { binding };
+    }
+    if let Ok(Some(discard)) = super::discarded_returns(sources) {
+        return Evidence::DiscardedReturns { discard };
     }
     if let Some(plan) = tail::compare(sources) {
         return Evidence::Return { plan };
@@ -410,12 +431,14 @@ fn analyze(
         .values()
         .filter(|e| matches!(e, Evidence::Unsupported { .. }))
         .count();
+    let patterns = patterns::classify(&modules, files, &trees, &consumption);
     Ok(ApplicationGraph {
         trees,
         modules,
         unresolved,
         boundaries,
         consumption,
+        patterns,
     })
 }
 

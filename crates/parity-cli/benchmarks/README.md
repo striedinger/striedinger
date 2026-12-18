@@ -22,6 +22,33 @@ Single samples from the v3 release CLI while other tests were running on the sha
 
 The historical rewrite removed `async` from the named public export `importMessageKey`. The replacement can serve as a constructor. With a null `crypto` global, a call also throws synchronously where the original returned a rejected promise. The restricted worker confirms these observations against both emitted modules in QuickJS. That v3 run stopped at one witness and still lists 429 changed executions, 142 dependency changes and eight new modules without a decision. The observation includes every original module as an entry. A route-level failure would require evidence that a caller reaches the difference.
 
+## Language effects
+
+Run the [three-sample driver](language-effects.py) with the release CLI and the same Git objects as above. It requires stable decisions, graph contents, snapshot hashes and witness details across fresh processes. It checks witness counts and resolves recorded declaration pairs and dependency digests back to the compiled trees.
+
+```sh
+python3 -B crates/parity-cli/benchmarks/language-effects.py /tmp/parity-language
+```
+
+The v6 run uses both bundler contracts and the explicit intrinsic Promise contract. The source, emitted snapshot and compiler hashes, as well as the assumptions, matched the v5 run at `b17ecd1`. Of its **578 unresolved paths**, six now satisfy the private-result rule, 190 have additional public entry counterexamples and 382 remain unresolved. The two previous witnesses still apply. There are 12 blocked module instances and four declaration-file gaps.
+
+| Compiler signal among the original 578 paths | Paths | With a new witness | Still open |
+| -------------------------------------------- | ----: | -----------------: | ---------: |
+| RegExp flags                                 |   226 |                105 |        121 |
+| JSX factory                                  |   176 |                 70 |        106 |
+| Promise consumption                          |    66 |                  4 |         62 |
+| Async iteration                              |    47 |                  8 |         39 |
+| Async function count                         |    34 |                 16 |         18 |
+| Export async modifier                        |     5 |                  4 |          1 |
+
+Counts overlap. Some paths have no recognized signal. A witness may expose an earlier difference in the same module. For example, an external package can inspect a callback before the function returns any JSX. The complete v6 inventory includes the previously witnessed async export, so its last two rows each count one more path. The [language search](../../parity-core/docs/application-graph.md#check-synchronous-events) scheduled 405 pairs in 17 batches without truncation or failed batches. The 382 remaining paths comprise 253 changes to execution, 109 dependency changes, 12 unaccounted consumers of a helper and eight added modules.
+
+Of those 382 open paths, 92 had no recognized signal and 23 had no eligible export pair. Replaying the static import walk on the remaining paths shows 42 first encountered a module URL, nine reached the 32-module limit with dependencies left, and one needed a JSON asset. The other 215 were scheduled without a confirmed difference. Among those, 95 showed a RegExp flag change and 79 a JSX factory change. These are candidates for better input generation. Increasing the graph size limit alone would address at most nine initial blockers.
+
+Three runs took 21,048, 22,267 and 18,575 ms. The median was **21,048 ms** including Git reads, prior probes and the new search. Separate medians were 4,214 ms for compilation, 845 ms for graph analysis, 1,249 ms for Lean and 10,600 ms for language replay. The shared host also ran validation work. The two-worker cap was chosen after a separate comparison with the earlier worker at `2c1c3f5` on the same input. Serial replay took 11,332 ms and two workers took 6,285 ms with the same graph and witnesses. Those two measurements are single observations. All times exclude final serialization. Filesystem cache was retained on a Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota. Tools were Rust 1.100.1 release, TypeScript 7.0.2, Node 26.13.1 and Lean 4.36.0.
+
+The final positive control starts with the 2,636 emitted baseline modules outside `scripts/` and their required assets. It substitutes only the six historical source files with private-result evidence, checks every emitted digest and compares both trees with the two bundler flags. All 15 edited private helpers passed the use-site checks and the full controlled graph returned `PROVEN_EQUIVALENT` in 7,158 ms (one sample). This isolates the positive rule from the unrelated behavior changes in the full historical diff.
+
 ## Shared continuations
 
 Run this from the repository root after building the release CLI with the [pinned tools](../README.md#build-from-source). Both Git objects from the application graph benchmark must be present. Use a fresh output directory.
@@ -32,17 +59,17 @@ python3 -B crates/parity-cli/benchmarks/shared-continuations.py /tmp/parity-cont
 
 The [driver](shared-continuations.py) first compares the actual historical snapshots with both bundler contracts. It then creates a controlled baseline **from the later revision**. Each of the 66 direct importers gets its own private copy of the existing await helper in place of the import. The provider file is omitted on that side. The candidate retains the exact later revision. Fixture generation replaces one exact import per owner selected from compiler edges. The verification pipeline reparses both trees and checks all candidate module digests against the original compilation.
 
-| Comparison                                                                                                  | Original → candidate modules | Result                                                                                              |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------: | --------------------------------------------------------------------------------------------------- |
-| Historical, both contracts                                                                                  |                2,647 → 2,655 | Two confirmed differences, 578 unresolved paths, 12 blocked module instances and four artifact gaps |
-| Controlled, 468 reverse-reachable modules including the helper and their forward dependencies, URL contract |                2,363 → 2,364 | All obligations closed                                                                              |
-| Controlled, every emitted module outside `scripts/` and all requested local assets, both contracts          |                2,643 → 2,644 | 2,577 identities, 66 extractions and one shared provider                                            |
+| Comparison                                                                                                  | Original → candidate modules | Result                                                                                          |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------: | ----------------------------------------------------------------------------------------------- |
+| Historical, both contracts                                                                                  |                2,647 → 2,655 | 192 witnessed modules, 382 unresolved paths, 12 blocked module instances and four artifact gaps |
+| Controlled, 468 reverse-reachable modules including the helper and their forward dependencies, URL contract |                2,363 → 2,364 | All obligations closed                                                                          |
+| Controlled, every emitted module outside `scripts/` and all requested local assets, both contracts          |                2,643 → 2,644 | 2,577 identities, 66 extractions and one shared provider                                        |
 
-The last row ran in 7,384, 7,437 and 10,438 ms while other validation work shared the host. Median reported duration was 7,437 ms with separate medians of 3,895 ms for both compiler invocations combined, 521 ms for graph analysis and 1,438 ms for Lean. The graph and snapshot hashes agreed across all three runs. Durations come from the CLI before final output serialization and exclude fixture construction. Measurements used a shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota, Rust 1.100.1 release, TypeScript 7.0.2, Node 26.13.1 and Lean 4.36.0. Each sample starts a fresh process without clearing the filesystem cache. These are measurements for one extraction with substantial unchanged code.
+The last row ran in 7,123, 6,645 and 6,344 ms while other validation work shared the host. Median reported duration was 6,645 ms with separate medians of 3,556 ms for both compiler invocations combined, 274 ms for graph analysis and 976 ms for Lean. The graph and snapshot hashes agreed across all three runs. Durations come from the CLI before final output serialization and exclude fixture construction. Measurements used a shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota, Rust 1.100.1 release, TypeScript 7.0.2, Node 26.13.1 and Lean 4.36.0. Each sample starts a fresh process without clearing the filesystem cache. These are measurements for one extraction with substantial unchanged code.
 
 The historical input includes 72 new direct calls aligned to earlier `.then` sites. For 61 the handler comparison found a common prefix with conditional undefined completion. Eleven remain unresolved at that step. The separate analysis of all handlers including attached catches aligned 66 sets of callbacks with undefined normal returns. It found linked async producers at 25 sites, conditional discard rules at 23 sites and cleanup guards at 21 sites. These counts overlap. No such match proves that the surrounding schedule, bindings or observations agree. The controlled web comparison excludes 11 script modules and unrequested assets. It establishes the extraction under the [reported host assumptions](../../parity-core/docs/application-graph.md). It does not certify the historical rewrite or a production deployment.
 
-The v5 control run first restores the `async` modifier in a temporary copy of the historical candidate. The emitted chat module becomes identical and the clipboard difference remains. Restoring the baseline clipboard source as well leaves 578 unresolved paths, 12 blocked module instances and four declaration-file gaps. The untouched Git comparison took 7,587 ms, the first repair took 10,149 ms and the second took 8,626 ms. Only the last returned `UNSUPPORTED`. Both repairs use temporary directories.
+The v6 control restores the `async` modifier and then the baseline clipboard implementation in temporary copies. The untreated Git comparison took 17,544 ms with 192 witnessed modules. After the first change 191 remained (14,513 ms). After both changes 190 remained (14,250 ms), all from the language observer. Each run returned `NOT_EQUIVALENT` with 382 unresolved paths. Restoring those two behaviors alone cannot certify this rewrite.
 
 ## Discarded reactions
 
@@ -54,17 +81,17 @@ python3 -B crates/parity-cli/benchmarks/discarded-reactions.py /tmp/parity-react
 
 The driver finds callers of the new private await helper whose **entire enclosing modules** match the [discarded reaction rule](../../parity-core/docs/application-graph.md#verify-a-discarded-reaction). In the full historical comparison these still have an unaccounted consumer of the same helper. The controlled run starts from the earlier revision, takes only those 12 later callers and the new helper, and keeps every other module at the earlier revision. The group contains 13 registrations. Git supplies the exact source files. Each positive run checks emitted module hashes against their respective historical compiles.
 
-| v5 comparison                                    | Original → candidate modules | Result            | Total ms |
+| v6 comparison                                    | Original → candidate modules | Result            | Total ms |
 | ------------------------------------------------ | ---------------------------: | ----------------- | -------: |
-| Full historical snapshots                        |                2,647 → 2,655 | NOT_EQUIVALENT    |    6,779 |
-| Callers and dependencies, default Promise policy |                      78 → 79 | UNSUPPORTED       |    1,352 |
-| Same inputs with intrinsic Promise contract      |                      78 → 79 | PROVEN_EQUIVALENT |    1,304 |
-| Also replace the clipboard producer              |                      78 → 79 | NOT_EQUIVALENT    |    1,648 |
-| Controlled non-script web tree, median of three  |                2,636 → 2,637 | PROVEN_EQUIVALENT |    5,666 |
+| Full historical snapshots                        |                2,647 → 2,655 | NOT_EQUIVALENT    |   20,883 |
+| Callers and dependencies, default Promise policy |                      78 → 79 | UNSUPPORTED       |    4,092 |
+| Same inputs with intrinsic Promise contract      |                      78 → 79 | PROVEN_EQUIVALENT |    2,523 |
+| Also replace the clipboard producer              |                      78 → 79 | NOT_EQUIVALENT    |    2,493 |
+| Controlled non-script web tree, median of three  |                2,636 → 2,637 | PROVEN_EQUIVALENT |    9,261 |
 
-All runs enable both bundler contracts. Only the second row omits `--assume-promise-intrinsics`. The last row includes every emitted baseline module outside `scripts/` and all requested local assets. Three fresh processes took 5,790, 5,666 and 5,374 ms. Snapshots and graph outputs agreed. Separate medians were 3,063 ms for both compiles combined, 252 ms for graph analysis and 932 ms for Lean. The other rows are single samples. Times exclude fixture preparation and final JSON serialization. A shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota also ran validation work. Filesystem caches were retained. Tool versions were Rust 1.100.1 release, Node 26.13.1, TypeScript 7.0.2 and Lean 4.36.0.
+All runs enable both bundler contracts. Only the second row omits `--assume-promise-intrinsics`. The last row includes every emitted baseline module outside `scripts/` and all requested local assets. Three fresh processes took 10,100, 6,288 and 9,261 ms. Snapshots and graph outputs agreed. Separate medians were 5,150 ms for both compiles combined, 246 ms for graph analysis and 1,484 ms for Lean. The other rows are single samples. Times exclude fixture preparation and final JSON serialization. A shared Linux x86-64 AMD EPYC 9V74 host with four CPUs of quota also ran validation work. Filesystem caches were retained. Tool versions were Rust 1.100.1 release, Node 26.13.1, TypeScript 7.0.2 and Lean 4.36.0.
 
-The two historical witnesses involve `importMessageKey` and `copyText`. Of 578 unresolved paths, 428 changed execution, 130 changed dependencies, 12 have unaccounted consumers and eight are new modules. The search examined seven eligible pairs and confirmed one async producer with four registration links. Both the full run and the 78-module control replay missing and rejected clipboard access under a [synthetic host](../../parity-core/docs/application-graph.md#observe-an-async-producer). The original uses a successful legacy fallback and fulfills with true. The candidate skips it and fulfills with false. These observations establish a difference under the host contract. They do not establish intent, browser compatibility or caller reachability.
+The original two historical witnesses involve `importMessageKey` and `copyText`. The search examined seven eligible pairs and confirmed one async producer with four registration links. Both the full run and the 78-module control replay missing and rejected clipboard access under a [synthetic host](../../parity-core/docs/application-graph.md#observe-an-async-producer). The original uses a successful legacy fallback and fulfills with true. The candidate skips it and fulfills with false. These observations establish a difference under the host contract. They do not establish intent, browser compatibility or caller reachability.
 
 ## Mixed proof replay
 

@@ -12,6 +12,7 @@ mod hosts;
 mod initialization;
 mod joins;
 mod keys;
+mod language;
 mod loading;
 mod pairs;
 pub(in crate::app) mod probes;

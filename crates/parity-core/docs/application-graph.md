@@ -8,7 +8,7 @@ target/release/parity emission --application before after > report.json
 target/release/parity emission --application --against HEAD~1 --candidate HEAD --root apps/web > report.json
 ```
 
-Use the [CLI prerequisites](../../parity-cli/README.md#build-from-source), including Lean. No function names, entry manifest or parameter types are needed. The CLI validates both source snapshots, runs the pinned TypeScript compiler with isolated ESNext output and automatic JSX, and checks the emitted JavaScript with Oxc. The graph pass is static. An async export counterexample additionally replays the two isolated emitted modules inside QuickJS WASM. The compiler doesn't type check or consume the project's tsconfig. A Next.js build can generate different application logic.
+Use the [CLI prerequisites](../../parity-cli/README.md#build-from-source), including Lean. No function names, entry manifest or parameter types are needed. The CLI validates both source snapshots, runs the pinned TypeScript compiler with isolated ESNext output and automatic JSX, and checks the emitted JavaScript with Oxc. The graph pass is static. The CLI can also run isolated entry and dependency experiments inside QuickJS WASM. The compiler doesn't type check or consume the project's tsconfig. A Next.js build can generate different application logic.
 
 ## What success means
 
@@ -20,7 +20,7 @@ The host must supply matching external packages for each importer and bare speci
 
 1. **Resolve both graphs.** Oxc's module records supply the names needed by static imports and re-exports. The ordered request list includes literal dynamic imports. Relative requests resolve case-sensitively by path, or uniquely via `.js` or `/index.js`. For each specifier the first static edge carries the union of required names. The resolver follows aliases and star exports, tracks visited module/name pairs, excludes star defaults and blocks missing or ambiguous names. Distinct aliases for the same underlying cell can cause a conservative rejection. Namespace access stays in the unchanged execution context. Bare requests remain explicit external interfaces. An exact side-effect import of an unchanged non-module file records its path and SHA-256. Default JSON imports with the sole `with { type: "json" }` attribute require the same asset or external interface.
 2. **Match every module.** Byte identity and narrowly checked punctuation, layout or comment changes preserve the execution context. Additional rules below match one local change in a file. Unchanged code can still call changed code. The gate requires a replacement rule for every changed dependency, even in cycles, dead code and lazy branches. Cycles keep the same order and live cells. The checker does not sort or execute initializers.
-3. **Check the laws.** The CLI concatenates [Application.lean](../proofs/Application.lean), one LF and [Callback.lean](../proofs/Callback.lean), invokes Lean 4.36.0 and checks the complete axiom audit for all seventeen reported theorems. The report binds the script by SHA-256. These are reusable abstract laws. Rust is trusted for recognition, ECMAScript correspondence and graph composition. Lean does not parse the sources or certify the whole application.
+3. **Check the laws.** The CLI concatenates [Application.lean](../proofs/Application.lean), [Callback.lean](../proofs/Callback.lean) and [Discard.lean](../proofs/Discard.lean) with one LF between files, invokes Lean 4.36.0 and checks the complete axiom audit for all eighteen reported theorems. The report binds the script by SHA-256. These are reusable abstract laws. Rust is trusted for recognition, ECMAScript correspondence and graph composition. Lean does not parse the sources or certify the whole application.
 4. **Gate the union.** An unmatched path, unaccounted asset, blocked dependency or failed check prevents success. Changed non-module files and renamed source paths also block. No lower assurance fallback runs.
 
 ### Extract a private helper
@@ -112,6 +112,52 @@ Every original module is independently observable as an entry. If a pair contain
 Parity checks a fixed Node model and replays the **actual emitted pair** in fresh QuickJS WASM contexts with no host bindings or module loader. Only a recognized null read permits invoking the export. For an unbound receiver the probe installs that global as null, refusing a conflicting global. For a parameter it passes null arguments. Each context has an 8 MiB heap, a 256 KiB stack, an interrupt budget and up to four jobs. The restricted Node worker has a five second deadline and a four CPU second budget. Disagreement prevents a verdict from that probe. See the [ECMAScript async function algorithms](https://tc39.es/ecma262/#sec-async-function-definitions).
 
 A witness for such a closed export refutes the universal application claim even when a different entry is unsupported. The report keeps those unresolved paths. The witness establishes neither a route to that invocation nor a failure in production.
+
+### Find repeated changes
+
+Start with the places the normal graph rules could not decide. Oxc collects information during the graph's existing semantic pass. It uses the resolved import binding for an automatic JSX factory, even if the local name changes. A parameter named `jsx` does not count as that import. The classifier uses these signals to choose experiments.
+
+| Signal                | Comparison                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `regexp_flags`        | Ordered RegExp literal flag sets, including added or removed literals                                               |
+| `jsx_factory`         | Ordered emitted source slices of calls bound to `jsx` or `jsxs` from `react/jsx-runtime`, including their arguments |
+| `async_iteration`     | Number of `for await...of` statements                                                                               |
+| `async_functions`     | Number of async functions, including nested callbacks and arrows                                                    |
+| `async_modifier`      | Opposite async modifiers on a paired direct function export                                                         |
+| `promise_consumption` | A recognized await-helper registration paired with an earlier reaction                                              |
+
+A module can have several signals. Equal counts can hide edits. Changing a nested expression can also change the surrounding JSX slice. These are search hints, never equivalence rules or automatic attributions of cause. For current gaps, intersect `graph.patterns` with `graph.modules[path].rule == "unsupported"`. Added and removed modules have no paired syntax to classify.
+
+### Check synchronous events
+
+Consider an edit from `/a/.test(x)` to `/a/u.test(x)`. Both expressions can return true on the input `"a"`. ECMAScript [RegExpExec](https://tc39.es/ecma262/#sec-regexpexec) reads the receiver's `exec` property. A host getter can observe the [Unicode flag](https://tc39.es/ecma262/#sec-get-regexp.prototype.unicode) and then return the original intrinsic. The recorded events differ even when the final match agrees.
+
+For JSX the observation is a call to the imported factory. Replacing a `section` with an `aside` changes the tag. Replacing a role with ARIA attributes changes the ordered keys. An external registration function can inspect whether a callback has its own `prototype` property. For iteration, [ForIn/OfBodyEvaluation](https://tc39.es/ecma262/#sec-runtime-semantics-forin-div-ofbodyevaluation-lhs-stmt-iteratorrecord-iterationkind-lhskind-labelset) can [suspend](https://tc39.es/ecma262/#await) before the first loop body. A callback invoked before returning a promise and one first invoked after returning are distinguishable to the caller.
+
+The CLI runs each experiment in fresh QuickJS WASM contexts with the real emitted entry and its static local dependencies. The loader uses the graph's request edges. Barriers, non-module assets, missing links or unsupported initialization prevent credit. The search does not exercise dynamic loading. Both sides use the same synthetic external interfaces. No installed application package or candidate code runs in the Node coordinator.
+
+- The JSX runtime exposes `jsx`, `jsxs` and a fragment symbol. A factory logs the operation, a string tag when present, and ordered own enumerable string keys paired with string data values up to 64 UTF-16 units. Other values project to null. It returns an object with `type` and `props`.
+- Each requested name of another bare package is a function. It observes each function argument's index and own `prototype` presence and returns a fresh empty array proxy with string fallback for missing fields. The function name in the trace is the imported name. External packages are synthetic, including React. The experiment does not establish what a particular provider or browser will display.
+- For modules with a RegExp flag signal the host installs the inherited `exec` getter after module evaluation. The controlled clock reads zero. The worker refuses traces that touch its guards for Date, random numbers or function source inspection.
+- The host selects a paired, stable direct exported function declaration with matching arity and no generator or rest parameter. For a modifier change it observes the export's own `prototype` without calling it. Other trials call the export once with undefined receiver and the [recorded input profile](../../parity-cli/docs/api.md#inspect-a-language-effect). Events include initialization. The caller can record a successful synchronous return, including an async function returning a pending promise. No promise jobs are drained. Missing markers, timeouts, incomplete execution and unequal trace lengths alone cannot distinguish the pair.
+
+The observer requires two **different recorded events at the same position** after an equal prefix. It repeats the complete observation in reverse order before reporting the difference. The witness applies to that entry on that host. It says nothing about production reachability or developer intent. The compiler, linker, worker, QuickJS implementation and correctness of the host model remain trusted. A match or a skipped probe cannot make any graph pass.
+
+### Discard a private helper's result
+
+```js
+function update(item) {
+  if (!item) return;
+  item.n++;
+}
+export function run(item) {
+  update(item);
+}
+```
+
+Changing the early exit to `return item;` and adding a final `return item;` preserves this caller's behavior. Every resolved reference to the helper must be a direct, non-optional standalone call. The helper must be private, ordinary and synchronous. The returned identifier must resolve to a stable plain parameter. Parity checks the erase ranges and requires exactly the same remaining text. Returning a property could invoke a getter. Exporting the helper, passing it as a value or consuming a call result can expose the edit. All block this rule.
+
+[Discard.lean](../proofs/Discard.lean) proves `sameCalls` for every finite call depth with matching effects and state, including throws, divergence and a common cutoff. The application gate checks the law alongside the other rules. Rust checks all use sites and the connection between the emitted code and this model. The [expression statement](https://tc39.es/ecma262/#sec-expression-statement) itself has a completion value. The private call result must never reach an observable value in the enclosing strict module or function.
 
 ### Observe an async producer
 

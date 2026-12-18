@@ -53,8 +53,8 @@ fn replay(report: &mut Json, closed: bool) -> Result<bool, String> {
 fn configure(report: &mut Json) {
     *report = initial_report();
     report.as_object_mut().expect("report").remove("changes");
-    report["schema_version"] = json!("parity.application-graph.v5");
-    report["semantic_model"] = json!("contextual-esm-v5");
+    report["schema_version"] = json!("parity.application-graph.v6");
+    report["semantic_model"] = json!("contextual-esm-v6");
     report["specification_revision"] = json!(ECMA262_REVISION);
     report["scope"] = json!(
         "Every original emitted module as a public entry, all candidate modules accounted for. No claim about other builds, source reflection, framework transforms, routing or deployment."
@@ -78,12 +78,14 @@ fn configure(report: &mut Json) {
         "Rust Promise job forecast and restricted Node replay of fixed protocol trials for direct forwarding witnesses",
         "Oxc export boundary matching, Node model and isolated QuickJS WASM replay of both emitted public entries",
         "Rust producer path interpreter, synthetic hosts and isolated QuickJS WASM replay of ordered effects and settlements",
+        "Oxc change classification, static ESM closure, synthetic package bindings and isolated QuickJS WASM observation of paired synchronous event prefixes",
         "For signed builds, ring Ed25519 verification and an externally pinned builder key and build inputs digest. The signer authenticates build provenance."
     ]);
     report["resource_budget"]["artifact_limits"] = super::artifacts::limits();
     report["resource_budget"]["consumer_modules"] = json!(512);
     report["resource_budget"]["consumer_sites"] = json!(4096);
     report["resource_budget"]["replay_seconds"] = json!(5);
+    report["resource_budget"]["language_replay"] = super::language::limits();
     report["resource_budget"]["producer_replay"] = super::producer_effects::limits();
     report["resource_budget"]["export_replay"] = json!({"contexts":2,"guest_heap_mib":8,"guest_stack_kib":256,"jobs_per_context":4,"interrupt_checks":128,"node_cpu_seconds":4,"node_heap_mib":64,"worker_address_space_mib":4096});
     report["resource_budget"]["requests_per_tree"] = json!(100_000);
@@ -131,6 +133,8 @@ fn differences(
     if let Some(witness) = primary {
         findings.insert(0, witness);
     }
+    let observed = super::language::find(report, outputs, &findings);
+    findings.extend(observed);
     if findings.is_empty() {
         return Ok(false);
     }
