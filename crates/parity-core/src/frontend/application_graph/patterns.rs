@@ -1,5 +1,5 @@
 use super::{AstKind, BTreeMap, BTreeSet, Evidence, Files, Index, Module, Serialize, range};
-use oxc_ast::ast::{CallExpression, Expression, Function as Declaration};
+use oxc_ast::ast::{BindingPattern, CallExpression, Expression, Function as Declaration};
 use oxc_semantic::Semantic;
 use oxc_span::Span;
 
@@ -21,28 +21,36 @@ struct Function {
     arity: usize,
 }
 
+fn local_function(sem: &Semantic<'_>, expr: &Expression<'_>, remaining: usize) -> bool {
+    let Expression::Identifier(id) = expr.without_parentheses() else {
+        return false;
+    };
+    let Some(reference) = id.reference_id.get() else {
+        return false;
+    };
+    let Some(symbol) = sem.scoping().get_reference(reference).symbol_id() else {
+        return false;
+    };
+    match sem.symbol_declaration(symbol).kind() {
+        AstKind::Function(_) => true,
+        AstKind::VariableDeclarator(d)
+            if matches!(d.id, BindingPattern::BindingIdentifier(_)) && remaining > 0 =>
+        {
+            d.init.as_ref().is_some_and(|value| {
+                matches!(
+                    value.without_parentheses(),
+                    Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+                ) || local_function(sem, value, remaining - 1)
+            })
+        }
+        _ => false,
+    }
+}
+
 impl Profile {
     pub(super) fn call(&mut self, sem: &Semantic<'_>, call: &CallExpression<'_>) {
-        let local = |expr: &Expression<'_>| {
-            let Expression::Identifier(id) = expr.without_parentheses() else {
-                return false;
-            };
-            let Some(reference) = id.reference_id.get() else {
-                return false;
-            };
-            let Some(symbol) = sem.scoping().get_reference(reference).symbol_id() else {
-                return false;
-            };
-            match sem.symbol_declaration(symbol).kind() {
-                AstKind::Function(_) => true,
-                AstKind::VariableDeclarator(d) => matches!(
-                    d.init,
-                    Some(
-                        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
-                    )
-                ),
-                _ => false,
-            }
+        let local = |e: &Expression<'_>| {
+            local_function(sem, e, super::super::application_inputs::ALIAS_LIMIT)
         };
         if local(&call.callee)
             || call

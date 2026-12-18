@@ -149,7 +149,7 @@ A declaration contributes up to 64 roots and 64 paths, with at most five keys pe
 
 ### Follow calls from an export
 
-A private edit can leave the exported declaration byte-identical. The `local_call` signal can select that public entry when the compiler finds a reference to a local function declaration or function-valued variable. The input search then indexes local declarations, stable aliases and functions passed as parameters. It uses resolved binding identities. A name shared by an import and a shadowing local does not join those bindings.
+A private edit can leave the exported declaration byte-identical. The `local_call` signal can select that public entry when the compiler finds a reference to a local function declaration or function-valued variable, including through an alias chain. The input search then indexes local declarations, stable aliases and functions passed as parameters. It uses resolved binding identities. A name shared by an import and a shadowing local does not join those bindings.
 
 ```js
 function accepts({ level }) {

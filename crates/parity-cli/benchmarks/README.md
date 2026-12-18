@@ -30,7 +30,7 @@ Run the [language effects driver](language-effects.py) from the repository root 
 python3 -B crates/parity-cli/benchmarks/language-effects.py /tmp/parity-call-inputs
 ```
 
-The v9 comparison of the historical web snapshots uses both bundler contracts and intrinsic Promises. It preserves all 252 earlier witnesses from v8 at `6543673`. Of 322 previously unresolved modules, 18 now have concrete counterexamples and 304 remain open.
+The v9 comparison at `a1e7d1f` of the historical web snapshots uses both bundler contracts and intrinsic Promises. It preserves all 252 earlier witnesses from v8 at `6543673`. Of 322 previously unresolved modules, 18 now have concrete counterexamples and 304 remain open.
 
 | Change in the search                                              | Additional witnesses |
 | ----------------------------------------------------------------- | -------------------: |

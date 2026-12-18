@@ -543,6 +543,8 @@ def check_call_inputs(cli, folder, validator):
     roots = [folder / name for name in ("calls-before", "calls-after")]
     fixtures = {
         "alternate": ('import {state} from "abstract";const [id,set]=state(1); if(typeof set!=="function")throw 0;export function run(x){return x===10?5:0}', "?5", "?6"),
+        "alias": ('function test(item){return item.code==="ready"?5:0}const alias=test;export function run(x){return alias(x)}', "?5", "?6"),
+        "mapped": ('const test=item=>item.code==="ready"?5:0;const first=test, alias=first; export function run(x){return x.map(alias)[0]}', "?5", "?6"),
         "relay": ('function match({tag},n){return tag==="ready" && n===41?5:0} function invoke(f,n,row){const check=f;return check(row,n)} export function run(n,{row}){return invoke(match,n,row)}', "?5", "?6"),
         "callback": ('const hasCode=({code})=>code==="secret"; function check(rows,fn){return rows.some(fn)} export function run(rows){return check(rows,hasCode)}', "secret", "hidden"),
         "switch": ('function read(o){return o.id===41?5:0} export function run(s){switch(s.kind){case "other":return 0;case "hit":return read(s.data);default:return 0}}', "?5", "?6"),
@@ -565,8 +567,8 @@ def check_call_inputs(cli, folder, validator):
         validator.validate(report)
         search=report["language_search"]
         cases={w["entry"]:w for w in [report["counterexample"],*report["additional_counterexamples"]]}
-        assert run.returncode==1 and set(cases)=={"relay.js","callback.js","query.js","switch.js","codec.js","alternate.js"}, set(cases)
-        assert search["call_search"]["confirmed"]==3 and search["path_search"]["confirmed"]==1,search
+        assert run.returncode==1 and set(cases)=={"relay.js","callback.js","query.js","switch.js","codec.js","alternate.js","alias.js","mapped.js"}, set(cases)
+        assert search["call_search"]["confirmed"]==5 and search["path_search"]["confirmed"]==1,search
         assert search["initialization_blocked"]==["blocked.js"],search
         assert report["graph"]["patterns"]["relay.js"]["kinds"]==["local_call"]
         assert "inert.js" not in report["graph"]["patterns"]
@@ -591,7 +593,7 @@ def check_call_inputs(cli, folder, validator):
             assert case["profile"]=="flow"
             hint=case["call_path"]
             assert hint["module_sha256"] in [files["local:"+name] for files in case["graphs"]]
-            assert len(hint["calls"])==(1 if name=="switch.js" else 2)
+            assert len(hint["calls"])==(1 if name in ("switch.js","alias.js","mapped.js") else 2)
             lo,hi=hint["calls"][0]
             assert any(start<=lo<hi<=end for start,end in case["declarations"])
         source,before,after=fixtures[name[:-3]]

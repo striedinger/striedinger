@@ -211,7 +211,9 @@ impl<'a> Index<'a> {
 
     fn follow(&self, frame: &Frame, call: &CallExpression<'_>) -> Option<(u32, Frame)> {
         let scope = self.sem.scoping();
-        let (target, element) = if let Some(id) = self.target(frame, &call.callee, EDGES) {
+        let (target, element) = if let Some(id) =
+            self.target(frame, &call.callee, super::ALIAS_LIMIT)
+        {
             (id, None)
         } else {
             let method = call.callee.as_member_expression()?;
@@ -231,7 +233,10 @@ impl<'a> Index<'a> {
             } else {
                 frame.hints.resolve(scope, source, DEPTH)?.child("0")?
             };
-            (self.target(frame, callback, EDGES)?, Some(element))
+            (
+                self.target(frame, callback, super::ALIAS_LIMIT)?,
+                Some(element),
+            )
         };
         let body = self.functions.get(&target)?;
         if frame.active.contains(&target)
@@ -252,7 +257,7 @@ impl<'a> Index<'a> {
                     next.hints.bind(&param.pattern, path);
                 } else if let BindingPattern::BindingIdentifier(id) = &param.pattern
                     && let Some(key) = stable(scope, id)
-                    && let Some(value) = self.target(frame, arg, EDGES)
+                    && let Some(value) = self.target(frame, arg, super::ALIAS_LIMIT)
                 {
                     next.callbacks.insert(key, value);
                 }

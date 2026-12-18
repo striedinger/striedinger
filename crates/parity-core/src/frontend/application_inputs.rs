@@ -18,6 +18,7 @@ pub use calls::CallInput;
 mod paths;
 pub use paths::PathQuery;
 
+pub(super) const ALIAS_LIMIT: usize = 6;
 const PATHS: usize = 64;
 const DEPTH: usize = 5;
 const TRIALS: usize = 8;
