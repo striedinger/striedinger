@@ -1,5 +1,16 @@
 # Parity benchmarks
 
+## Correctness checks
+
+Build the release CLI and run the [correctness benchmark](correctness.py) from the repository root with Git, Node, Z3 and the pinned Lean toolchain on PATH.
+
+```sh
+cargo build --release --locked -p parity-cli
+python3 crates/parity-cli/benchmarks/correctness.py 5
+```
+
+The argument selects repetitions per case. Each sample starts a fresh process and includes tool discovery, analysis, subprocesses, replay and JSON output. The script checks the expected verdict before reporting samples and medians in milliseconds. It covers two linked TypeScript modules, a nullable read, four-state inference, rechecking a previously emitted Lean certificate and finding a lost update. Fixture preparation and initial certificate emission are outside the timed runs. File system caches can be warm.
+
 ## Application graph
 
 [Reproduce the measurement](application-graph.py) from the repository root with both historical commits available and an unused output directory.

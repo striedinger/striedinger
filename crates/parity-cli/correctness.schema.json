@@ -23,6 +23,22 @@
     "assumptions": { "type": "array", "items": { "type": "string" } },
     "trusted_computing_base": { "type": "array", "minItems": 1 },
     "entries": { "$ref": "#/$defs/entries" },
+    "nullable_field": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "proof_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256", "binding", "axioms", "theorems", "scope"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+          "binding": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+          "axioms": { "const": [] },
+          "theorems": { "type": "integer", "minimum": 1 },
+          "scope": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "files": {
       "type": "array",
       "minItems": 1,
@@ -94,9 +110,59 @@
     {
       "if": { "properties": { "status": { "const": "MODEL_CHECKED" } } },
       "then": {
-        "required": ["entries"],
+        "required": ["entries", "policy"],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "policy": {
+                  "required": ["lean_required"],
+                  "properties": { "lean_required": { "const": true } }
+                }
+              }
+            },
+            "then": {
+              "required": ["proof_artifacts"],
+              "properties": { "proof_artifacts": { "minItems": 1 } }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "policy": { "required": ["infer"], "properties": { "infer": { "const": true } } }
+              }
+            },
+            "then": {
+              "properties": {
+                "entries": {
+                  "items": {
+                    "required": ["inferred"],
+                    "properties": {
+                      "inferred": {
+                        "type": "object",
+                        "required": ["shape", "basis", "values_by_slot"],
+                        "properties": {
+                          "values_by_slot": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 4,
+                            "items": { "type": "array", "minItems": 1 }
+                          }
+                        }
+                      },
+                      "obligations": {
+                        "contains": { "properties": { "kind": { "const": "reachable_values" } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
         "properties": {
           "mode": { "const": "model" },
+          "policy": { "type": "object" },
           "entries": {
             "items": {
               "required": ["graph", "input_domain", "specification", "implementation"],

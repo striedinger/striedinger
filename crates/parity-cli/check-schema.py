@@ -284,7 +284,7 @@ with tempfile.TemporaryDirectory() as root:
         (["verify", old, "--spec", spec], 1),
         (["refine", old, new, "--spec", spec], 0),
         (["verify", old, "--spec", old], 2),
-        (["model", new, "--spec", spec, "--boolean-actions"], 0),
+        (["model", new, "--spec", spec, "--boolean-actions", "--infer", "--emit-lean", Path(root) / "graph.lean"], 0),
     ]:
         if args[0] == "model":
             spec.write_text("export const initial_step = () => -1; export const eventually_step = s => s === 0;")
@@ -293,6 +293,12 @@ with tempfile.TemporaryDirectory() as root:
         contracts.validate(report)
         if output.returncode != code:
             raise RuntimeError(report)
+        if args[0] == "model":
+            for record, key in [(report, "proof_artifacts"), (report["entries"][0], "inferred")]:
+                value = record.pop(key)
+                if contracts.is_valid(report):
+                    raise RuntimeError(f"missing {key} accepted")
+                record[key] = value
         if code == 0:
             report["entries"][0]["obligations"] = []
             if contracts.is_valid(report):

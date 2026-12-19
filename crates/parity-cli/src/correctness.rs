@@ -56,50 +56,46 @@ struct Request<'a> {
     baseline: Option<Routines>,
     flags: CompareOptions<'a>,
     finite: bool,
-    model: bool,
+    nullable: Option<&'a str>,
 }
 
-fn flags(
-    args: &[String],
-    model: bool,
-    refine: bool,
-) -> Result<(Option<&String>, bool, Vec<String>), String> {
-    let mut spec = None;
-    let mut finite = false;
-    let mut actions = false;
-    let mut rest = vec![];
+#[derive(Default)]
+struct Settings<'a> {
+    spec: Option<&'a String>,
+    finite: bool,
+    nullable: Option<&'a str>,
+    rest: Vec<String>,
+}
+
+fn flags(args: &[String], refine: bool) -> Result<Settings<'_>, String> {
+    let mut settings = Settings::default();
     let mut iter = args.iter();
     while let Some(flag) = iter.next() {
+        let mut value = || {
+            iter.next()
+                .filter(|s| !s.starts_with("--"))
+                .ok_or_else(|| format!("missing value for {flag}"))
+        };
         match flag.as_str() {
-            "--spec" if spec.is_none() => {
-                spec = Some(
-                    iter.next()
-                        .filter(|s| !s.starts_with("--"))
-                        .ok_or("expected spec path")?,
-                );
-            }
-            "--finite" if !finite && !model && !refine => finite = true,
-            "--boolean-actions" if model && !actions => actions = true,
-            "--domain" if model => {
-                return Err("model takes the event domain from --boolean-actions".into());
+            "--spec" if settings.spec.is_none() => settings.spec = Some(value()?),
+            "--finite" if !settings.finite && !refine => settings.finite = true,
+            "--nullable-field" if !refine && settings.nullable.is_none() => {
+                settings.nullable = Some(value()?);
             }
             "--format" | "--domain" => {
-                rest.push(flag.clone());
-                rest.push(iter.next().ok_or("missing option value")?.clone());
+                settings.rest.push(flag.clone());
+                settings.rest.push(value()?.clone());
             }
             "--assume-math-max" | "--assume-numeric-intrinsics" | "--assume-stable-math" => {
-                rest.push(flag.clone());
+                settings.rest.push(flag.clone());
             }
             _ => return Err(format!("unsupported or duplicate correctness flag {flag}")),
         }
     }
-    if (model || refine) && spec.is_none() {
+    if refine && settings.spec.is_none() {
         return Err("expected --spec requirements.ts".into());
     }
-    if model && !actions {
-        return Err("model requires --boolean-actions to establish the event domain".into());
-    }
-    Ok((spec, finite, rest))
+    Ok(settings)
 }
 
 pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
@@ -121,28 +117,33 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         return project::run(&args[2..], report);
     }
     let refine = args[0] == "refine";
-    let model = args[0] == "model";
+    if args[0] == "model" {
+        return model::run(&args[1..], report);
+    }
     let position = 1 + usize::from(refine);
     let path = args
         .get(position)
         .filter(|s| !s.starts_with("--"))
         .ok_or("expected implementation path")?;
-    let (spec, finite, rest) = flags(&args[position + 1..], model, refine)?;
+    let Settings {
+        spec,
+        finite,
+        nullable,
+        rest,
+    } = flags(&args[position + 1..], refine)?;
     let flags = parse_flags(&rest, report)?;
+    if let Some(field) = nullable {
+        report["nullable_field"] = json!(field);
+        report["domain_source"] = json!("nullable-field");
+    }
     let assumptions = report["assumptions"].as_array_mut().expect("array");
     assumptions.push(json!("Implementation, baseline, helper and specification bindings are initialized and retain their declarations"));
-    if model {
-        assumptions.push(json!("Each transition consumes one tuple of Boolean event values. Every infinite sequence of such events is possible, without fairness."));
-        report["scope"] = json!(
-            "Pure scalar reducer from the specified initial state. Every reachable state and every infinite sequence of Boolean events. No scheduling or host effects."
-        );
-        report["trusted_computing_base"]
-            .as_array_mut()
-            .expect("array")
-            .push(json!(
-                "Parity reachable state enumeration and temporal fixed point"
-            ));
-        report["resource_budget"]["states"] = json!(parity_core::contracts::MAX_STATES);
+    if let Some(field) = nullable {
+        if flags.domains.is_some() {
+            return Err("nullable receiver has its own fixed domain".into());
+        }
+        assumptions.push(json!(format!("One input: null, undefined or an ordinary object with an own immutable data field {field}. No getters or proxies.")));
+        assumptions.push(json!(format!("Field values: {MODELED_INPUTS}")));
     } else if flags
         .domains
         .as_ref()
@@ -151,7 +152,14 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         assumptions.push(json!(MODELED_INPUTS));
     }
     report["policy"] = json!({"finite_number_required":finite,"requires_exact_true":true,"postcondition_exact_true":true,"preserve_outside_precondition":refine});
-    let functions = load(path, "implementation", flags.intrinsics, report)?;
+    let functions = if let Some(field) = nullable {
+        let source = read_source(path, report)?;
+        report["sources"]["implementation"] =
+            json!({"path":path,"language":language(path)?,"sha256":sha256(source.as_bytes())});
+        parity_core::contracts::lower_nullable(&source, language(path)?, flags.intrinsics, field)?
+    } else {
+        load(path, "implementation", flags.intrinsics, report)?
+    };
     let baseline = refine
         .then(|| load(&args[1], "baseline", flags.intrinsics, report))
         .transpose()?;
@@ -169,11 +177,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             let (kind, target) = name
                 .split_once('_')
                 .ok_or_else(|| format!("unknown specification {name}"))?;
-            let valid = if model {
-                matches!(kind, "initial" | "invariant" | "eventually")
-            } else {
-                matches!(kind, "requires" | "ensures")
-            };
+            let valid = matches!(kind, "requires" | "ensures");
             if !valid || !functions.contains_key(target) {
                 return Err(format!("unmatched specification {name}"));
             }
@@ -184,7 +188,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         baseline,
         flags,
         finite,
-        model,
+        nullable,
     };
     request.assess_exports(&functions, report);
     Ok(())
@@ -202,11 +206,7 @@ impl Request<'_> {
             entry["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
             entries.push(entry);
         }
-        let success = if self.model {
-            "MODEL_CHECKED"
-        } else {
-            "SOLVER_VERIFIED"
-        };
+        let success = "SOLVER_VERIFIED";
         let count = |s: &str| entries.iter().filter(|row| row["status"] == s).count();
         let verified = count(success);
         let failed = count("VIOLATED");
@@ -235,19 +235,15 @@ impl Request<'_> {
             entry["specification"][&key] = declaration(routine);
             Ok(Some(routine))
         };
-        if self.model {
-            return model::check(
-                implementation,
-                spec("initial")?.ok_or("missing initial state")?,
-                spec("invariant")?,
-                spec("eventually")?,
-                entry,
-            );
-        }
         let requires = spec("requires")?;
         let ensures = spec("ensures")?;
         if self.specs.is_some() && ensures.is_none() {
             return Err(format!("missing ensures_{name}"));
+        }
+        if self.nullable.is_some()
+            && (requires.is_some() || ensures.is_some_and(|p| p.value().arity() != 1))
+        {
+            return Err("nullable checks support result-only postconditions".into());
         }
         let jobs = implementation.obligations(requires, ensures, self.finite, baseline)?;
         let domains = self
@@ -259,9 +255,32 @@ impl Request<'_> {
         if domains.len() != implementation.value().arity() {
             return Err("explicit domain must match each export's arity".into());
         }
+        if let Some(field) = self.nullable {
+            entry["input_domain"] = json!([{"nullable_own_field":field,"value":Domain::Modeled}]);
+        }
         let mut reports = vec![];
         for job in jobs {
-            let result = assess(&job, implementation, baseline, &domains);
+            let mut result = assess(&job, implementation, baseline, &domains);
+            if let Some(field) = self.nullable {
+                let mut distinct = std::collections::BTreeSet::new();
+                result["counterexamples"]
+                    .as_array_mut()
+                    .expect("examples")
+                    .retain_mut(|case| {
+                        let tag = &case["inputs"][0];
+                        let input = if matches!(tag["kind"].as_str(), Some("null" | "undefined")) {
+                            tag.clone()
+                        } else {
+                            json!({"kind":"record","fields":{(field):case["inputs"][1]}})
+                        };
+                        case["inputs"] = json!([input]);
+                        if case["implementation"]["kind"] == "throw" {
+                            case["implementation"] =
+                                json!({"kind":"throw","error":"TypeError","field":field});
+                        }
+                        distinct.insert(case["inputs"].to_string())
+                    });
+            }
             let proceed = match job.kind {
                 Goal::BooleanPrecondition => result["status"] == "SOLVER_VERIFIED",
                 Goal::PreconditionWitness => result["status"] == "WITNESSED",

@@ -12,9 +12,9 @@ pub struct Trace {
 }
 
 #[derive(Serialize)]
-pub struct Graph {
-    pub states: Vec<Value>,
-    pub events: Vec<Vec<Value>>,
+pub struct Graph<S = Value, E = Vec<Value>> {
+    pub states: Vec<S>,
+    pub events: Vec<E>,
     pub successors: Vec<Vec<usize>>,
     pub invariant: Vec<bool>,
     pub eventually: Vec<bool>,
@@ -29,7 +29,7 @@ fn predicate(test: &Function, state: Value) -> Result<bool, String> {
     }
 }
 
-impl Graph {
+impl<S, E> Graph<S, E> {
     fn avoiding_cycle(&self) -> Option<Trace> {
         let mut forced = self.eventually.clone();
         loop {
@@ -116,8 +116,33 @@ pub fn explore(
                 .collect()
         })
         .collect();
+    enumerate(
+        evaluate(initial, &[])?,
+        events,
+        |state: &Value, inputs: &Vec<Value>| {
+            let mut args = vec![*state];
+            args.extend(inputs);
+            evaluate(step, &args)
+        },
+        |state| {
+            Ok((
+                invariant.map(|test| predicate(test, *state)).transpose()?,
+                eventually.map(|goal| predicate(goal, *state)).transpose()?,
+            ))
+        },
+        |a, b| a.same_value(*b),
+    )
+}
+
+pub(super) fn enumerate<S, E>(
+    initial: S,
+    events: Vec<E>,
+    step: impl Fn(&S, &E) -> Result<S, String>,
+    tests: impl Fn(&S) -> Result<(Option<bool>, Option<bool>), String>,
+    same: impl Fn(&S, &S) -> bool,
+) -> Result<Graph<S, E>, String> {
     let mut graph = Graph {
-        states: vec![evaluate(initial, &[])?],
+        states: vec![initial],
         events,
         successors: vec![],
         invariant: vec![],
@@ -128,9 +153,8 @@ pub fn explore(
     let mut parents = vec![];
     while graph.successors.len() < graph.states.len() {
         let current = graph.successors.len();
-        let state = graph.states[current];
-        if let Some(test) = invariant {
-            let valid = predicate(test, state)?;
+        let (invariant, eventually) = tests(&graph.states[current])?;
+        if let Some(valid) = invariant {
             graph.invariant.push(valid);
             if !valid {
                 graph.violation = Some(path(current, &parents));
@@ -138,34 +162,29 @@ pub fn explore(
             }
         }
         if let Some(goal) = eventually {
-            graph.eventually.push(predicate(goal, state)?);
+            graph.eventually.push(goal);
         }
         let mut row = vec![];
         for (event, inputs) in graph.events.iter().enumerate() {
-            let mut args = vec![state];
-            args.extend(inputs);
-            let result = evaluate(step, &args)?;
-            let index = if let Some(index) = graph
-                .states
-                .iter()
-                .position(|value| value.same_value(result))
-            {
-                index
-            } else {
-                if graph.states.len() == MAX_STATES {
-                    return Ok(graph);
-                }
-                let index = graph.states.len();
-                graph.states.push(result);
-                parents.push((current, event));
-                index
-            };
+            let result = step(&graph.states[current], inputs)?;
+            let index =
+                if let Some(index) = graph.states.iter().position(|value| same(value, &result)) {
+                    index
+                } else {
+                    if graph.states.len() == MAX_STATES {
+                        return Ok(graph);
+                    }
+                    let index = graph.states.len();
+                    graph.states.push(result);
+                    parents.push((current, event));
+                    index
+                };
             row.push(index);
         }
         graph.successors.push(row);
     }
     graph.closed = true;
-    if eventually.is_some() {
+    if !graph.eventually.is_empty() {
         graph.violation = graph.avoiding_cycle();
     }
     Ok(graph)

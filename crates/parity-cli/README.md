@@ -6,7 +6,9 @@ Parity checks JavaScript and TypeScript against explicit requirements or an exis
 
 ## Verify one implementation or check a bug fix
 
-Run `parity verify file.ts` to check for reachable primitive throws in supported exports. Add `--spec spec.ts` to check explicit preconditions and postconditions. Use `parity refine old.ts new.ts --spec spec.ts` to enforce the same contract while preserving previously valid behavior. For scalar reducers, `parity model step.ts --spec progress.ts --boolean-actions` checks invariants and eventual progress. The [correctness walkthrough](docs/correctness.md) shows a repair, a repeating counterexample and a worktree scan.
+Run `parity verify file.ts` to check for reachable primitive throws in supported exports. Add `--spec spec.ts` to check explicit preconditions and postconditions. Use `parity refine old.ts new.ts --spec spec.ts` to enforce the same contract while preserving previously valid behavior. Use `--nullable-field count` to include nullish receiver errors. Run `parity verify --root src --spec requirements.ts` to follow supported relative imports across a Git worktree.
+
+For scalar, record and array reducers, `parity model step.ts --spec progress.ts --boolean-actions` checks invariants and eventual progress. The [correctness walkthrough](docs/correctness.md) shows how to infer reachable values, reproduce a lost update across two tasks and independently check a finite graph in Lean.
 
 ## Check a whole emitted tree
 

@@ -282,3 +282,285 @@ fn worktree_counts_untracked_modules_and_exposes_partial_coverage() {
         json!({"unit":"files","verified":1,"violated":1,"unresolved":1,"total":3})
     );
 }
+
+#[test]
+fn nested_throws_follow_short_circuit_and_argument_order() {
+    let check_call = |body: &str, code| {
+        let source = format!(
+            "function first(){{throw 1;}} function last(){{throw 2;}} const outer=(a,b)=>b; export function f(x){{{body}}}"
+        );
+        check(&["verify", "f.ts"], &[("f.ts", &source)], code)
+    };
+    for body in [
+        "return false && first();",
+        "return true || first();",
+        "return 0 ?? first();",
+        "if (x) return x; return x ? first() : 0;",
+    ] {
+        check_call(body, 0);
+    }
+    for body in [
+        "const ignored=first(); return 0;",
+        "return outer(first(),last());",
+        "return null ?? first();",
+        "return first() ? last() : 0;",
+    ] {
+        let result = check_call(body, 1);
+        let case = &result["entries"][0]["obligations"][0]["counterexamples"][0];
+        assert_eq!(case["implementation"]["kind"], "throw");
+        assert_eq!(
+            case["implementation"]["value"]["payload"],
+            "3ff0000000000000"
+        );
+    }
+}
+
+#[test]
+fn nullable_checks_include_implicit_throws_and_reconstruct_inputs() {
+    let run = |body: &str, code| {
+        check(
+            &["verify", "f.ts", "--nullable-field", "count"],
+            &[(
+                "f.ts",
+                &format!("export const f=(x:{{count:number}})=>{body};"),
+            )],
+            code,
+        )
+    };
+    let failed = run("x.count", 1);
+    let cases = failed["entries"][0]["obligations"][0]["counterexamples"]
+        .as_array()
+        .unwrap();
+    for kind in ["null", "undefined"] {
+        assert!(cases.iter().any(|c| c["inputs"] == json!([{"kind":kind}])
+            && c["implementation"]["error"] == "TypeError"));
+    }
+    for body in [
+        "x?.count ?? 0",
+        "!x ? 0 : x.count",
+        "x === null || x === undefined ? 0 : x.count",
+        "false && x.count",
+        "1 ?? x.count",
+    ] {
+        run(body, 0);
+    }
+    run("x === null ? 0 : x.count", 1);
+    for body in [
+        "x",
+        "x.other",
+        "x.count.bad",
+        "x?.count.bad",
+        "x[0]",
+        "x === false",
+        "{throw 0;}",
+    ] {
+        run(body, 2);
+    }
+    let result = check(
+        &["verify", "f.ts", "--nullable-field", "count", "--finite"],
+        &[("f.ts", "export const f=x=>x?.count ?? 0;")],
+        1,
+    );
+    assert_eq!(
+        result["entries"][0]["obligations"][0]["counterexamples"][0]["inputs"][0]["kind"],
+        "record"
+    );
+}
+
+#[test]
+fn worktree_contracts_follow_imports_and_recheck_changed_dependencies() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    assert!(
+        Command::new("git")
+            .args(["init", "-q", root])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let set = |file: &str, content: &str| fs::write(dir.path().join(file), content).unwrap();
+    set("lib.ts", "export const flip=(x:boolean)=>!x;");
+    set(
+        "index.ts",
+        "import {flip as negate} from './lib.js'; export const f=(x:boolean)=>negate(x);",
+    );
+    let spec = "const ok=(r,x)=>r===!x; export const ensures_flip=(r,x)=>ok(r,x); export const ensures_f=(r,x)=>ok(r,x);";
+    let verify = |s: &str, code| {
+        check(
+            &["verify", "--root", root, "--spec", "contract.ts"],
+            &[("contract.ts", s)],
+            code,
+        )
+    };
+    let before = verify(spec, 0);
+    assert_eq!(before["coverage"]["verified"], 2);
+    verify(&format!("{spec} export const ensures_extra=()=>true;"), 2);
+    verify("export const ensures_flip=r=>true;", 2);
+    set("lib.ts", "export const flip=x=>!!x;");
+    let after = verify(spec, 1);
+    assert_ne!(before["snapshot"]["sha256"], after["snapshot"]["sha256"]);
+    assert_eq!(after["coverage"]["violated"], 2);
+    set(
+        "lib.ts",
+        "import {f} from './index.js'; export const flip=x=>f(x);",
+    );
+    verify(spec, 2);
+}
+
+fn machine(step: &str, spec: &str, flags: &[&str], code: i32) -> Value {
+    let mut args = vec!["model", "step.ts", "--spec", "spec.ts", "--boolean-actions"];
+    args.extend_from_slice(flags);
+    check(&args, &[("step.ts", step), ("spec.ts", spec)], code)
+}
+
+#[test]
+fn inference_requires_complete_reachability_and_preserves_same_value() {
+    let spec = "export const initial_step=()=>[0,undefined];";
+    let r = machine(
+        "export const step=(s,event)=>[-s[0],event?NaN:null];",
+        spec,
+        &["--infer"],
+        0,
+    );
+    let sets = &r["entries"][0]["inferred"]["values_by_slot"];
+    assert_eq!(sets[0].as_array().unwrap().len(), 2);
+    assert_eq!(sets[1].as_array().unwrap().len(), 3);
+    let r = machine("export const step=s=>[s[0]+1,s[1]];", spec, &["--infer"], 2);
+    assert_eq!(r["status"], "INCONCLUSIVE");
+    assert!(r["entries"][0].get("inferred").is_none());
+}
+
+#[test]
+fn shape_errors_block_model_success() {
+    for body in [
+        "[s[2],0]",
+        "[0]",
+        "[0,,]",
+        "[s,0]",
+        "[s[0].x,0]",
+        "[s[0],s[1]++]",
+        "({x:0})",
+        "[s[0],s[1]+s]",
+    ] {
+        machine(
+            &format!("export const step=s=>{body};"),
+            "export const initial_step=()=>[0,0];",
+            &["--infer"],
+            2,
+        );
+    }
+    machine(
+        "export const step=s=>({x:s.y});",
+        "export const initial_step=()=>({x:0});",
+        &["--infer"],
+        2,
+    );
+    machine(
+        "export const step=s=>({y:s.y,x:s.x});",
+        "export const initial_step=()=>({x:0,y:0});",
+        &["--infer"],
+        2,
+    );
+}
+
+#[test]
+fn interleaving_reveals_stale_snapshot_and_unfair_schedules() {
+    let steps = "export const start_a=s=>[s[0],s[0],s[2]];
+        export const resume_a=s=>[s[1]+1,s[1],s[2]+1];
+        export const start_b=s=>[s[0]+1,s[1],s[2]+1];
+        export const resume_b=s=>[s[0],s[1],s[2]];";
+    let r = machine(
+        steps,
+        "export const initial_shared=()=>[0,0,0]; export const invariant_shared=s=>s[0]===s[2];",
+        &["--tasks"],
+        1,
+    );
+    assert_eq!(
+        r["entries"][0]["schedule"],
+        json!([
+            {"task":"a","phase":"start","inputs":[]},{"task":"b","phase":"start","inputs":[]},{"task":"a","phase":"resume","inputs":[]}
+        ])
+    );
+    let steps = "export const start_a=s=>s; export const resume_a=s=>true; export const start_b=s=>s; export const resume_b=s=>s;";
+    let r = machine(
+        steps,
+        "export const initial_shared=()=>false; export const eventually_shared=s=>s;",
+        &["--tasks"],
+        1,
+    );
+    assert!(r["entries"][0]["graph"]["violation"]["repeat_from"].is_number());
+    for invalid in [
+        "export const start_a=s=>s;",
+        "export const start_a=s=>s; export const resume_a=(s,x)=>s;",
+        "export const start_a=async s=>s; export const resume_a=s=>s;",
+    ] {
+        machine(
+            invalid,
+            "export const initial_shared=()=>false;",
+            &["--tasks", "--infer"],
+            2,
+        );
+    }
+}
+
+#[test]
+fn lean_proofs_bind_state_graph_source_and_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.lean");
+    let name = path.to_str().unwrap();
+    let step = "export const step=(s,e)=>({active:!s.active,n:e?1:0});";
+    let spec = "export const initial_step=()=>({active:false,n:0}); export const invariant_step=s=>s.n>=0; export const eventually_step=s=>s.active;";
+    let r = machine(step, spec, &["--infer", "--emit-lean", name], 0);
+    assert_eq!(r["proof_artifacts"][0]["axioms"], json!([]));
+    assert_eq!(r["proof_artifacts"][0]["theorems"], 2);
+    let flags = ["--infer", "--check-lean", name];
+    machine(step, spec, &flags, 0);
+    machine(&format!(" {step}"), spec, &flags, 2);
+    machine(step, spec, &["--check-lean", name], 2);
+    machine(step, spec, &["--infer", "--emit-lean", name], 2);
+    fs::write(&path, "axiom unsafeProof : False").unwrap();
+    assert_eq!(machine(step, spec, &flags, 2)["status"], "INCONCLUSIVE");
+}
+
+#[test]
+fn worktree_requires_linking_even_if_the_export_ignores_an_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    assert!(
+        Command::new("git")
+            .args(["init", "-q", root])
+            .status()
+            .unwrap()
+            .success()
+    );
+    for source in [
+        "import 'side-effects'; export const f=x=>x;",
+        "import {g} from './missing.js'; export const f=x=>x;",
+        "import {g} from 'alias'; export const f=x=>x;",
+    ] {
+        fs::write(dir.path().join("main.ts"), source).unwrap();
+        assert_eq!(
+            check(&["verify", "--root", root], &[], 2)["status"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn lean_checks_pending_tasks_and_progress_with_post_goal_cycles() {
+    let step = "export const start_load=(s,e)=>[s[0]===0?1:2,e];
+              export const resume_load=(s,e)=>[2,e];";
+    let spec = "export const initial_shared=()=>[0,false];
+              export const invariant_shared=s=>s[0]<=2;
+              export const eventually_shared=s=>s[0]===1;";
+    let r = machine(
+        step,
+        spec,
+        &["--tasks", "--infer", "--emit-lean", "tasks.lean"],
+        0,
+    );
+    let graph = &r["entries"][0]["graph"];
+    assert_eq!(graph["events"].as_array().unwrap().len(), 2);
+    assert_eq!(graph["states"][1]["pending"], 1);
+    assert_eq!(r["proof_artifacts"][0]["theorems"], 2);
+}

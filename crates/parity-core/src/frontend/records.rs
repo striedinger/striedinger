@@ -169,7 +169,14 @@ impl Context<'_> {
         branch: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
         if !self.records {
-            return branch();
+            if let Some(checks) = self.state.borrow_mut().checks.as_mut() {
+                checks.branch(test, truth)?;
+            }
+            let result = branch();
+            if let Some(checks) = self.state.borrow_mut().checks.as_mut() {
+                checks.leave();
+            }
+            return result;
         }
         let saved = {
             let reads = &mut self.state.borrow_mut().reads;
@@ -489,4 +496,60 @@ fn guard(slot: usize, value: Expr) -> Expr {
         Box::new(value),
         Box::new(Expr::Literal(Value::Undefined)),
     )
+}
+
+impl Layout {
+    pub(super) fn state(shape: &super::Shape, arity: usize, reads: &Reads) -> Result<Self, String> {
+        let mut slots = vec![];
+        let mut records = BTreeSet::new();
+        let mut arrays = BTreeSet::new();
+        if arity > 0 {
+            let keys = match shape {
+                super::Shape::Scalar => vec![],
+                super::Shape::Record { keys } => keys.clone(),
+                super::Shape::Array { length } => {
+                    arrays.insert(Path::root(0));
+                    (0..*length).map(|i| i.to_string()).collect()
+                }
+                super::Shape::Constant => return Err("expected state".into()),
+            };
+            if !keys.is_empty() {
+                records.insert(Path::root(0));
+            }
+            for key in keys {
+                slots.push(Slot {
+                    path: Path {
+                        parameter: 0,
+                        fields: vec![key],
+                    },
+                    presence: false,
+                    domain: Domain::Modeled,
+                });
+            }
+            for index in usize::from(!slots.is_empty())..arity {
+                slots.push(Slot {
+                    path: Path::root(index),
+                    presence: false,
+                    domain: Domain::Modeled,
+                });
+            }
+        }
+        if slots.len() > 4
+            || reads.paths.iter().any(|read| {
+                !records.contains(&read.path) && !slots.iter().any(|s| s.path == read.path)
+            })
+        {
+            return Err(
+                "state permits four scalar slots including events and only known direct fields"
+                    .into(),
+            );
+        }
+        Ok(Self {
+            arity,
+            records,
+            arrays,
+            slots,
+            predicates: BTreeMap::new(),
+        })
+    }
 }
