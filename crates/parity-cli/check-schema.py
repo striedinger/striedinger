@@ -477,7 +477,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v3":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v4":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -492,8 +492,53 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v3 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v3"
+        raise RuntimeError("v4 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v4"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    choices = ["NaN", "-0", "Infinity", "false", "'a'", "[1]", "({x:1})", "1n", "null", "void 0",
+               "Math.max(-0, 0)", "Array.from('x')", "Object.fromEntries([])", "String(3).trim()",
+               "(-1n << 3n)", "Number.isSafeInteger(0.5)", "BigInt.asUintN(2, -1n)"]
+    cases = [(seed, expr) for seed in ("0", "false", "'s'", "1n", "[]", "{}") for expr in choices]
+    helpers = """
+        function forward(value){return value}
+        function choose(value, flag){
+            if (flag) return forward(value);
+            const result = forward(value);
+            return result;
+        }
+    """
+    (root / "helpers.ts").write_text(helpers + "\nexport {choose};")
+    functions = ["import {choose} from './helpers'; import {useState} from 'react';"]
+    oracle = [helpers, "const cases=[];",
+              "function kind(v){return v===null?'null':Array.isArray(v)?'array':typeof v==='object'?'record':typeof v}"]
+    for i, (seed, expr) in enumerate(cases):
+        functions.append(f"function run{i}(flag){{const [,set]=useState({seed});set(choose({expr},flag))}}")
+        oracle.append(f"cases.push([kind({seed}),kind(choose({expr},true)),kind(choose({expr},false))])")
+    (root / "entry.ts").write_text("\n".join(functions))
+    oracle.append("console.log(JSON.stringify(cases))")
+    observed = subprocess.run(["node", "-e", "\n".join(oracle)], capture_output=True, check=True, timeout=10)
+    out = subprocess.run([cli, "verify", "--root", root, "--application", "--standard-globals"],
+                         capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    checks = sorted((c for c in report["project"]["modules"]["entry.js"]["checks"]
+                     if c["kind"] == "hook_state"), key=lambda c: c["span"])
+    for c, case, (initial, yes, no) in zip(checks, cases, json.loads(observed.stdout), strict=True):
+        status = "MODEL_CHECKED" if yes == initial else "VIOLATED"
+        transition, = c["state"]["transitions"]
+        if yes != no or transition["output"] != yes or c["status"] != status:
+            raise RuntimeError((case, c, initial, yes, no))
+    report["policy"]["standard_globals"] = False
+    if combined.is_valid(report):
+        raise RuntimeError("global evidence accepted without its policy")
+    report["policy"]["standard_globals"] = True
+    del checks[0]["state"]["sources"][0]["span"]
+    if combined.is_valid(report):
+        raise RuntimeError("missing value origin accepted")

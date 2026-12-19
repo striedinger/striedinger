@@ -1,5 +1,5 @@
 use super::super::Edge;
-use crate::frontend::emitted_jsx::{read, stable};
+use crate::frontend::emitted_jsx::{fields, read, stable};
 use oxc_ast::{
     AstKind,
     ast::{
@@ -14,7 +14,9 @@ use serde_json::Value;
 pub(super) struct Profile {
     pub react: bool,
     pub react_events: bool,
+    pub standard_globals: bool,
     pub next: bool,
+    pub react_dom: bool,
 }
 
 impl Profile {
@@ -25,6 +27,8 @@ impl Profile {
         Ok(Self {
             react,
             react_events: false,
+            standard_globals: false,
+            react_dom: react && deps["react-dom"] == "19.3.1" && package["name"] != "react-dom",
             next: react && deps["next"] == "16.5.0" && package["name"] != "next",
         })
     }
@@ -36,6 +40,43 @@ impl Profile {
         match edge.specifier.as_str() {
             "react" if self.react && edge.names.iter().all(|s| react_export(s)) => {
                 Some("react_client_exports")
+            }
+            "react-dom"
+                if self.react_dom
+                    && edge.names.iter().all(|s| {
+                        matches!(
+                            s.as_str(),
+                            "createPortal"
+                                | "flushSync"
+                                | "useFormStatus"
+                                | "requestFormReset"
+                                | "version"
+                        )
+                    }) =>
+            {
+                Some("react_dom_client_exports")
+            }
+            "next/navigation"
+                if self.next
+                    && edge.names.iter().all(|s| {
+                        matches!(
+                            s.as_str(),
+                            "useParams"
+                                | "usePathname"
+                                | "useRouter"
+                                | "useSearchParams"
+                                | "useSelectedLayoutSegment"
+                                | "useSelectedLayoutSegments"
+                                | "notFound"
+                                | "redirect"
+                                | "permanentRedirect"
+                        )
+                    }) =>
+            {
+                Some("next_navigation_exports")
+            }
+            "next/link" | "next/form" | "next/image" if self.next && edge.names == ["default"] => {
+                Some("next_component_export")
             }
             "next/dynamic" if self.next && edge.names == ["default"] => Some("next_dynamic_export"),
             _ => None,
@@ -90,12 +131,16 @@ fn react_export(name: &str) -> bool {
     )
 }
 
+pub(super) enum Request {
+    Import(String),
+    Helper(u32),
+}
 pub(super) struct Loader {
-    pub from: String,
+    pub from: Request,
     pub name: String,
 }
 
-fn request(e: &Expression<'_>) -> Option<String> {
+pub(super) fn request(e: &Expression<'_>) -> Option<String> {
     let Expression::ImportExpression(import) = e.without_parentheses() else {
         return None;
     };
@@ -113,7 +158,7 @@ pub(super) fn returned<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<
     r.argument.as_ref()
 }
 
-fn selection(sem: &Semantic<'_>, body: &FunctionBody<'_>) -> Option<Loader> {
+fn selection(sem: &Semantic<'_>, body: &FunctionBody<'_>, next: bool) -> Option<Loader> {
     let [
         Statement::VariableDeclaration(declaration),
         Statement::ReturnStatement(ret),
@@ -130,8 +175,19 @@ fn selection(sem: &Semantic<'_>, body: &FunctionBody<'_>) -> Option<Loader> {
     let Expression::AwaitExpression(awaited) = variable.init.as_ref()? else {
         return None;
     };
-    let Expression::StaticMemberExpression(member) = ret.argument.as_ref()?.without_parentheses()
-    else {
+    let result = ret.argument.as_ref()?.without_parentheses();
+    let selected = if next {
+        result
+    } else {
+        let Expression::ObjectExpression(obj) = result else {
+            return None;
+        };
+        if obj.properties.len() != 1 {
+            return None;
+        }
+        *fields(obj)?.get("default")?
+    };
+    let Expression::StaticMemberExpression(member) = selected.without_parentheses() else {
         return None;
     };
     let scope = sem.scoping();
@@ -141,8 +197,14 @@ fn selection(sem: &Semantic<'_>, body: &FunctionBody<'_>) -> Option<Loader> {
     {
         return None;
     }
+    let from = match awaited.argument.without_parentheses() {
+        Expression::CallExpression(c) if !c.optional && c.arguments.is_empty() => {
+            Request::Helper(read(scope, &c.callee)?)
+        }
+        e => Request::Import(request(e)?),
+    };
     Some(Loader {
-        from: request(&awaited.argument)?,
+        from,
         name: member.property.name.to_string(),
     })
 }
@@ -172,12 +234,12 @@ pub(super) fn loader(sem: &Semantic<'_>, call: &CallExpression<'_>, next: bool) 
     }
     if let Some(expr) = expression.or_else(|| body.and_then(returned)) {
         return Some(Loader {
-            from: request(expr)?,
+            from: Request::Import(request(expr)?),
             name: "default".into(),
         });
     }
-    if next && asynchronous {
-        selection(sem, body?)
+    if asynchronous {
+        selection(sem, body?, next)
     } else {
         None
     }
@@ -200,4 +262,18 @@ pub(super) fn binding(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u
         return None;
     }
     stable(sem.scoping(), id)
+}
+
+pub(super) fn overlaps(k: &str) -> bool {
+    [
+        "react",
+        "react-dom",
+        "next/dynamic",
+        "next/navigation",
+        "next/link",
+        "next/form",
+        "next/image",
+    ]
+    .iter()
+    .any(|s| s.starts_with(k))
 }

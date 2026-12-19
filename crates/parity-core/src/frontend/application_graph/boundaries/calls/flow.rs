@@ -18,8 +18,17 @@ impl Bindings {
         output: Option<&Expression<'_>>,
     ) {
         let Some(output) = output else { return };
-        if self.profile.is_none() || params.rest.is_some() || params.items.len() > 16 {
+        if self.effects.dynamic
+            || self.profile.is_none()
+            || params.rest.is_some()
+            || params.items.len() > 16
+        {
             return;
+        }
+        if params.items.is_empty()
+            && let Some(from) = super::framework::request(output)
+        {
+            self.imports_returned.insert(slot, from);
         }
         let Some(parameters) = params
             .items

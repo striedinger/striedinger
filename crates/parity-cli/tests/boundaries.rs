@@ -1141,7 +1141,7 @@ fn component_collections_require_the_event_policy_and_guarded_binding_links() {
 fn collection_and_expression_limits_never_credit_a_prefix() {
     let rows = "{n:1},".repeat(64);
     let mut aliases = String::new();
-    for n in 1..=12 {
+    for n in 1..=48 {
         use std::fmt::Write;
         write!(aliases, "const v{n}=v{};", n - 1).unwrap();
     }
@@ -1153,7 +1153,7 @@ fn collection_and_expression_limits_never_credit_a_prefix() {
             const v0=1;{aliases}
             const [,a]=useState(0);choose(a,[{rows}]);
             const [,b]=useState(0);choose(b,[{rows}{{n:'wrong'}}]);
-            const [,c]=useState(0);c(v12);
+            const [,c]=useState(0);c(v48);
         }}"
         ),
         2,
@@ -1163,4 +1163,299 @@ fn collection_and_expression_limits_never_credit_a_prefix() {
     assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
     assert_eq!(hooks[1]["status"], "UNSUPPORTED");
     assert_eq!(hooks[2]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn state_values_follow_linked_bindings_and_all_normal_exits() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/lib.ts",
+            "export const seed='start'; export const identity=x=>x;",
+        ),
+        ("app/api.ts", "export {seed,identity as read} from './lib';"),
+        (
+            "app/entry.ts",
+            "import {useState} from 'react';import {seed,read} from './api';
+        function choose(x,flag){if(flag) return read(x); if(!x) throw 0; const y=read(x); return y}
+        export function App(flag){const [,send]=useState(seed);send(prev=>choose(prev,flag))}",
+        ),
+    ]);
+    let report = run(dir.path(), &["--application"], 2);
+    let site = checks(&report, "hook_state")[0];
+    assert_eq!(site["status"], "MODEL_CHECKED");
+    let sources = site["state"]["sources"].as_array().unwrap();
+    for (file, rule) in [
+        ("lib.js", "binding"),
+        ("lib.js", "return"),
+        ("entry.js", "return"),
+    ] {
+        assert!(
+            sources
+                .iter()
+                .any(|s| s["module"] == file && s["rule"] == rule)
+        );
+    }
+    fs::write(
+        dir.path().join("app/lib.ts"),
+        "export const seed='start'; export const identity=x=>42;",
+    )
+    .unwrap();
+    let changed = run(dir.path(), &["--application"], 1);
+    let check = checks(&changed, "hook_state")[0];
+    assert_eq!(check["state"]["transitions"][0]["output"], "number");
+    assert_eq!(check["status"], "VIOLATED");
+}
+
+#[test]
+fn unsupported_results_never_become_state_facts() {
+    let report = application(
+        "import {useState} from 'react';
+        function mixed(x){if(x)return 0;return false}
+        function missing(x){if(x)return 0}
+        function cleanup(){try{return 0}finally{return 'bad'}}
+        function recurse(x){return recurse(x)}
+        function changed(x){x=opaque();return x}
+        function withDefault(x=opaque()){return x}
+        async function promise(){return 0}
+        function replace(){return 1} replace=opaque;
+        export function run(x:number){
+            const [,a]=useState(0);a(mixed(x));
+            const [,b]=useState(0);b(missing(x));
+            const [,c]=useState(0);c(cleanup());
+            const [,d]=useState(0);d(recurse(x));
+            const [,e]=useState(0);e(changed(1));
+            const [,f]=useState(0);f(withDefault());
+            const [,g]=useState(0);g(promise());
+            const [,h]=useState(0);h(replace());
+            const [,i]=useState(0);i(x);
+            const [,j]=useState(0);j(mixed(...[1]));
+        }",
+        2,
+    );
+    let hooks = checks(&report, "hook_state");
+    assert_eq!(hooks.len(), 10);
+    assert!(
+        hooks.iter().all(|c| c["status"] == "UNSUPPORTED"),
+        "{hooks:?}"
+    );
+}
+
+#[test]
+fn closed_inputs_require_unanimous_calls_and_no_escape() {
+    let report = application(
+        "import {useState} from 'react';
+        function a(x){const [,set]=useState(0);set(x)}a(1);a(2);
+        function b(x){const [,set]=useState(0);set(x)}b(1);b(false);
+        function c(x){const [,set]=useState(0);set(x)}c(1);leak(c);
+        export function d(x:number){const [,set]=useState(0);set(x)}d(1);
+        function e(x){const [,set]=useState(0);set(x)}e(1);export {e};
+        function f(x){const [,set]=useState(0);set(x)}f(1);f();
+        function g(x){const [,set]=useState(0);set(x)}g(1);export default g;",
+        2,
+    );
+    let hooks = checks(&report, "hook_state");
+    assert_eq!(hooks.len(), 7);
+    assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
+    assert_eq!(hooks[0]["state"]["sources"][1]["rule"], "argument");
+    assert!(
+        hooks[1..].iter().all(|c| c["status"] == "UNSUPPORTED"),
+        "{hooks:?}"
+    );
+}
+
+#[test]
+fn inferred_invariants_form_an_acyclic_chain() {
+    let report = application(
+        "import {useState} from 'react';
+        function zero(){return 0}
+        export function run(){
+            const [count,send]=useState(zero);send(prev=>prev+1);
+            let second=0;second=count;
+            let third=0;third=second;
+            let fourth=0;fourth=third;
+            let x=0,y=0;x=y;y=x;
+            const [maybe,put]=useState(null);put(0);
+            let other=0;other=maybe;
+        }",
+        2,
+    );
+    let slots = checks(&report, "binding_state");
+    assert_eq!(slots.len(), 6);
+    for s in &slots[..3] {
+        assert_eq!(s["status"], "MODEL_CHECKED", "{s}");
+        assert_eq!(s["state"]["sources"][0]["rule"], "state");
+    }
+    assert!(slots[3..].iter().all(|s| s["status"] == "UNSUPPORTED"));
+}
+
+#[test]
+fn global_results_need_explicit_standard_bindings() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/entry.ts",
+            "import {useState} from 'react';
+        export function run(x) {
+            const [,send]=useState(Number.MAX_SAFE_INTEGER);send(Math.min(x,Date.now()));
+            const [,ok]=useState(true);ok(Array.isArray(x));
+            const [,text]=useState('');text(String(x).trim());
+            const [,rows]=useState([]);rows(Object.entries(x));
+            const [,big]=useState(0n);big(BigInt(x));
+        }
+        function shadow(Math){const [,set]=useState(0);set(Math.min())}
+        function fake(x){const [,set]=useState('');set(x.trim())}
+        function custom(x){const [,set]=useState('');set('x'.replace(x,'y'))}",
+        ),
+    ]);
+    let off = run(dir.path(), &["--application"], 2);
+    assert_eq!(off["policy"]["standard_globals"], false);
+    assert!(
+        checks(&off, "hook_state")
+            .iter()
+            .all(|s| s["status"] == "UNSUPPORTED")
+    );
+    let on = run(dir.path(), &["--application", "--standard-globals"], 2);
+    assert_eq!(on["policy"]["standard_globals"], true);
+    let hooks = checks(&on, "hook_state");
+    assert_eq!(hooks.len(), 8);
+    for s in &hooks[..5] {
+        assert_eq!(s["status"], "MODEL_CHECKED", "{s}");
+        assert_eq!(s["state"]["sources"][0]["rule"], "global");
+    }
+    assert!(hooks[5..].iter().all(|s| s["status"] == "UNSUPPORTED"));
+    run(dir.path(), &["--boundaries", "--standard-globals"], 2);
+}
+
+#[test]
+fn bigints_and_lazy_initializers_are_distinct_from_numbers() {
+    let report = application(
+        "import {useState} from 'react';
+        export function run(){
+            const [,set]=useState(()=>-1n);set(n=>~(n+1n));set(()=>2n);
+            let bits=0n;bits++;bits^=7n;
+            const [,change]=useState(function init(){return 1n});change(1);
+        }",
+        1,
+    );
+    let hooks = checks(&report, "hook_state");
+    assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
+    assert_eq!(hooks[0]["state"]["invariant"], "bigint");
+    assert_eq!(hooks[1]["status"], "VIOLATED");
+    assert_eq!(
+        checks(&report, "binding_state")[0]["status"],
+        "MODEL_CHECKED"
+    );
+}
+
+#[test]
+fn linked_lazy_selection_tracks_provider_and_rejects_thenables() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/lib/load.ts", "export const load=()=>import('./view');"),
+        (
+            "app/lib/view.ts",
+            "export function Panel({data:{id}}){return id}",
+        ),
+        ("app/index.ts", "export {load as open} from './lib/load';"),
+        (
+            "app/entry.tsx",
+            "import {lazy} from 'react';import {open} from './index';
+        const View=lazy(async()=>{const ns=await open();return {default:ns.Panel}});
+        export function App(){return <View data={null}/>;}",
+        ),
+    ]);
+    let bad = run(dir.path(), &["--application"], 1);
+    assert_eq!(checks(&bad, "loader")[0]["provider"][0], "lib/view.js");
+    reason(&bad, "nullish_destructuring");
+    fs::write(
+        dir.path().join("app/lib/view.ts"),
+        "export function then(f){f({})} export function Panel(){return 1}",
+    )
+    .unwrap();
+    let opaque = run(dir.path(), &["--application"], 2);
+    reason(&opaque, "unknown_loader_export");
+    reason(&opaque, "unknown_component");
+}
+
+#[test]
+fn outer_shape_cannot_authorize_nested_reads_or_host_spreads() {
+    let report = application(
+        "function Flat({a,b=0}){return b}
+        function Deep({a:{b}}){return b}
+        function consume([first]){return first}
+        export function render(props){
+            const opts={a:null};
+            Flat(opts);Deep(opts);const list=[1];consume(list);
+            return <><Flat {...props}/><Deep {...props}/><input {...props}/></>
+        }",
+        2,
+    );
+    for kind in ["jsx_component", "call_pattern"] {
+        let checks = checks(&report, kind);
+        assert_eq!(checks[0]["status"], "MODEL_CHECKED");
+        assert!(checks[1..].iter().all(|c| c["status"] == "UNSUPPORTED"));
+    }
+    assert_eq!(checks(&report, "jsx_host")[0]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn client_imports_require_exact_versions_and_the_entire_requested_interface() {
+    let source =
+        "import {createPortal} from 'react-dom';import {useRouter,notFound} from 'next/navigation';
+        import Form from 'next/form';import {unknown,useEffect} from 'react';
+        export function run(){return [createPortal,useRouter,notFound,Form,unknown,useEffect]}";
+    let dir = tree(&[
+        (
+            "app/package.json",
+            r#"{"dependencies":{"react":"19.3.1","react-dom":"19.3.1","next":"16.5.0"}}"#,
+        ),
+        ("app/entry.ts", source),
+    ]);
+    let report = run(dir.path(), &["--application"], 2);
+    for rule in [
+        "next_component_export",
+        "react_dom_client_exports",
+        "next_navigation_exports",
+        "unresolved_or_external",
+    ] {
+        assert!(
+            checks(&report, "module")
+                .iter()
+                .any(|c| c["reason"] == rule)
+        );
+    }
+    fs::write(
+        dir.path().join("app/package.json"),
+        r#"{"dependencies":{"react":"19.3.1","react-dom":"^19.3.1","next":"16.5.1"}}"#,
+    )
+    .unwrap();
+    let drift = run(dir.path(), &["--application"], 2);
+    assert!(
+        checks(&drift, "module")
+            .iter()
+            .all(|s| s["status"] == "UNSUPPORTED")
+    );
+}
+
+#[test]
+fn evaluation_can_replace_a_remote_loader_or_return_provider() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/view.ts", "export function Panel(){return 1}"),
+        (
+            "app/helper.ts",
+            "export function load(){return import('./view')} export function value(){return 1} eval('load=other;value=bad');",
+        ),
+        (
+            "app/entry.tsx",
+            "import {load,value} from './helper';import {lazy,useState} from 'react';
+          const Panel=lazy(async()=>{const m=await load();return {default:m.Panel}});
+          export function App(){const [,set]=useState(0);set(value());return <Panel/>}",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 2);
+    for kind in ["loader", "hook_state", "jsx_component"] {
+        assert_eq!(checks(&r, kind)[0]["status"], "UNSUPPORTED");
+    }
 }

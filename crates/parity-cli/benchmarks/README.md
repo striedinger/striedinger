@@ -45,6 +45,22 @@ The event policy closed 312 hook checks and 82 local binding checks. All configu
 
 To test a loss of evidence, use a disposable checkout and change the click handler in `apps/web/components/ios/ios-segmented-control.tsx`. Insert `option.value = false` before the conditional call to `onChange`. The event check withdrew 87 hook approvals. Starting again from the original, replacing `onChange(option.value)` with `onChange(false)` produced 100 state violations across 92 modules. These experiments use isolated compiler emission and deliberately include changes that a separate type checker can reject.
 
+### State and component checks across modules
+
+We compared v3 at `c18d2d8` with the [v4 application checker](../docs/application-contracts.md#follow-a-value-across-modules) on the same web and packages snapshot above. Five rounds rotated the order of five release configurations on the Intel host described above. Each sample started a fresh process with a warm filesystem and included TypeScript emission and the full JSON output. To exercise the current policies, run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-v4 5`. The timing samples do not establish a speedup.
+
+| Application policy                        |   Median |     Min to max | Checked sites | Violations | Unresolved |
+| ----------------------------------------- | -------: | -------------: | ------------: | ---------: | ---------: |
+| v3 default                                | 4,599 ms | 3,824–5,710 ms |        20,915 |          0 |      2,747 |
+| v4 default                                | 4,248 ms | 3,935–5,346 ms |        21,125 |          1 |      2,536 |
+| v3 with React events                      | 4,419 ms | 4,033–5,655 ms |        21,475 |          0 |      2,187 |
+| v4 with React events                      | 4,652 ms | 4,242–5,139 ms |        21,704 |          1 |      1,957 |
+| v4 with React events and standard globals | 4,861 ms | 4,159–6,103 ms |        21,889 |          1 |      1,772 |
+
+We matched the same 23,662 obligations by module, emitted range and request, including four React Activity uses reclassified as built-in components. All 171 loader sites passed their target checks. One of 2,753 files satisfied the separate export policy. The v4 runs exit 1 because an SVG editor slot starts with a string imported from a sibling module and is deliberately cleared to null. This violates the one-kind policy even though the source type permits it. The v3 runs exit 2.
+
+In a disposable archive with both options enabled, replacing the shared timer clamp's return with a string produced three additional violations. Making its result mixed or opaque left all three timer writes open. Separately, replacing the SVG clear with an empty string removed the one violation while leaving the application unresolved. These tests measure sensitivity to changes and do not establish that either change is desirable.
+
 ## Correctness checks
 
 Build the release CLI and run the [correctness benchmark](correctness.py) from the repository root with Git, Node, Z3 and the pinned Lean toolchain on PATH.
