@@ -9,6 +9,7 @@ use oxc_span::{GetSpan, Span};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+mod collection;
 mod host;
 
 type Range = [u32; 2];
@@ -37,6 +38,8 @@ pub(in crate::frontend::application_graph::boundaries) struct Write {
     pub event: Option<host::Event>,
     #[serde(skip_serializing_if = "Option::is_none")]
     argument: Option<Argument>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selection: Option<collection::Selection>,
 }
 
 #[derive(Clone, Serialize)]
@@ -49,6 +52,7 @@ enum Use {
     Send(u32, Input, Range),
     Invoke(&'static str, Option<host::Event>),
     Copy(u32),
+    Field(u32, String),
 }
 
 #[derive(Default)]
@@ -57,6 +61,8 @@ pub(super) struct Effects {
     uses: BTreeMap<Range, Use>,
     formals: BTreeMap<u32, (Range, Input)>,
     facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
+    iterations: collection::Iterations,
+    arrays: BTreeMap<Range, BTreeMap<Input, collection::Rows>>,
     arguments: BTreeSet<u32>,
     pub(super) dynamic: bool,
     react_events: bool,
@@ -120,6 +126,7 @@ impl Effects {
                 BindingPattern::BindingIdentifier(id) => {
                     if let Some(uses) = references(sem, id) {
                         let key = Input::Argument(i);
+                        self.iterations.register(sem, id);
                         self.formals
                             .insert(id.span.start, (bytes(span), key.clone()));
                         slots.insert(key, uses);
@@ -141,6 +148,7 @@ impl Effects {
                             && let Some(uses) = references(sem, id)
                         {
                             let key = Input::Prop(key.to_owned());
+                            self.iterations.register(sem, id);
                             self.formals
                                 .insert(id.span.start, (bytes(span), key.clone()));
                             slots.insert(key, uses);
@@ -163,7 +171,13 @@ impl Effects {
         input: Input,
         span: Range,
     ) {
-        if let Some(ty) = state::primitive(sem, expr) {
+        if let Some(rows) = collection::Rows::lower(sem, expr) {
+            self.arrays
+                .entry(span)
+                .or_default()
+                .insert(input.clone(), rows);
+        }
+        if let Some(ty) = state::known_kind(sem, expr) {
             self.facts
                 .entry(span)
                 .or_default()
@@ -227,10 +241,19 @@ impl Effects {
             && let Some(expr) = arg.as_expression()
             && let Expression::Identifier(id) = call.callee.without_parentheses()
         {
-            if let Some(output) = state::primitive(sem, expr) {
+            if let Some(output) = state::known_kind(sem, expr) {
                 self.uses.insert(bytes(id.span), Use::Invoke(output, None));
             } else if let Some(input) = read(sem.scoping(), expr) {
                 self.uses.insert(bytes(id.span), Use::Copy(input));
+            } else if let Expression::StaticMemberExpression(m) = expr.without_parentheses()
+                && !m.optional
+                && m.property.name.len() <= 256
+                && let Some(item) = read(sem.scoping(), &m.object)
+            {
+                self.uses.insert(
+                    bytes(id.span),
+                    Use::Field(item, m.property.name.to_string()),
+                );
             }
         }
     }
@@ -247,18 +270,19 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn argument(&self, path: &str, slot: u32) -> Option<(&'static str, Argument)> {
+    fn frame(&self, path: &str, slot: u32) -> Option<(&Effects, Range, &Input)> {
         let (last, prior) = self.via.split_last()?;
         let (declaration, input) = self.sites.modules[path].effects.formals.get(&slot)?;
         if last.declaration != *declaration {
             return None;
         }
         let caller = prior.last().map_or(self.root, |hop| hop.provider.as_str());
-        let (ty, span) = self.sites.modules[caller]
-            .effects
-            .facts
-            .get(&last.call)?
-            .get(input)?;
+        Some((&self.sites.modules[caller].effects, last.call, input))
+    }
+
+    fn argument(&self, path: &str, slot: u32) -> Option<(&'static str, Argument)> {
+        let (effects, call, input) = self.frame(path, slot)?;
+        let (ty, span) = effects.facts.get(&call)?.get(input)?;
         Some((
             *ty,
             Argument {
@@ -280,10 +304,22 @@ impl Walk<'_> {
         let mut output = "unknown";
         let mut event = None;
         let mut argument = None;
+        let mut selection = None;
         match self.sites.modules[path].effects.uses.get(&reference) {
             Some(Use::Invoke(kind, host)) => {
                 output = kind;
                 event.clone_from(host);
+            }
+            Some(Use::Field(item, key)) => {
+                let iterations = &self.sites.modules[path].effects.iterations;
+                if let Some(source) = iterations.source(*item)
+                    && let Some((effects, call, input)) = self.frame(path, source)
+                    && let Some(rows) = effects.arrays.get(&call).and_then(|m| m.get(input))
+                    && let Some((ty, evidence)) = iterations.select(*item, key, input, rows)
+                {
+                    output = ty;
+                    selection = Some(evidence);
+                }
             }
             Some(Use::Copy(slot)) => {
                 if let Some((kind, source)) = self.argument(path, *slot) {
@@ -331,6 +367,7 @@ impl Walk<'_> {
             via: self.via.clone(),
             event,
             argument,
+            selection,
         });
         Ok(())
     }

@@ -52,7 +52,56 @@ These rules extend the [compiler, workspace and boundary model](boundaries.md). 
 - **Framework imports.** Only the app root receives conditional credit for the named client exports of React 19.3.1 and the default export of Next 16.5.0's `next/dynamic`. The exact versions must appear in `dependencies`. A manifest declares the intended interface. Parity cannot authenticate the installed package, prove which server or client condition a bundler chose, or infer that calling the imported function is safe. The automatic JSX runtime retains its separate assumption. Suspense, StrictMode and Fragment checks cover plain configuration shape.
 - **Lazy components.** For direct calls to imported React `lazy` or Next `dynamic`, a zero-argument loader returning a literal import must resolve to a known default function. Next also supports the two-statement form `const m = await import("./view"); return m.View;` inside an async loader. A stable wrapper binding carries the provider's parameter requirements to JSX consumers across modules. Unknown options, stars on the loaded module, a namespace exporting `then`, indirect callees and missing providers block credit. The model assumes fulfilled imports, standard promises, no custom thenable or default properties on functions, and unchanged forwarding of props. Loading failures, rendering and Suspense scheduling are outside the contract.
 - **Return values.** A direct call used as an argument or component property can supply a fresh data shape or forward an input. Summaries use synchronous, single-return functions with stable simple parameters, no defaults and at most 16 inputs. Parity follows unchanged argument lists through up to 12 declarations, including imported helpers. The `returns` field lists consulted declarations. Missing arguments are undefined. A summary is conditional on normal completion and stable input data through binding. It gives no termination or purity guarantee.
-- **State.** A directly assigned `let` binding or a direct named `useState` call destructured into a local constant pair must preserve its initializer's Boolean, string or number kind. Parity checks all recorded writes, including closures. Each supported transition maps the whole kind back into itself, so induction covers arbitrary finite update sequences. A known different kind violates this site policy even if the write is unreachable or an intentional type change. Unknown initializers, unknown updates, escaped setters and unmodeled hook protocols remain open. A Boolean successor pair gives the output for previous false and true respectively. A null pair carries no exact value claim. Numeric kind includes NaN and infinities. The policy excludes object mutation, callback ordering, hook placement, initialization effects and exceptions before a write.
+- **State.** Each assigned simple `let` binding and supported local `useState` pair must retain one outer kind after every modeled update. An initially empty slot may return to its original empty value.
+
+## Check state that starts empty
+
+Suppose a user can select an item and clear the selection.
+
+```tsx
+import { useState } from "react";
+
+function choose(send, rows) {
+  const match = rows.find((row) => row.enabled);
+  if (match) send(match.id);
+}
+
+export function Editor() {
+  const [id, setId] = useState(null);
+  function selectFirst() {
+    choose(setId, [
+      { id: 1, enabled: true },
+      { id: 2, enabled: false },
+    ]);
+  }
+  return (
+    <>
+      <button onClick={selectFirst}>Choose</button>
+      <button onClick={() => setId(null)}>Clear {id}</button>
+    </>
+  );
+}
+```
+
+The default application check follows the positional arguments. Both IDs are numbers, and the button restores `null`. The inferred invariant allows the kinds `null` and `number`. The JSON fields `state.initial_empty` and `state.invariant` report them separately. JSX still blocks the separate scalar export check.
+
+| Change                                          | State check   | Reason                                                                                           |
+| ----------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
+| Replace the clear operation with `setId(false)` | `VIOLATED`    | A second payload kind conflicts with the numeric writes.                                         |
+| Change one ID to a string                       | `UNSUPPORTED` | The field has no uniform kind. The checker does not predict which row the predicate will select. |
+| Pass the array to an unknown helper             | `UNSUPPORTED` | The helper might replace an element or change its ID.                                            |
+
+Parity checks every recorded write, including closures. An initializer of `null` or `undefined` establishes the empty value. An omitted hook argument or uninitialized local starts at `undefined`. Loop iteration bindings receive values from the loop and are excluded from this rule. Parity requires evidence for one nonempty payload kind. Without it, the check remains `UNSUPPORTED` with reason `unestablished_payload`. A slot initialized with a payload cannot later acquire an empty value. A definite conflict violates this site policy even if the write is unreachable or the type change is intentional.
+
+The permitted kinds are Boolean, string, number, record and array. Numeric kind includes NaN, signed zero and infinities. Record and array mean the outer value produced by an object or array literal. Their properties, element kinds, identity, mutation and alias relationships are outside this invariant. Two records with different fields can pass. A Boolean successor pair reports the output for previous false and true respectively. A null pair carries no exact value claim.
+
+The analysis uses normal results of expressions, including immutable bindings, supported arithmetic, literal allocations, array and string length, and branches with matching kinds. It visits up to 128 expression nodes through ten levels per query. Each accepted write preserves the invariant for every allowed previous kind, which covers arbitrary finite update sequences by induction. Checks do not establish safe reads before assignment, reachability, hook placement, callback order, initialization effects or absence of exceptions.
+
+### How collection reads are checked
+
+The caller must supply a fresh dense array literal of 1 to 64 fresh record literals with up to 16 plain fields each. Each field read must be an own data property of every row. All values of the selected field must share a known kind. Parity uses the standard [ECMAScript array operations](https://tc39.es/ecma262/#sec-array.prototype.map) under the reported unmodified-prototype assumption. It inspects all uses of the collection and element bindings, including captures. Supported uses include read-only length, inline single-parameter callbacks to `map`, `find` and `findIndex`, and a stable local holding the result of `find`. A missing match may throw on an unguarded access. The state check only concerns completed writes.
+
+The checker allows up to 16 uses of the collection and 64 references per element binding. Holes, spreads in the input, getters, reassignment, leaking a row, exposing the callback's array argument and unsupported references prevent selection credit. In `state.transitions[].dispatch[].selection`, `array` marks the caller's literal, `iteration` marks the provider's operation, and `input`, `field` and `length` identify the data source. The React event contract is required for JSX props.
 
 ## Trace a setter from a caller to a write
 
@@ -93,7 +142,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the approved `policy.react_events` value and semantic model `compiled-application-contracts-v2` in CI. The schema also reads earlier v1 reports.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the approved `policy.react_events` value and semantic model `compiled-application-contracts-v3` in CI. The schema also reads earlier v1 and v2 reports.
 
 ## Gate a change
 

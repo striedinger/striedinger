@@ -16,7 +16,7 @@ Run `parity verify --root apps/web --application --packages packages` for a comb
 
 Run `parity verify --root apps/web --boundaries --packages packages` to check local imports, JSX content and destructuring inputs across the app and its workspace packages. Run `parity verify --root apps/web --compiler` for scalar contracts against emitted JavaScript. The [application walkthrough](docs/boundaries.md) explains which obligations each command can discharge and how to reproduce a failing component input.
 
-See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.
+See [how to check state that starts empty](docs/application-contracts.md#check-state-that-starts-empty) for an example with a list selection and a reset. See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.
 
 ## Check a whole emitted tree
 

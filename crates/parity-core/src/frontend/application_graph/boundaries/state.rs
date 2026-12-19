@@ -15,6 +15,8 @@ use serde::Serialize;
 pub(super) struct State {
     invariant: &'static str,
     initial_boolean: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initial_empty: Option<&'static str>,
     transitions: Vec<Transition>,
 }
 
@@ -45,39 +47,13 @@ fn literal(e: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
     }
 }
 
-fn constant(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
-    let mut value = expr;
-    for _ in 0..8 {
-        if let Some(literal) = literal(value) {
-            return Some(literal);
-        }
-        let Expression::Identifier(id) = value.without_parentheses() else {
-            return None;
-        };
-        let scope = sem.scoping();
-        let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
-        let AstKind::VariableDeclarator(decl) = sem.symbol_declaration(symbol).kind() else {
-            return None;
-        };
-        let BindingPattern::BindingIdentifier(binding) = &decl.id else {
-            return None;
-        };
-        if !scope.symbol_flags(symbol).is_const_variable()
-            || stable(scope, binding)? != scope.symbol_span(symbol).start
-        {
-            return None;
-        }
-        value = decl.init.as_ref()?;
-    }
-    None
-}
-
 fn binary(op: &str, left: &'static str, right: &'static str) -> &'static str {
     let scalar = |kind| matches!(kind, "boolean" | "number" | "null" | "undefined");
     match op {
         "+" if left == "string" || right == "string" => "string",
         "+" if scalar(left) && scalar(right) => "number",
-        "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | ">>>" | "|" | "&" | "^"
+        ">>>" => "number",
+        "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "|" | "&" | "^"
             if scalar(left) || scalar(right) || left == "string" || right == "string" =>
         {
             "number"
@@ -92,19 +68,64 @@ fn outcome(
     previous: Option<u32>,
     kind: &'static str,
     depth: u8,
+    budget: &mut u8,
 ) -> (&'static str, Option<[bool; 2]>) {
-    if depth >= 8 {
+    if depth >= 10 || *budget == 0 {
         return ("unknown", None);
     }
-    let infer = |e: &Expression<'_>| outcome(sem, e, previous, kind, depth + 1).0;
+    *budget -= 1;
+    let mut infer = |e: &Expression<'_>| outcome(sem, e, previous, kind, depth + 1, budget).0;
     let same = |e: &Expression<'_>| previous.is_some() && read(sem.scoping(), e) == previous;
     if same(expr) {
         return (kind, (kind == "boolean").then_some([false, true]));
     }
-    if let Some((ty, b)) = constant(sem, expr) {
+    if let Some((ty, b)) = literal(expr) {
         return (ty, b.map(|b| [b, b]));
     }
     match expr.without_parentheses() {
+        Expression::Identifier(id) => {
+            let scope = sem.scoping();
+            let Some(reference_id) = id.reference_id.get() else {
+                return ("unknown", None);
+            };
+            let reference = scope.get_reference(reference_id);
+            let Some(symbol) = reference.symbol_id() else {
+                return match id.name.as_str() {
+                    "undefined" => ("undefined", None),
+                    "Infinity" | "NaN" => ("number", None),
+                    _ => ("unknown", None),
+                };
+            };
+            if scope.symbol_flags(symbol).is_const_variable()
+                && scope.symbol_redeclarations(symbol).is_empty()
+                && let AstKind::VariableDeclarator(d) = sem.symbol_declaration(symbol).kind()
+                && let BindingPattern::BindingIdentifier(binding) = &d.id
+                && binding.symbol_id.get() == Some(symbol)
+                && let Some(init) = &d.init
+            {
+                return outcome(sem, init, None, "unknown", depth + 1, budget);
+            }
+            ("unknown", None)
+        }
+        Expression::StaticMemberExpression(m)
+            if !m.optional
+                && m.property.name == "length"
+                && matches!(infer(&m.object), "array" | "string") =>
+        {
+            ("number", None)
+        }
+        Expression::ObjectExpression(_) => ("record", None),
+        Expression::ArrayExpression(_) => ("array", None),
+        Expression::LogicalExpression(l) => {
+            let left = infer(&l.left);
+            if l.operator.as_str() == "??" && matches!(left, "null" | "undefined") {
+                (infer(&l.right), None)
+            } else if l.operator.as_str() == "??" && left != "unknown" || left == infer(&l.right) {
+                (left, None)
+            } else {
+                ("unknown", None)
+            }
+        }
         Expression::UnaryExpression(u) if u.operator.as_str() == "!" => (
             "boolean",
             (kind == "boolean" && same(&u.argument)).then_some([true, false]),
@@ -132,7 +153,11 @@ fn outcome(
         Expression::UnaryExpression(u) if u.operator.as_str() == "+" => ("number", None),
         Expression::UnaryExpression(u) if u.operator.as_str() == "typeof" => ("string", None),
         Expression::UnaryExpression(u)
-            if matches!(u.operator.as_str(), "-" | "~") && infer(&u.argument) != "unknown" =>
+            if matches!(u.operator.as_str(), "-" | "~")
+                && matches!(
+                    infer(&u.argument),
+                    "boolean" | "string" | "number" | "null" | "undefined"
+                ) =>
         {
             ("number", None)
         }
@@ -143,8 +168,8 @@ fn outcome(
     }
 }
 
-pub(super) fn primitive(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<&'static str> {
-    let result = outcome(sem, expr, None, "unknown", 0).0;
+pub(super) fn known_kind(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<&'static str> {
+    let result = outcome(sem, expr, None, "unknown", 0, &mut 128).0;
     (result != "unknown").then_some(result)
 }
 
@@ -162,7 +187,7 @@ fn update(
         Expression::FunctionExpression(f) if !f.r#async && !f.generator => {
             (&f.params, returned(f.body.as_deref()?)?)
         }
-        _ => return Some(outcome(sem, expr, None, kind, 0)),
+        _ => return Some(outcome(sem, expr, None, kind, 0, &mut 128)),
     };
     let [p] = params.items.as_slice() else {
         return None;
@@ -179,15 +204,27 @@ fn update(
         Some(stable(sem.scoping(), id)?),
         kind,
         0,
+        &mut 128,
     ))
 }
 
 impl State {
-    fn new(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<Self> {
-        let (invariant, initial_boolean) = constant(sem, expr)?;
+    fn new(sem: &Semantic<'_>, expr: Option<&Expression<'_>>) -> Option<Self> {
+        let (ty, booleans) = expr.map_or(("undefined", None), |e| {
+            outcome(sem, e, None, "unknown", 0, &mut 128)
+        });
+        if ty == "unknown" {
+            return None;
+        }
+        let initial_empty = matches!(ty, "null" | "undefined").then_some(ty);
         Some(Self {
-            invariant,
-            initial_boolean,
+            invariant: if initial_empty.is_some() {
+                "unknown"
+            } else {
+                ty
+            },
+            initial_boolean: booleans.map(|pair| pair[0]),
+            initial_empty,
             transitions: vec![],
         })
     }
@@ -215,13 +252,25 @@ impl State {
             if writes.is_empty() || writes.iter().all(|w| w.via.is_empty() && w.event.is_none()) {
                 continue;
             }
+            let empty = self.initial_empty;
+            if empty.is_some()
+                && self.invariant == "unknown"
+                && let Some(payload) = writes
+                    .iter()
+                    .map(|w| w.output)
+                    .find(|t| !matches!(*t, "unknown" | "null" | "undefined"))
+            {
+                self.invariant = payload;
+            }
             transition.output = writes
                 .iter()
                 .map(|w| w.output)
-                .find(|&ty| ty != "unknown" && ty != self.invariant)
+                .find(|&ty| ty != "unknown" && ty != self.invariant && Some(ty) != empty)
                 .unwrap_or_else(|| {
                     if writes.iter().all(|w| w.output == self.invariant) {
                         self.invariant
+                    } else if writes.iter().all(|w| Some(w.output) == empty) {
+                        writes[0].output
                     } else {
                         "unknown"
                     }
@@ -232,17 +281,46 @@ impl State {
         Ok(self.check(check.kind, Span::new(start, end)))
     }
 
-    fn check(self, kind: &'static str, span: Span) -> Check {
-        let mut result = if self
-            .transitions
-            .iter()
-            .any(|t| t.output != "unknown" && t.output != self.invariant)
+    fn check(mut self, kind: &'static str, span: Span) -> Check {
+        if self.invariant == "unknown"
+            && let Some(payload) = self
+                .transitions
+                .iter()
+                .map(|t| t.output)
+                .find(|ty| !matches!(*ty, "unknown" | "null" | "undefined"))
         {
-            Check::new(kind, "VIOLATED", "primitive_kind_change")
+            self.invariant = payload;
+        }
+        let structured =
+            matches!(self.invariant, "record" | "array") || self.initial_empty.is_some();
+        let mut result = if self.invariant == "unknown" {
+            Check::new(kind, "UNSUPPORTED", "unestablished_payload")
+        } else if self.transitions.iter().any(|t| {
+            t.output != "unknown"
+                && t.output != self.invariant
+                && Some(t.output) != self.initial_empty
+        }) {
+            Check::new(
+                kind,
+                "VIOLATED",
+                if structured {
+                    "state_kind_change"
+                } else {
+                    "primitive_kind_change"
+                },
+            )
         } else if self.transitions.iter().any(|t| t.output == "unknown") {
             Check::new(kind, "UNSUPPORTED", "unresolved_transition")
         } else {
-            Check::new(kind, "MODEL_CHECKED", "inductive_primitive_kind")
+            Check::new(
+                kind,
+                "MODEL_CHECKED",
+                if structured {
+                    "inductive_state_kind"
+                } else {
+                    "inductive_primitive_kind"
+                },
+            )
         };
         result.state = Some(self);
         result.span = Some([span.start, span.end]);
@@ -251,10 +329,12 @@ impl State {
 }
 
 fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
-    let [arg] = call.arguments.as_slice() else {
-        return None;
+    let initial = match call.arguments.as_slice() {
+        [] => None,
+        [arg] => Some(arg.as_expression()?),
+        _ => return None,
     };
-    let mut model = State::new(sem, arg.as_expression()?)?;
+    let mut model = State::new(sem, initial)?;
     let nodes = sem.nodes();
     let AstKind::VariableDeclarator(d) = nodes.parent_kind(call.node_id.get()) else {
         return None;
@@ -318,7 +398,7 @@ fn mutable(
     let writes = scope
         .get_resolved_references(symbol)
         .filter(|r| r.is_write());
-    let mut model = d.init.as_ref().and_then(|init| State::new(sem, init));
+    let mut model = State::new(sem, d.init.as_ref());
     let mut seen = false;
     for r in writes {
         seen = true;
@@ -326,7 +406,7 @@ fn mutable(
         let span = sem.nodes().kind(r.node_id()).span();
         let value = match sem.nodes().parent_kind(r.node_id()) {
             AstKind::AssignmentExpression(a) if a.left.span() == span => {
-                let rhs = outcome(sem, &a.right, Some(id.span.start), m.invariant, 0);
+                let rhs = outcome(sem, &a.right, Some(id.span.start), m.invariant, 0, &mut 128);
                 if a.operator.as_str() == "=" {
                     Some(rhs)
                 } else {
@@ -336,7 +416,12 @@ fn mutable(
                         .map(|op| (binary(op, m.invariant, rhs.0), None))
                 }
             }
-            AstKind::UpdateExpression(u) if u.argument.span() == span => Some(("number", None)),
+            AstKind::UpdateExpression(u)
+                if u.argument.span() == span
+                    && matches!(m.invariant, "number" | "boolean" | "string") =>
+            {
+                Some(("number", None))
+            }
             _ => None,
         };
         m.record(span, value);
@@ -359,6 +444,18 @@ pub(super) fn binding(sem: &Semantic<'_>, d: &VariableDeclarator<'_>) -> Option<
     };
     if v.kind != VariableDeclarationKind::Let {
         return None;
+    }
+    if d.init.is_none()
+        && matches!(
+            sem.nodes().parent_kind(v.node_id.get()),
+            AstKind::ForOfStatement(_) | AstKind::ForInStatement(_)
+        )
+    {
+        return sem
+            .scoping()
+            .get_resolved_references(id.symbol_id.get()?)
+            .any(oxc_semantic::Reference::is_write)
+            .then(|| Check::at("binding_state", "unmodeled_initializer", d.span));
     }
     mutable(sem, id, d)
 }

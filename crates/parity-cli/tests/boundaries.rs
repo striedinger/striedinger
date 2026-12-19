@@ -932,3 +932,235 @@ fn exhausted_callback_traversals_cannot_approve_a_partial_list_of_writes() {
     );
     assert_eq!(checks(&r, "hook_state")[0]["status"], "UNSUPPORTED");
 }
+
+#[test]
+fn optional_state_retains_its_own_empty_value_and_exactly_one_payload_kind() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        function assign(cb, x){cb(x)}
+        function run(x){
+            const [,a]=useState();a({id:x});a(undefined);
+            const [,b]=useState(null);b([x]);b(null);
+            const [,c]=useState(null);assign(c,1);c(null);
+            const [,d]=useState(null);d('message');d(false);
+            const [,e]=useState();e(0);e(null);
+            const [,f]=useState(null);f(null);
+            const [,g]=useState(null);g(x);g(null);
+            const [,h]=useState(0);h(null);
+            const [,j]=useState(null);j(1);j(prev=>prev+1);
+            const [,k]=useState();k(undefined);k(opaque());
+        }
+        ",
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 10);
+    for (i, (empty, kind)) in [
+        ("undefined", "record"),
+        ("null", "array"),
+        ("null", "number"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(hooks[i]["status"], "MODEL_CHECKED");
+        assert_eq!(hooks[i]["state"]["initial_empty"], *empty);
+        assert_eq!(hooks[i]["state"]["invariant"], *kind);
+    }
+    for i in [3, 4, 7] {
+        assert_eq!(hooks[i]["status"], "VIOLATED");
+    }
+    for i in [5, 6, 8, 9] {
+        assert_eq!(hooks[i]["status"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn empty_locals_do_not_establish_types_from_annotations_or_loop_bindings() {
+    let r = application(
+        r"
+        function run(xs,x:number,undefined,NaN){
+            let a;a=1;a=void 0;
+            let b=null;b={a};b=null;
+            let c;c=x;
+            let d=null;d=[];
+            let e;e=null;e=opaque();
+            let f=undefined;f=1;
+            let g=NaN;g=1;
+            for(let item of xs){item=1}
+            for(let name in xs){name=1}
+        }
+    ",
+        2,
+    );
+    let states = checks(&r, "binding_state");
+    assert!(states.len() >= 7);
+    assert_eq!(
+        states
+            .iter()
+            .filter(|c| c["status"] == "MODEL_CHECKED")
+            .count(),
+        3
+    );
+    for c in states.iter().skip(4) {
+        assert_eq!(c["status"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn outer_kind_is_inductive_without_inferring_mutable_fields_or_coercion_targets() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        function view(x) {
+            const [,a]=useState([]);a(old=>[...old,x]);
+            const [,b]=useState({x});b(old=>({...old,x}));
+            const [,c]=useState([]);c({});
+            const [,d]=useState({});d(x);
+            const [,e]=useState(0);e(-{valueOf(){return 1n}});
+            const rows=[x];const n=rows.length;
+            const [,f]=useState(n);f(x>>>0);
+            const [,g]=useState('');g(x&&'text');
+            const [,h]=useState('');h(null??'text');
+            const [,j]=useState(0);j(x.length);
+        }
+    ",
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 9);
+    assert_eq!(hooks[2]["reason"], "state_kind_change");
+    for i in [0, 1, 5, 7] {
+        assert_eq!(hooks[i]["status"], "MODEL_CHECKED");
+    }
+    for i in [3, 4, 6, 8] {
+        assert_eq!(hooks[i]["status"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn selection_follows_all_rows_of_the_correct_call_and_records_its_origin() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        function render(send,rows){return rows.map(row=>()=>send(row.code))}
+        function choose(send,rows){const hit=rows.find(r=>r.on); if(hit)send(hit.code)}
+        function run(x){
+            const [,a]=useState(0);render(a,[{code:1},{code:2}]);
+            const [,b]=useState(0);render(b,[{code:'1'},{code:'2'}]);
+            const [,c]=useState(0);render(c,[{code:1},{code:'2'}]);
+            const [,d]=useState(0);choose(d,[{code:1,on:x},{code:2,on:false}]);
+            const [,e]=useState(0);choose(e,[{code:1,on:x},{code:2}]);
+            const [,f]=useState(0);render(f,[{code:1},,{code:2}]);
+            const [,g]=useState(0);render(g,[{get code(){return 1}}]);
+            const [,h]=useState(0);render(h,[{code:1},...x]);
+            const [,j]=useState(0);render(j,x);
+        }
+    ",
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 9);
+    for (i, op) in [(0, "map"), (3, "find")] {
+        assert_eq!(hooks[i]["status"], "MODEL_CHECKED");
+        let evidence = &hooks[i]["state"]["transitions"][0]["dispatch"][0]["selection"];
+        assert_eq!(evidence["operation"], op);
+        assert_eq!(evidence["input"]["argument"], 1);
+        assert_eq!(evidence["length"], 2);
+        assert_eq!(evidence["field"], "code");
+    }
+    assert_eq!(hooks[1]["status"], "VIOLATED");
+    for i in [2, 4, 5, 6, 7, 8] {
+        assert_eq!(hooks[i]["status"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn collection_credit_requires_fresh_inputs_and_non_escaping_reads() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        function mutate(send,rows){rows.map(r=>{r.x='bad';send(r.x)})}
+        function leak(send,rows){rows.map(r=>{external(r);send(r.x)})}
+        function replace(send,rows){rows.push({x:'bad'});rows.map(r=>send(r.x))}
+        function alias(send,rows){const a=rows;rows.map(r=>send(r.x));return a}
+        function indirect(send,rows){rows.map(function f(r){external(f);send(r.x)})}
+        function receiver(send,rows){rows.map(r=>{r.method();send(r.x)})}
+        function selected(send,rows){const r=rows.find(x=>true); if(r){external(r);send(r.x)}}
+        function extra(send,rows){rows.map((r,i,a)=>{external(a);send(r.x)})}
+        function escape(send,rows){rows.map(function(r){external(arguments);send(r.x)})}
+        function missing(send,rows){const r=rows.find(x=>false);send(r?.x)}
+        function view(){
+            const [,a]=useState(0);mutate(a,[{x:1}]);
+            const [,b]=useState(0);leak(b,[{x:1}]);
+            const [,c]=useState(0);replace(c,[{x:1}]);
+            const [,d]=useState(0);alias(d,[{x:1}]);
+            const [,e]=useState(0);indirect(e,[{x:1}]);
+            const [,f]=useState(0);receiver(f,[{x:1,method:function(){this.x='bad'}}]);
+            const [,g]=useState(0);selected(g,[{x:1}]);
+            const [,h]=useState(0);extra(h,[{x:1}]);
+            const [,j]=useState(0);escape(j,[{x:1}]);
+            const [,k]=useState(0);missing(k,[{x:1}]);
+        }
+    ",
+        2,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 10);
+    assert!(hooks.iter().all(|h| h["status"] == "UNSUPPORTED"));
+}
+
+#[test]
+fn component_collections_require_the_event_policy_and_guarded_binding_links() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/row.tsx",
+            r"export function Picker({onSelect:send,items:rows}){
+            return rows.map(function render(row){return <button onClick={()=>send(row.key)}>{row.label}</button>})
+        }",
+        ),
+        (
+            "app/entry.tsx",
+            r"import {useState} from 'react'; import {Picker} from './row';
+        export function App(x){const [,send]=useState('');return <Picker items={[{key:'a',label:x},{key:'b',label:x}]} onSelect={send}/>}",
+        ),
+    ]);
+    let plain = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&plain, "hook_state")[0]["status"], "UNSUPPORTED");
+    let r = run(dir.path(), EVENTS, 2);
+    let hook = checks(&r, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED");
+    let write = &hook["state"]["transitions"][0]["dispatch"][0];
+    assert_eq!(write["selection"]["input"]["prop"], "items");
+    assert_eq!(write["via"][0]["provider"], "row.js");
+}
+
+#[test]
+fn collection_and_expression_limits_never_credit_a_prefix() {
+    let rows = "{n:1},".repeat(64);
+    let mut aliases = String::new();
+    for n in 1..=12 {
+        use std::fmt::Write;
+        write!(aliases, "const v{n}=v{};", n - 1).unwrap();
+    }
+    let r = application(
+        &format!(
+            "import {{useState}} from 'react';
+        function choose(cb,rows){{rows.map(item=>cb(item.n))}}
+        function run(){{
+            const v0=1;{aliases}
+            const [,a]=useState(0);choose(a,[{rows}]);
+            const [,b]=useState(0);choose(b,[{rows}{{n:'wrong'}}]);
+            const [,c]=useState(0);c(v12);
+        }}"
+        ),
+        2,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 3);
+    assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
+    assert_eq!(hooks[1]["status"], "UNSUPPORTED");
+    assert_eq!(hooks[2]["status"], "UNSUPPORTED");
+}
