@@ -13,7 +13,8 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     }
     let mut tree = Snapshot::worktree(root)?;
     report["snapshot"] = json!({"root":root,"sha256":identity(&tree),"files":tree.files.len(),"selection":"Git tracked and non-ignored untracked files"});
-    let compile = rest.first().is_some_and(|s| s == "--compiler");
+    let combined = rest.first().is_some_and(|s| s == "--application");
+    let compile = combined || rest.first().is_some_and(|s| s == "--compiler");
     let boundaries = rest.first().is_some_and(|s| s == "--boundaries");
     let mut rest = &rest[usize::from(compile || boundaries)..];
     if (compile || boundaries)
@@ -30,6 +31,23 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     }
     if boundaries {
         return compiled::boundaries(&tree, rest, report);
+    }
+    let mut reducers = std::collections::BTreeMap::new();
+    while combined
+        && let [flag, path, spec, remaining @ ..] = rest
+        && flag == "--boolean-reducer"
+    {
+        if [path, spec]
+            .iter()
+            .any(|s| s.is_empty() || s.starts_with("--"))
+            || reducers.len() >= 16
+            || reducers.insert(path.as_str(), spec.as_str()).is_some()
+        {
+            return Err(
+                "expected up to 16 distinct reducer source paths and specifications".into(),
+            );
+        }
+        rest = remaining;
     }
     let opts = super::flags(rest, false)?;
     let flags = parse_flags(&opts.rest, report)?;
@@ -59,10 +77,18 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         nullable: None,
     };
     if compile {
+        if combined {
+            compiled::policy(report);
+        }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(&tree, &emitted, report)?;
+        let project = compiled::analyze(&tree, &emitted, report, combined)?;
         let app = project.application(request.flags.intrinsics);
-        return assess(&tree, Some(&emitted), app, &request, report);
+        let result = assess(&tree, Some(&emitted), app, &request, report);
+        if combined {
+            compiled::reducers(&tree, &emitted, &reducers, request.flags.intrinsics, report);
+            compiled::combine(&project, report);
+        }
+        return result;
     }
     let sources = tree
         .files

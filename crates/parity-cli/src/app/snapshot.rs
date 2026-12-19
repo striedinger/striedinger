@@ -70,6 +70,10 @@ impl Snapshot {
         Ok(())
     }
 
+    pub(crate) fn root_manifest(&self) -> Option<&str> {
+        self.package.as_deref()
+    }
+
     pub(crate) fn manifests(&self) -> Result<BTreeMap<String, &str>> {
         let mut result = BTreeMap::new();
         result.insert(

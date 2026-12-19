@@ -1,6 +1,8 @@
 mod calls;
+mod framework;
 mod guards;
 mod packages;
+mod state;
 mod values;
 
 use super::{
@@ -34,7 +36,7 @@ pub struct BoundaryModule {
     pub factories: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Check {
     pub kind: &'static str,
     pub status: &'static str,
@@ -49,9 +51,19 @@ pub struct Check {
     request: Option<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     guards: Vec<[u32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<state::State>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    returns: Vec<(String, [u32; 2])>,
 }
 
 impl Check {
+    fn at(kind: &'static str, reason: &'static str, span: oxc_span::Span) -> Self {
+        let mut check = Self::new(kind, "UNSUPPORTED", reason);
+        check.span = Some([span.start, span.end]);
+        check
+    }
+
     fn new(kind: &'static str, status: &'static str, reason: &'static str) -> Self {
         Self {
             kind,
@@ -62,6 +74,8 @@ impl Check {
             argument: None,
             request: None,
             guards: Vec::new(),
+            state: None,
+            returns: Vec::new(),
         }
     }
 }
@@ -146,10 +160,17 @@ impl CompiledProject<'_> {
     }
 }
 
-fn collect(module: Module, source: &str, mut checks: Vec<Check>) -> BoundaryModule {
+fn collect(
+    mut module: Module,
+    source: &str,
+    mut checks: Vec<Check>,
+    profile: framework::Profile,
+) -> BoundaryModule {
     for (i, edge) in module.requests.iter().enumerate() {
         let mut check = if edge.kind == "module_url" {
             Check::new("module", "UNSUPPORTED", "module_url")
+        } else if let Some(reason) = profile.interface(edge) {
+            Check::new("module", "MODEL_CHECKED", reason)
         } else if edge.target.is_none() {
             if edge.specifier == "react/jsx-runtime"
                 && edge.kind == "import"
@@ -175,6 +196,9 @@ fn collect(module: Module, source: &str, mut checks: Vec<Check>) -> BoundaryModu
         };
         check.request = Some(i);
         checks.push(check);
+    }
+    if !checks.iter().any(|c| c.reason == "unresolved_or_external") {
+        module.barriers.remove("external_module");
     }
     for &reason in &module.barriers {
         if !matches!(
@@ -205,7 +229,38 @@ pub fn check_boundaries<'a>(
     files: &Files<'a>,
     manifests: &BTreeMap<String, &str>,
 ) -> Result<CompiledProject<'a>, String> {
+    analyze(config, files, manifests, None)
+}
+
+#[doc = "# Errors
+Requires the same manifest as `check_boundaries` and exact dependency versions for framework credit. The root manifest must match the workspace root when supplied."]
+pub fn check_application<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+) -> Result<CompiledProject<'a>, String> {
+    if !manifests.is_empty() && manifests.get("").copied() != root {
+        return Err("root manifest mismatch".into());
+    }
+    let profile = framework::Profile::new(root.unwrap_or("{}"))?;
+    analyze(config, files, manifests, Some(profile))
+}
+
+fn analyze<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    application: Option<framework::Profile>,
+) -> Result<CompiledProject<'a>, String> {
     let (aliases, source_extensions, inherited) = options(config)?;
+    if application.is_some()
+        && aliases
+            .keys()
+            .any(|k| "react".starts_with(k) || "next/dynamic".starts_with(k))
+    {
+        return Err("framework alias unsupported".into());
+    }
     let mut result = CompiledProject {
         sources: BTreeMap::new(),
         packages: packages::Packages::new(manifests)?,
@@ -243,6 +298,13 @@ pub fn check_boundaries<'a>(
             .stack_size(256 * 1024 * 1024)
             .spawn_scoped(scope, || {
                 let mut sites = Sites::default();
+                let profile = |path: &str| {
+                    if result.packages.owner(path) == Some("") {
+                        application.unwrap_or_default()
+                    } else {
+                        framework::Profile::default()
+                    }
+                };
                 let index = index_with(
                     files,
                     &Assets::new(),
@@ -257,7 +319,7 @@ pub fn check_boundaries<'a>(
                         {
                             module.barriers.insert("noncanonical_jsx_runtime");
                         }
-                        sites.add(path, sem, record)
+                        sites.add(path, sem, record, application.map(|_| profile(path)))
                     },
                 )?;
                 let mut budget = 1_000_000;
@@ -270,6 +332,7 @@ pub fn check_boundaries<'a>(
                         module,
                         files[&path].path,
                         checks.remove(&path).ok_or("missing boundary checks")?,
+                        profile(&path),
                     );
                     result.modules.insert(path, row);
                 }

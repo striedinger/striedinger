@@ -11,6 +11,7 @@ The command line is the integration interface for scripts, CI and coding agents.
 | `verify file.ts [--spec spec.ts] [--finite] [--nullable-field key]`  | Do supported calls return normally and satisfy the selected requirements?                              | [Correctness](correctness.md)                                      |
 | `verify --root directory [--spec spec.ts] [--finite]`                | Which linked worktree modules meet the selected requirements?                                          | [Correctness](correctness.md#scan-a-git-worktree)                  |
 | `verify --root DIR --compiler [--packages DIR] [--spec spec.ts]`     | Which emitted modules meet the selected scalar contract?                                               | [Compiler checks](boundaries.md)                                   |
+| `verify --root DIR --application [--packages DIR]`                   | Do exports, framework sites, state updates and selected reducers meet their contracts?                 | [Application contracts and options](application-contracts.md)      |
 | `verify --root DIR --boundaries [--packages DIR]`                    | Which local requests, JSX descriptors and selected parameter patterns meet their site contracts?       | [Boundary schema](../boundaries.schema.json)                       |
 | `refine old.ts new.ts --spec spec.ts`                                | Does the change satisfy the requirement and preserve protected inputs?                                 | [Correctness](correctness.md#check-a-repair)                       |
 | `model step.ts --spec spec.ts --boolean-actions [--infer] [--tasks]` | Does every reachable state satisfy the invariant and every stream reach the goal?                      | [Correctness](correctness.md#check-a-state-machine)                |
@@ -439,7 +440,7 @@ Use [`model`](correctness.md#check-a-state-machine) with `--emit-lean fresh.lean
 
 | Exit | Top-level status                           | Interpretation                                                                                                         |
 | ---- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| 0    | `MODEL_CHECKED`                            | For model, the graph closed and the obligations passed. For boundaries, all selected site checks passed.               |
+| 0    | `MODEL_CHECKED`                            | All required model, site or combined application obligations passed within the reported scope.                         |
 | 1    | `VIOLATED`                                 | A replayed contract witness or state trace violates the selected policy.                                               |
 | 0    | `SOLVER_VERIFIED`                          | Z3 found the difference query unsatisfiable in the reported model.                                                     |
 | 0    | `PROVEN_EQUIVALENT`                        | Check the method and scope. This can mean identical emitted bytes, a structural rule or a checked Lean theorem.        |

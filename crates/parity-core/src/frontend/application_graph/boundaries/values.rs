@@ -3,7 +3,9 @@ use crate::frontend::emitted_jsx::{fields, name};
 use oxc_ast::ast::{BindingPattern, Expression, FormalParameters};
 use oxc_semantic::Semantic;
 
+#[derive(Clone)]
 pub(super) enum Data {
+    Invocation(u32, Vec<Self>),
     Missing,
     Null,
     Primitive,
@@ -15,10 +17,25 @@ pub(super) enum Data {
 
 impl Data {
     pub fn lower(sem: &Semantic<'_>, expr: &Expression<'_>, depth: u8) -> Self {
+        Self::input(sem, expr, depth, false)
+    }
+    pub fn input(sem: &Semantic<'_>, expr: &Expression<'_>, depth: u8, flow: bool) -> Self {
         if depth >= 6 {
             return Self::Unknown;
         }
         match expr.without_parentheses() {
+            Expression::CallExpression(c) if flow && !c.optional && c.arguments.len() <= 16 => {
+                let Some(slot) = crate::frontend::emitted_jsx::read(sem.scoping(), &c.callee)
+                else {
+                    return Self::Unknown;
+                };
+                let args = c
+                    .arguments
+                    .iter()
+                    .map(|a| Some(Self::input(sem, a.as_expression()?, depth + 1, true)))
+                    .collect::<Option<Vec<_>>>();
+                args.map_or(Self::Unknown, |args| Self::Invocation(slot, args))
+            }
             Expression::NullLiteral(_) => Self::Null,
             Expression::Identifier(id)
                 if id.name == "undefined"
@@ -45,7 +62,7 @@ impl Data {
                 };
                 Self::Object(
                     map.into_iter()
-                        .map(|(k, v)| (k.to_owned(), Self::lower(sem, v, depth + 1)))
+                        .map(|(k, v)| (k.to_owned(), Self::input(sem, v, depth + 1, flow)))
                         .collect(),
                 )
             }
@@ -56,7 +73,7 @@ impl Data {
     fn nullish(&self) -> Option<bool> {
         match self {
             Self::Missing | Self::Null => Some(true),
-            Self::Unknown | Self::Guarded(_) => None,
+            Self::Invocation(..) | Self::Unknown | Self::Guarded(_) => None,
             _ => Some(false),
         }
     }
@@ -112,7 +129,7 @@ impl Data {
                     unknown
                 }
             }
-            Self::Unknown | Self::Guarded(_) => unknown,
+            Self::Invocation(..) | Self::Unknown | Self::Guarded(_) => unknown,
             _ => fail("malformed_raw_html"),
         }
     }

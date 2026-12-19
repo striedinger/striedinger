@@ -20,6 +20,8 @@ For structured state, call `contracts::programs` on each module and pass referen
 
 `check_boundaries(config, &files, &manifests)` takes optional root config text, a complete map keyed by emitted ESM path and a package manifest map. Each `ProjectFile` carries its original source path and **emitted** JavaScript text. Use an empty manifest map without packages. With packages, use the empty key for the app and `__packages__/NAME` keys for direct package directories, with JSON manifest text as values. Supply authenticated inputs and validate compiler provenance separately.
 
+Use `check_application(config, &files, &manifests, root_manifest)` to add the [application site checks](../../parity-cli/docs/application-contracts.md). Pass the root package manifest as optional JSON text. It must match the root entry when workspace manifests are supplied. The library returns site obligations. The CLI separately runs the scalar solver and selected reducer models before combining the verdicts.
+
 The resulting `CompiledProject` exposes `modules()` with checks, total call counts and factory counts. Serialize it for requests and byte ranges. Require at least one obligation and inspect every status before approving a boundary policy. Use `application(intrinsics)` to reuse the same resolution for scalar export obligations. [CLI semantics](../../parity-cli/docs/boundaries.md) specify the trusted runtime, exclusions and result units.
 
 ## Inspect a pair of emitted graphs
