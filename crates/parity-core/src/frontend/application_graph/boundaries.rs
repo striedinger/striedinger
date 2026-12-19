@@ -1,0 +1,282 @@
+mod calls;
+mod guards;
+mod packages;
+mod values;
+
+use super::{
+    ApplicationHost, Assets, BTreeMap, BTreeSet, Files, Module, Serialize, index_with, project,
+};
+use crate::{Application, Intrinsics, Language, ModuleSource};
+use calls::Sites;
+use serde_json::Value;
+use std::path::Path;
+
+#[derive(Serialize)]
+pub struct CompiledProject<'a> {
+    #[serde(skip)]
+    sources: BTreeMap<String, ModuleSource<'a>>,
+    aliases: BTreeMap<String, String>,
+    source_extensions: bool,
+    inherited: bool,
+    packages: packages::Packages,
+    modules: BTreeMap<String, BoundaryModule>,
+}
+
+#[derive(Serialize)]
+pub struct BoundaryModule {
+    source: String,
+    sha256: String,
+    requests: Vec<super::Edge>,
+    unresolved_bindings: Vec<[String; 2]>,
+    barriers: BTreeSet<&'static str>,
+    pub checks: Vec<Check>,
+    pub calls: usize,
+    pub factories: usize,
+}
+
+#[derive(Serialize)]
+pub struct Check {
+    pub kind: &'static str,
+    pub status: &'static str,
+    pub reason: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    span: Option<[u32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<(String, [u32; 2])>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    argument: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    guards: Vec<[u32; 2]>,
+}
+
+impl Check {
+    fn new(kind: &'static str, status: &'static str, reason: &'static str) -> Self {
+        Self {
+            kind,
+            status,
+            reason,
+            span: None,
+            provider: None,
+            argument: None,
+            request: None,
+            guards: Vec::new(),
+        }
+    }
+}
+
+impl<'a> CompiledProject<'a> {
+    #[must_use]
+    pub const fn modules(&self) -> &BTreeMap<String, BoundaryModule> {
+        &self.modules
+    }
+
+    #[must_use]
+    pub fn application(&self, intrinsics: Intrinsics) -> Application<'a> {
+        Application::linked(self.sources.clone(), intrinsics, |path, specifier| {
+            self.modules[path]
+                .requests
+                .iter()
+                .find(|r| r.kind == "import" && r.specifier == specifier)
+                .and_then(|edge| edge.target.clone())
+                .ok_or_else(|| format!("unresolved compiler import {specifier}"))
+        })
+    }
+}
+
+fn options(config: Option<&str>) -> Result<(BTreeMap<String, String>, bool, bool), String> {
+    let Some(text) = config else {
+        return Ok((BTreeMap::new(), false, false));
+    };
+    let config: Value =
+        serde_json::from_str(text).map_err(|e| format!("expected strict JSON tsconfig: {e}"))?;
+    let opts = &config["compilerOptions"];
+    let aliases = project::aliases(opts)?;
+    if aliases.keys().any(|k| "react/jsx-runtime".starts_with(k)) {
+        return Err("JSX runtime alias unsupported".into());
+    }
+    Ok((
+        aliases,
+        project::source_extensions(opts)?,
+        config.get("extends").is_some(),
+    ))
+}
+
+impl CompiledProject<'_> {
+    fn resolve(&self, files: &Files<'_>, path: &str, module: &mut Module) {
+        module.barriers.remove("unresolved_local");
+        module.barriers.remove("unsupported_external");
+        for edge in &mut module.requests {
+            if edge.kind == "module_url" {
+                continue;
+            }
+            let spec = &edge.specifier;
+            let local = spec.starts_with(['.', '/'])
+                || spec.starts_with("@/")
+                || self.aliases.keys().any(|prefix| spec.starts_with(prefix));
+            if local {
+                let root = self.packages.owner(path) == Some("");
+                edge.target = if root || spec.starts_with('.') {
+                    project::resolve(
+                        files,
+                        &self.aliases,
+                        path,
+                        spec,
+                        root && self.source_extensions,
+                    )
+                    .ok()
+                    .filter(|key| {
+                        self.packages.owner(path).is_some()
+                            && self.packages.owner(key) == self.packages.owner(path)
+                    })
+                } else {
+                    None
+                };
+                if edge.target.is_none() {
+                    module.barriers.insert("unresolved_local");
+                }
+            } else if spec != "react/jsx-runtime" {
+                edge.target = self.packages.resolve(files, path, spec);
+                if edge.target.is_none() {
+                    module.barriers.insert("external_module");
+                }
+            }
+        }
+    }
+}
+
+fn collect(module: Module, source: &str, mut checks: Vec<Check>) -> BoundaryModule {
+    for (i, edge) in module.requests.iter().enumerate() {
+        let mut check = if edge.kind == "module_url" {
+            Check::new("module", "UNSUPPORTED", "module_url")
+        } else if edge.target.is_none() {
+            if edge.specifier == "react/jsx-runtime"
+                && edge.kind == "import"
+                && module.inventory.jsx_factories > 0
+                && !module.barriers.contains("noncanonical_jsx_runtime")
+                && edge
+                    .names
+                    .iter()
+                    .all(|s| matches!(s.as_str(), "jsx" | "jsxs" | "Fragment"))
+            {
+                Check::new("module", "MODEL_CHECKED", "direct_jsx_runtime_bindings")
+            } else {
+                Check::new("module", "UNSUPPORTED", "unresolved_or_external")
+            }
+        } else if module
+            .unresolved_bindings
+            .iter()
+            .any(|[from, _]| *from == edge.specifier)
+        {
+            Check::new("module", "UNSUPPORTED", "missing_or_ambiguous_binding")
+        } else {
+            Check::new("module", "MODEL_CHECKED", "local_request")
+        };
+        check.request = Some(i);
+        checks.push(check);
+    }
+    for &reason in &module.barriers {
+        if !matches!(
+            reason,
+            "unresolved_local"
+                | "unresolved_binding"
+                | "external_module"
+                | "module_url_host_required"
+        ) {
+            checks.push(Check::new("module", "UNSUPPORTED", reason));
+        }
+    }
+    BoundaryModule {
+        source: source.to_owned(),
+        sha256: module.sha256,
+        requests: module.requests,
+        unresolved_bindings: module.unresolved_bindings,
+        barriers: module.barriers,
+        checks,
+        calls: module.inventory.calls,
+        factories: module.inventory.jsx_factories,
+    }
+}
+
+#[doc = "# Errors\nRequires the complete, unambiguous emitted ESM manifest with original source paths and a supported root resolution policy."]
+pub fn check_boundaries<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+) -> Result<CompiledProject<'a>, String> {
+    let (aliases, source_extensions, inherited) = options(config)?;
+    let mut result = CompiledProject {
+        sources: BTreeMap::new(),
+        packages: packages::Packages::new(manifests)?,
+        aliases,
+        source_extensions,
+        inherited,
+        modules: BTreeMap::new(),
+    };
+    for (key, file) in files {
+        if result.packages.owner(key).is_none() {
+            return Err(format!("no package manifest for {key}"));
+        }
+        let path = Path::new(file.path);
+        let ext = match path.extension().and_then(|v| v.to_str()) {
+            Some("mts" | "mjs") => "mjs",
+            Some("tsx" | "ts" | "js" | "jsx") => "js",
+            _ => return Err("invalid source extension".into()),
+        };
+        if path.with_extension(ext).to_str() != Some(key)
+            || file.path.ends_with(".d.ts")
+            || file.path.ends_with(".d.mts")
+        {
+            return Err("invalid emitted manifest path".into());
+        }
+        result.sources.insert(
+            key.clone(),
+            ModuleSource {
+                text: file.text.ok_or("missing emitted module")?,
+                language: Language::JavaScript,
+            },
+        );
+    }
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut sites = Sites::default();
+                let index = index_with(
+                    files,
+                    &Assets::new(),
+                    ApplicationHost::default(),
+                    |path, module, sem, record| {
+                        result.resolve(files, path, module);
+                        if module
+                            .requests
+                            .iter()
+                            .any(|r| r.specifier == "react/jsx-runtime")
+                            && !calls::valid_runtime(sem)
+                        {
+                            module.barriers.insert("noncanonical_jsx_runtime");
+                        }
+                        sites.add(path, sem, record)
+                    },
+                )?;
+                let mut budget = 1_000_000;
+                let mut checks = BTreeMap::new();
+                for path in index.keys() {
+                    checks.insert(path.clone(), sites.check(path, &index, &mut budget)?);
+                }
+                for (path, module) in index {
+                    let row = collect(
+                        module,
+                        files[&path].path,
+                        checks.remove(&path).ok_or("missing boundary checks")?,
+                    );
+                    result.modules.insert(path, row);
+                }
+                Ok(result)
+            })
+            .map_err(|e| e.to_string())?
+            .join()
+            .map_err(|_| "boundary analysis failed".to_owned())?
+    })
+}

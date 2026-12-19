@@ -1,5 +1,9 @@
 # Parity benchmarks
 
+## Compiler and boundary coverage
+
+Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
+
 ## Correctness checks
 
 Build the release CLI and run the [correctness benchmark](correctness.py) from the repository root with Git, Node, Z3 and the pinned Lean toolchain on PATH.

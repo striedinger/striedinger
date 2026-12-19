@@ -1,3 +1,4 @@
+mod compiled;
 use super::{Json, MODELED_INPUTS, Request, aggregate, json, parse_flags};
 use crate::app::{identity, snapshot::Snapshot};
 use std::{
@@ -10,6 +11,26 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if root.is_empty() || root.starts_with("--") {
         return Err("expected Git worktree root".into());
     }
+    let mut tree = Snapshot::worktree(root)?;
+    report["snapshot"] = json!({"root":root,"sha256":identity(&tree),"files":tree.files.len(),"selection":"Git tracked and non-ignored untracked files"});
+    let compile = rest.first().is_some_and(|s| s == "--compiler");
+    let boundaries = rest.first().is_some_and(|s| s == "--boundaries");
+    let mut rest = &rest[usize::from(compile || boundaries)..];
+    if (compile || boundaries)
+        && let [flag, path, remaining @ ..] = rest
+        && flag == "--packages"
+        && !path.is_empty()
+        && !path.starts_with("--")
+    {
+        let extra = Snapshot::worktree(path)?;
+        report["packages"] =
+            json!({"root":path,"sha256":identity(&extra),"files":extra.files.len()});
+        tree.attach_packages(extra)?;
+        rest = remaining;
+    }
+    if boundaries {
+        return compiled::boundaries(&tree, rest, report);
+    }
     let opts = super::flags(rest, false)?;
     let flags = parse_flags(&opts.rest, report)?;
     if opts.nullable.is_some() || flags.domains.is_some() {
@@ -19,10 +40,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .spec
         .map(|p| super::load(p, "specification", flags.intrinsics, report))
         .transpose()?;
-    let mut unused = specs
-        .iter()
-        .flat_map(|map| map.keys().cloned())
-        .collect::<std::collections::BTreeSet<_>>();
+
     let assumptions = report["assumptions"].as_array_mut().expect("assumptions");
     assumptions.push(json!(MODELED_INPUTS));
     assumptions.push(json!("Initialized stable declaration and helper bindings"));
@@ -32,14 +50,6 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     );
     report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Git snapshot, runtime path mapping, Oxc binding resolution and scalar import substitution"));
     report["resource_budget"]["analysis_start_deadline_seconds"] = json!(90);
-    let tree = Snapshot::worktree(root)?;
-    report["snapshot"] = json!({"root":root,"sha256":identity(&tree),"files":tree.files.len(),"selection":"Git tracked and non-ignored untracked files"});
-    let sources = tree
-        .files
-        .iter()
-        .filter_map(|(k, f)| Some((k.clone(), f.source().ok()?)))
-        .collect();
-    let mut app = parity_core::Application::new(sources, flags.intrinsics);
     report["policy"] = json!({"finite_number_required":opts.finite,"contracts_required":specs.is_some(),"resolution":"relative .js and .mjs imports with .ts and .mts mapped to emitted paths"});
     let request = Request {
         specs,
@@ -48,6 +58,33 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         finite: opts.finite,
         nullable: None,
     };
+    if compile {
+        let emitted = compiled::emit(&tree, report)?;
+        let project = compiled::analyze(&tree, &emitted, report)?;
+        let app = project.application(request.flags.intrinsics);
+        return assess(&tree, Some(&emitted), app, &request, report);
+    }
+    let sources = tree
+        .files
+        .iter()
+        .filter_map(|(k, f)| Some((k.clone(), f.source().ok()?)))
+        .collect();
+    let app = parity_core::Application::new(sources, request.flags.intrinsics);
+    assess(&tree, None, app, &request, report)
+}
+
+fn assess(
+    tree: &Snapshot,
+    emitted: Option<&Snapshot>,
+    mut app: parity_core::Application<'_>,
+    request: &Request<'_>,
+    report: &mut Json,
+) -> Result<(), String> {
+    let mut unused = request
+        .specs
+        .iter()
+        .flat_map(|map| map.keys().cloned())
+        .collect::<std::collections::BTreeSet<_>>();
     let start = Instant::now();
     let mut files = vec![];
     for (key, file) in &tree.files {
@@ -66,7 +103,16 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             if let Some(imports) = app.imports(key).filter(|edges| !edges.is_empty()) {
                 row["imports"] = json!(imports);
             }
-            let functions = file.source().and_then(|_| app.contract_exports(key));
+            let functions = if let Some(js) = emitted {
+                if let Some(output) = js.files.get(key) {
+                    row["emitted"] = json!({"path":key,"sha256":output.digest});
+                    app.contract_exports(key)
+                } else {
+                    Err("no executable compiler output".into())
+                }
+            } else {
+                file.source().and_then(|_| app.contract_exports(key))
+            };
             match functions {
                 Ok(functions) => {
                     for name in functions.keys() {

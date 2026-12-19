@@ -10,6 +10,10 @@ Run `parity verify file.ts` to check for reachable primitive throws in supported
 
 For scalar, record and array reducers, `parity model step.ts --spec progress.ts --boolean-actions` checks invariants and eventual progress. The [correctness walkthrough](docs/correctness.md) shows how to infer reachable values, reproduce a lost update across two tasks and independently check a finite graph in Lean.
 
+## Check one application
+
+Run `parity verify --root apps/web --boundaries --packages packages` to check local imports, JSX content and destructuring inputs across the app and its workspace packages. Run `parity verify --root apps/web --compiler` for scalar contracts against emitted JavaScript. The [application walkthrough](docs/boundaries.md) explains which obligations each command can discharge and how to reproduce a failing component input.
+
 ## Check a whole emitted tree
 
 Run `target/release/parity emission --application before after` to compare every original module and account for every candidate file. Use `--against REV --candidate REV --root path` in place of the directories for Git snapshots. This mode checks local imports, live bindings, selected effectful rewrites and unchanged assets under a fixed host and external packages. It blocks on unsupported changes. See the [worked examples, host assumptions and failure diagnostics](../parity-core/docs/application-graph.md) before using it as a gate. A successful check covers the pinned TypeScript output. Use `--artifacts old-build new-build` before the source arguments to require matching build directories too. You can also [require a signed build pair](docs/api.md#authenticate-a-build-pair) from a trusted builder. Framework transforms and deployments require separate validation.

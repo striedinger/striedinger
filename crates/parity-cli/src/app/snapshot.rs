@@ -55,6 +55,59 @@ pub(crate) struct Snapshot {
 }
 
 impl Snapshot {
+    pub(crate) fn attach_packages(&mut self, extra: Self) -> Result<()> {
+        if self.files.keys().any(|k| k.starts_with("__packages__/"))
+            || self.bytes + extra.bytes > MAX_TREE
+            || self.files.len() + extra.files.len() > MAX_FILES
+        {
+            return Err("workspace would collide or exceed snapshot limits".into());
+        }
+        self.bytes += extra.bytes;
+        for (key, mut file) in extra.files {
+            file.path = format!("__packages__/{}", file.path);
+            self.files.insert(format!("__packages__/{key}"), file);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn manifests(&self) -> Result<BTreeMap<String, &str>> {
+        let mut result = BTreeMap::new();
+        result.insert(
+            String::new(),
+            self.package
+                .as_deref()
+                .ok_or("expected root package.json")?,
+        );
+        for (key, file) in &self.files {
+            if let Some(dir) = key
+                .strip_suffix("/package.json")
+                .filter(|p| p.starts_with("__packages__/"))
+            {
+                result.insert(
+                    dir.to_owned(),
+                    file.auxiliary
+                        .as_deref()
+                        .ok_or("expected UTF-8 workspace manifest up to 64 KiB")?,
+                );
+            }
+        }
+        if result.len() == 1 {
+            return Err("no workspace manifests".into());
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn config(&self) -> Result<Option<&str>> {
+        self.files
+            .get("tsconfig.json")
+            .map(|file| {
+                file.auxiliary
+                    .as_deref()
+                    .ok_or_else(|| "expected UTF-8 tsconfig.json up to 64 KiB".to_string())
+            })
+            .transpose()
+    }
+
     pub fn project(&self, intrinsics: Intrinsics) -> Result<(Application<'_>, ProjectGraph)> {
         let config = self
             .files
@@ -103,7 +156,9 @@ impl Snapshot {
             Some("tsx" | "jsx") => path.with_extension("js"),
             _ => path.to_owned(),
         };
-        let auxiliary = if (name == "tsconfig.json" || matches!(ext, Some("tsx" | "jsx")))
+        let auxiliary = if (name == "tsconfig.json"
+            || name.ends_with("/package.json")
+            || matches!(ext, Some("tsx" | "jsx")))
             && data.len() <= 65536
         {
             std::str::from_utf8(&data).ok().map(str::to_owned)

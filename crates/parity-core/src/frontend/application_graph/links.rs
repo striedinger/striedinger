@@ -130,6 +130,28 @@ impl<'a> Search<'a> {
     }
 }
 
+pub(super) fn provider<'a>(
+    index: &'a Index,
+    path: &'a str,
+    name: &'a str,
+    budget: &mut usize,
+) -> Result<Option<(&'a str, &'a str)>, String> {
+    let mut search = Search {
+        index,
+        visited: BTreeSet::new(),
+        remaining: 256,
+        found: None,
+    };
+    let resolved = search.visit(path, name).is_some();
+    *budget = budget
+        .checked_sub(256 - search.remaining)
+        .ok_or("provider resolution budget exceeded")?;
+    Ok(match search.found {
+        Some((module, "", export)) if resolved => Some((module, export)),
+        _ => None,
+    })
+}
+
 pub(super) fn validate(index: &mut Index) -> Result<(), String> {
     let mut failed = Vec::new();
     let mut budget = 1_000_000usize;

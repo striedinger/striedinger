@@ -171,6 +171,8 @@ The linker resolves named and default imports through acyclic relative `.js` and
 
 The inventory includes tracked and non-ignored untracked JS, TS, MJS, MTS, JSX, TSX, CJS and CTS files. JSX, CommonJS, declarations, empty export sets and unsupported syntax block success. Other assets contribute to the snapshot hash only. A new file check cannot start after 90 seconds. File counts and nested export counts are separate. This mode excludes application startup, dynamic dispatch, UI behavior and business rules.
 
+To check the pinned TypeScript output, use `--compiler` immediately after the root. For import, JSX and argument obligations use `--boundaries`. See [how the two policies differ](boundaries.md).
+
 ## Read evidence and gaps
 
 Exit 0 requires every export to pass. Exit 1 reports a witnessed violation, potentially alongside unresolved work. Exit 2 indicates no confirmed violation and incomplete verification. Always inspect coverage. `UNSUPPORTED`, `TIMEOUT` and `INCONCLUSIVE` all block approval.
