@@ -925,7 +925,7 @@ fn bind_source(path: &str, expected: &SourceBinding) -> Result<(), String> {
     Ok(())
 }
 
-fn pinned_lean() -> Result<String, String> {
+pub(crate) fn pinned_lean() -> Result<String, String> {
     let installed = version("lean", &["--version"]);
     if !installed.starts_with("Lean (version 4.36.0,") {
         return Err("certificate requires the pinned Lean 4.36.0 toolchain".into());
@@ -1144,7 +1144,7 @@ fn describe_scope(certificate: &Certificate, result: &mut Json) {
         ]);
     }
 }
-fn run_lean(script: &str) -> Result<std::process::Output, String> {
+pub(crate) fn run_lean(script: &str) -> Result<std::process::Output, String> {
     let child = Command::new("timeout")
         .args(["20", "lean", "-M2048", "-T200000", "--stdin"])
         .env_remove("LEAN_PATH")
@@ -1155,7 +1155,7 @@ fn run_lean(script: &str) -> Result<std::process::Output, String> {
         .map_err(|error| format!("cannot start Lean: {error}"))?;
     feed(child, script)
 }
-fn audit(output: &std::process::Output, expected: &str) -> Result<(), String> {
+pub(crate) fn audit(output: &std::process::Output, expected: &str) -> Result<(), String> {
     let text = String::from_utf8_lossy(&output.stdout);
     if !output.status.success()
         || !output.stderr.is_empty()
@@ -1169,7 +1169,7 @@ fn audit(output: &std::process::Output, expected: &str) -> Result<(), String> {
     }
     Ok(())
 }
-fn read_bounded(path: &str, limit: u64) -> Result<String, String> {
+pub(crate) fn read_bounded(path: &str, limit: u64) -> Result<String, String> {
     let mut text = String::new();
     fs::File::open(path)
         .map_err(|error| error.to_string())?

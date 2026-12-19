@@ -2,7 +2,7 @@ use super::{Context, Env, Expr, Expression, expr, metrics};
 use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
 use serde::Serialize;
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Shape {
     Constant,

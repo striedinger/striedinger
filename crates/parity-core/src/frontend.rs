@@ -311,6 +311,7 @@ impl Draft {
 
 #[derive(Default)]
 struct State {
+    checks: Option<contracts::completion::Checks>,
     calls: usize,
     retained: usize,
     stack: Vec<String>,
@@ -500,11 +501,25 @@ fn lower_target(
     target: Target<'_>,
     imports: Option<&Imports>,
 ) -> Result<Draft, String> {
-    let draft = lower_completions(program, scoping, name, intrinsics, records, target, imports)?;
+    let draft = lower_completions(
+        program,
+        scoping,
+        name,
+        intrinsics,
+        Mode::Standard(records),
+        target,
+        imports,
+    )?;
     if draft.result.normal.is_some() {
         return Err("throw statements require correctness verification".into());
     }
     Ok(draft)
+}
+
+#[derive(Clone, Copy)]
+enum Mode<'a> {
+    Standard(bool),
+    Contract(Option<&'a str>),
 }
 
 fn lower_completions(
@@ -512,7 +527,7 @@ fn lower_completions(
     scoping: &Scoping,
     name: Option<&str>,
     intrinsics: Intrinsics,
-    records: bool,
+    mode: Mode<'_>,
     target: Target<'_>,
     imports: Option<&Imports>,
 ) -> Result<Draft, String> {
@@ -530,7 +545,7 @@ fn lower_completions(
     };
     let context = Context {
         intrinsics,
-        records,
+        records: matches!(mode, Mode::Standard(true)),
         body: &program.body,
         scoping,
         imports,
@@ -539,7 +554,18 @@ fn lower_completions(
     if let Some(name) = name {
         context.state.borrow_mut().stack.push(name.to_owned());
     }
-    let (arity, result) = lower_declaration(target, &context, None)?;
+    if let Mode::Contract(field) = mode {
+        let mut checks = contracts::completion::Checks::default();
+        checks.field = field.map(str::to_owned);
+        context.state.borrow_mut().checks = Some(checks);
+    }
+    let (mut arity, mut result) = lower_declaration(target, &context, None)?;
+    if let Some(checks) = context.state.borrow_mut().checks.as_mut() {
+        if checks.field.is_some() {
+            arity = 2;
+        }
+        checks.finish(&mut result, arity)?;
+    }
     Ok(Draft {
         arity,
         result,
@@ -623,9 +649,13 @@ fn lower_declaration(
     };
     let arity = params.items.len();
     if arguments.is_none() {
+        let nullable = context.nullable();
+        if nullable && arity != 1 {
+            return Err("nullable mode requires one receiver parameter".into());
+        }
         let mut state = context.state.borrow_mut();
         state.retained = arity;
-        state.reads = Reads::new(arity);
+        state.reads = Reads::new(if nullable { 2 } else { arity });
     }
     let env = parameters(params, context, arguments)?;
     let result = if let Some(expression) = expression {
@@ -769,7 +799,9 @@ impl Context<'_> {
                 .helpers
                 .insert(name.to_owned(), [span.start, span.end]);
         }
-        let (_, result) = lower_declaration(Target::Declaration(declaration), self, Some(args))?;
+        let (_, mut result) =
+            lower_declaration(Target::Declaration(declaration), self, Some(args))?;
+        self.propagate(&mut result)?;
         self.state.borrow_mut().stack.pop();
         let result = result.into_scalar()?;
         let (size, height) = metrics(&result);
@@ -894,6 +926,45 @@ fn decimal_power(binary: &oxc_ast::ast::BinaryExpression<'_>, intrinsics: Intrin
         && matches!(binary.left.without_parentheses(), Expression::NumericLiteral(n) if n.value.to_bits() == 10.0f64.to_bits())
 }
 
+fn member_read(
+    expression: &Expression<'_>,
+    env: &Env,
+    context: &Context<'_>,
+) -> Result<Expr, String> {
+    let intrinsics = context.intrinsics;
+    Ok(match expression {
+        Expression::StaticMemberExpression(member)
+            if intrinsics.numeric()
+                && !member.optional
+                && member.property.name == "NaN"
+                && matches!(&member.object, Expression::Identifier(id) if id.name == "Number") =>
+        {
+            Expr::Literal(Value::number(f64::NAN))
+        }
+        Expression::StaticMemberExpression(member) if context.nullable() => {
+            context.nullable_read(member, env)?
+        }
+        Expression::ChainExpression(chain) if context.nullable() => {
+            let ChainElement::StaticMemberExpression(member) = &chain.expression else {
+                return Err("only direct optional fields supported".into());
+            };
+            context.nullable_read(member, env)?
+        }
+        Expression::StaticMemberExpression(member) if context.records => {
+            context.field(member, env)?
+        }
+        Expression::ComputedMemberExpression(member) if context.records => {
+            context.index(member, env)?
+        }
+        Expression::ChainExpression(chain) if context.records => match &chain.expression {
+            ChainElement::StaticMemberExpression(member) => context.field(member, env)?,
+            ChainElement::ComputedMemberExpression(member) => context.index(member, env)?,
+            _ => return Err("only static optional reads supported".into()),
+        },
+        _ => return Err(format!("unsupported expression at {:?}", expression.span())),
+    })
+}
+
 fn expr(
     expression: &Expression<'_>,
     env: &Env,
@@ -920,27 +991,33 @@ fn expr(
                 .ok_or("unpaired surrogate in label")?;
             Expr::Literal(Value::String(text.to_owned().try_into()?))
         }
-        Expression::StaticMemberExpression(member)
-            if intrinsics.numeric()
-                && !member.optional
-                && member.property.name == "NaN"
-                && matches!(&member.object, Expression::Identifier(id) if id.name == "Number") =>
-        {
-            Expr::Literal(Value::number(f64::NAN))
-        }
-        Expression::StaticMemberExpression(member) if context.records => {
-            context.field(member, env)?
-        }
-        Expression::ComputedMemberExpression(member) if context.records => {
-            context.index(member, env)?
-        }
-        Expression::ChainExpression(chain) if context.records => match &chain.expression {
-            ChainElement::StaticMemberExpression(member) => context.field(member, env)?,
-            ChainElement::ComputedMemberExpression(member) => context.index(member, env)?,
-            _ => return Err("only static optional reads supported".into()),
-        },
+        Expression::StaticMemberExpression(_)
+        | Expression::ComputedMemberExpression(_)
+        | Expression::ChainExpression(_) => member_read(expression, env, context)?,
         Expression::NullLiteral(_) => Expr::Literal(Value::Null),
+        Expression::Identifier(_) if context.receiver(expression, env) => {
+            return Err("nullable receiver can only be read or checked for nullishness".into());
+        }
         Expression::Identifier(id) => identifier(id, env, context)?,
+        Expression::UnaryExpression(u)
+            if u.operator.as_str() == "!" && context.receiver(&u.argument, env) =>
+        {
+            contracts::completion::nullish(&Expr::Input(0))
+        }
+        Expression::BinaryExpression(binary)
+            if matches!(binary.operator.as_str(), "===" | "!==")
+                && context.receiver(&binary.left, env) =>
+        {
+            let right = child(&binary.right)?;
+            if !matches!(*right, Expr::Literal(Value::Null | Value::Undefined)) {
+                return Err("nullable receiver comparison requires null or undefined".into());
+            }
+            Expr::Binary(
+                BinaryOp::parse(binary.operator.as_str())?,
+                Box::new(Expr::Input(0)),
+                right,
+            )
+        }
         Expression::UnaryExpression(u) => {
             Expr::Unary(UnaryOp::parse(u.operator.as_str())?, child(&u.argument)?)
         }
@@ -961,17 +1038,7 @@ fn expr(
             let right = child(&binary.right)?;
             binary_expr(op, left, right, context)?
         }
-        Expression::LogicalExpression(binary) => {
-            let op = BinaryOp::parse(binary.operator.as_str())?;
-            let left = child(&binary.left)?;
-            let right = match op {
-                BinaryOp::And | BinaryOp::Or => {
-                    context.guarded(&left, op == BinaryOp::And, || child(&binary.right))?
-                }
-                _ => child(&binary.right)?,
-            };
-            Expr::Binary(op, left, right)
-        }
+        Expression::LogicalExpression(binary) => logical(binary, context, child)?,
         Expression::ConditionalExpression(choice) => {
             let test = child(&choice.test)?;
             let yes = context.guarded(&test, true, || child(&choice.consequent))?;
@@ -998,6 +1065,25 @@ fn expr(
         context.state.borrow_mut().reads.observe(&result);
     }
     Ok(result)
+}
+fn logical<'a>(
+    binary: &'a oxc_ast::ast::LogicalExpression<'a>,
+    context: &Context<'_>,
+    mut child: impl FnMut(&'a Expression<'a>) -> Result<Box<Expr>, String>,
+) -> Result<Expr, String> {
+    let op = BinaryOp::parse(binary.operator.as_str())?;
+    let left = child(&binary.left)?;
+    let right = match op {
+        BinaryOp::And | BinaryOp::Or => {
+            context.guarded(&left, op == BinaryOp::And, || child(&binary.right))?
+        }
+        BinaryOp::Coalesce if context.state.borrow().checks.is_some() => {
+            let test = contracts::completion::nullish(&left);
+            context.guarded(&test, true, || child(&binary.right))?
+        }
+        _ => child(&binary.right)?,
+    };
+    Ok(Expr::Binary(op, left, right))
 }
 fn binary_expr(
     op: BinaryOp,

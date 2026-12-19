@@ -1,3 +1,4 @@
+pub(super) mod completion;
 use super::{
     Expr, Function, Intrinsics, Language, Lowered, Target, Value, lower_completions,
     modules::{Binding, application::instantiate, exports, reassigned},
@@ -19,6 +20,29 @@ pub fn lower_exports(
     language: Language,
     intrinsics: Intrinsics,
 ) -> Result<Routines, String> {
+    lower_linked(source, language, intrinsics, None, None)
+}
+
+#[doc = "# Errors\nRejects invalid field names and modules outside the nullable receiver contract."]
+pub fn lower_nullable(
+    source: &str,
+    language: Language,
+    intrinsics: Intrinsics,
+    field: &str,
+) -> Result<Routines, String> {
+    if field.is_empty() || field.len() > 64 || field == "__proto__" {
+        return Err("invalid own field".into());
+    }
+    lower_linked(source, language, intrinsics, None, Some(field))
+}
+
+pub(super) fn lower_linked(
+    source: &str,
+    language: Language,
+    intrinsics: Intrinsics,
+    imports: Option<&super::Imports>,
+    field: Option<&str>,
+) -> Result<Routines, String> {
     with_module(source, language, false, |program, scope| {
         let names = exports(program)?;
         if names.is_empty() {
@@ -32,8 +56,15 @@ pub fn lower_exports(
                 Binding::Local(name) => (name, Target::Declaration(select(&program.body, name)?)),
                 Binding::Default(target) => ("default", target),
             };
-            let mut draft =
-                lower_completions(program, scope, Some(name), intrinsics, false, target, None)?;
+            let mut draft = lower_completions(
+                program,
+                scope,
+                Some(name),
+                intrinsics,
+                super::Mode::Contract(field),
+                target,
+                imports,
+            )?;
             let normal = draft
                 .result
                 .normal
@@ -216,3 +247,6 @@ impl Routine {
 
 mod transition;
 pub use transition::{Graph, MAX_STATES, Trace, explore};
+
+mod machine;
+pub use machine::{Configuration, Event, Machine, Program, StateGraph, programs};

@@ -474,6 +474,20 @@ impl<'a> Application<'a> {
     }
 
     #[doc = "# Errors\nRejects unresolved or cyclic imports and any unverified initialization."]
+    pub fn contract_exports(&mut self, path: &str) -> Result<crate::contracts::Routines, String> {
+        self.load(path, &mut Vec::new())?;
+        let source = self.sources[path];
+        let linked = self.links[path].as_ref().map_err(Clone::clone)?;
+        crate::contracts::lower_linked(
+            source.text,
+            source.language,
+            self.intrinsics,
+            Some(&linked.bindings),
+            None,
+        )
+    }
+
+    #[doc = "# Errors\nRejects unresolved or cyclic imports and any unverified initialization."]
     pub fn compare(
         &mut self,
         other: &mut Self,
