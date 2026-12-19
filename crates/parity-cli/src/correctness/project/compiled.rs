@@ -33,6 +33,7 @@ pub(super) fn analyze<'a>(
     tree: &'a Snapshot,
     emitted: &'a Snapshot,
     report: &mut Json,
+    combined: bool,
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -53,7 +54,11 @@ pub(super) fn analyze<'a>(
     } else {
         BTreeMap::new()
     };
-    let result = check_boundaries(tree.config()?, &files, &manifests)?;
+    let result = if combined {
+        parity_core::check_application(tree.config()?, &files, &manifests, tree.root_manifest())?
+    } else {
+        check_boundaries(tree.config()?, &files, &manifests)?
+    };
     report["policy"]["config_sha256"] = json!(tree.files.get("tsconfig.json").map(|f| &f.digest));
     Ok(result)
 }
@@ -112,7 +117,12 @@ pub(super) fn boundaries(
         return Err("boundary checks accept only --format json".into());
     }
     let emitted = emit(tree, report)?;
-    let result = analyze(tree, &emitted, report)?;
+    let result = analyze(tree, &emitted, report, false)?;
+    summarize(&result, report);
+    Ok(())
+}
+
+fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
     let mut totals = Counts::default();
     let mut by_kind = BTreeMap::<&str, Counts>::new();
     let mut reasons = BTreeMap::<&str, usize>::new();
@@ -142,5 +152,101 @@ pub(super) fn boundaries(
     );
     report["inventory"] = json!({"modules":result.modules().len(),"without_obligations":no_sites,"calls":calls,"jsx_factories":factories,"blockers":reasons});
     report["project"] = json!(result);
-    Ok(())
+}
+
+pub(super) fn policy(report: &mut Json) {
+    report["schema_version"] = json!("parity.application-contracts.v1");
+    report["mode"] = json!("application");
+    report["semantic_model"] = json!("compiled-application-contracts-v1");
+    report["scope"] = json!(
+        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and primitive state invariants. Each site is checked conditionally on reaching it."
+    );
+    report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","next":"16.5.0"},"surface":"client named React exports and Next dynamic default","jsx_runtime":"react/jsx-runtime"});
+    report["policy"]["state"] = json!(
+        "Literal-initialized primitive useState slots and assigned simple let bindings must retain their primitive kind after every modeled update."
+    );
+    report["assumptions"].as_array_mut().expect("array").extend([
+        json!("Exact root dependency pins denote the documented client interfaces. No server condition, mocking, aliases or loader overrides. React automatic runtime with plain data props, key removed, no defaultProps or injected inputs."),
+        json!("Stable intrinsic prototypes, array iterators and promises. Dynamic imports fulfill with non-thenable module namespaces and selected functions have no then or default overrides. Wrappers pass through props."),
+        json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
+    ]);
+    report["limitations"].as_array_mut().expect("array").push(json!("No proof of startup, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return summaries, transition abstraction and coverage aggregation"));
+    report["resource_budget"]["forwarding_steps"] = json!(12);
+    report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
+}
+
+pub(super) fn combine(project: &CompiledProject<'_>, report: &mut Json) {
+    let exports = report["status"].take();
+    let files = report["coverage"].take();
+    summarize(project, report);
+    let sites = if report["coverage"]["total"] == 0 {
+        json!("NOT_APPLICABLE")
+    } else {
+        report["status"].take()
+    };
+    let checks = report["coverage"].take();
+    report["coverage"] = json!({"files":files,"sites":checks});
+    let reducers = report["reducers"].as_array().expect("reducer list");
+    let state = if reducers.is_empty() {
+        "NOT_APPLICABLE"
+    } else {
+        super::aggregate(reducers, "MODEL_CHECKED")
+    };
+    let phases = json!({"exports":exports,"sites":sites,"reducers":state});
+    let results = phases.as_object().expect("phases");
+    let blocked = ["VIOLATED", "TIMEOUT", "INCONCLUSIVE", "UNSUPPORTED"]
+        .into_iter()
+        .find(|&s| results.values().any(|r| r == s));
+    report["status"] = json!(blocked.unwrap_or_else(|| {
+        if exports == "SOLVER_VERIFIED"
+            && [sites.as_str(), Some(state)]
+                .iter()
+                .all(|s| matches!(s, Some("MODEL_CHECKED" | "NOT_APPLICABLE")))
+        {
+            "MODEL_CHECKED"
+        } else {
+            "INCONCLUSIVE"
+        }
+    }));
+    report["phases"] = phases;
+}
+
+pub(super) fn reducers(
+    tree: &Snapshot,
+    emitted: &Snapshot,
+    selected: &BTreeMap<&str, &str>,
+    intrinsics: parity_core::Intrinsics,
+    report: &mut Json,
+) {
+    let mut rows = vec![];
+    if !selected.is_empty() {
+        report["policy"]["boolean_reducers"] = json!(selected);
+        report["resource_budget"]["states"] = json!(parity_core::contracts::MAX_STATES);
+        report["assumptions"].as_array_mut().expect("array").push(json!("Selected reducer modules run independently from the specified initializer on all infinite Boolean event streams without fairness, alias observations, getters or proxies."));
+        report["trusted_computing_base"]
+            .as_array_mut()
+            .expect("array")
+            .push(json!(
+                "Reducer lowering, state graph closure, Node replay and temporal fixed point"
+            ));
+    }
+    for (&source, &spec) in selected {
+        let mut row = json!({"source":source,"spec":spec,"tool_versions":report["tool_versions"],"status":"UNSUPPORTED"});
+        let result = (|| {
+            let (key, _) = tree
+                .files
+                .iter()
+                .find(|(_, file)| file.path == source)
+                .ok_or("missing reducer source")?;
+            let output = emitted.files.get(key).ok_or("missing emitted reducer")?;
+            row["emitted"] = json!({"path":key,"sha256":output.digest});
+            super::super::model::reducer(output.source()?.text, spec, intrinsics, &mut row)
+        })();
+        if let Err(e) = result {
+            row["diagnostic"] = json!(e);
+        }
+        rows.push(row);
+    }
+    report["reducers"] = Json::Array(rows);
 }

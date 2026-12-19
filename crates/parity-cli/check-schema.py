@@ -320,3 +320,63 @@ with tempfile.TemporaryDirectory() as root:
             del report["project"]["modules"]["view.js"]["checks"][0]["span"]
             if boundaries.is_valid(report):
                 raise RuntimeError("missing JSX evidence was accepted")
+
+combined_schema = json.loads((directory / "application-contracts.schema.json").read_text())
+Draft202012Validator.check_schema(combined_schema)
+combined = Draft202012Validator(combined_schema)
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp) / "app"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", root], check=True)
+    spec = Path(temp) / "contract.ts"
+    spec.write_text("export const initial_step=()=>false; export const eventually_step=s=>s;")
+    for step, code in [("!s", 0), ("s", 1), ("opaque(s)", 2)]:
+        (root / "step.ts").write_text(f"export const step=(s,event)=>{step};")
+        out = subprocess.run([cli, "verify", "--root", root, "--application",
+                              "--boolean-reducer", "step.ts", spec], capture_output=True, timeout=90)
+        report = json.loads(out.stdout)
+        combined.validate(report)
+        if out.returncode != code:
+            raise RuntimeError(report)
+        if code == 0:
+            del report["reducers"][0]["entries"][0]["graph"]
+        else:
+            report["status"] = "MODEL_CHECKED"
+        if combined.is_valid(report):
+            raise RuntimeError("incomplete application evidence was accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    updates = ["x", "!x", "x+1", "x+'a'", "x*2", "x===false", "x?1:2", "x?true:null",
+               "typeof x", "+x", "x-0", "~x", "null", "void x", "x||0", "x&&false"]
+    initial = ["false", "true", "0", "1", "''", "'a'"]
+    cases = [(start, update) for start in initial for update in updates]
+    functions = [
+        f"function f{i}(){{const [,set]=useState({start});set(x=>{update})}}"
+        for i, (start, update) in enumerate(cases)
+    ]
+    (root / "hooks.ts").write_text("import {useState} from 'react';\n" + "\n".join(functions))
+    expressions = [f"typeof ((x=>{update})({start}))" for start, update in cases]
+    oracle = subprocess.run(["node", "-e", "console.log(JSON.stringify([" + ",".join(expressions) + "]))"],
+                            check=True, capture_output=True, timeout=10)
+    out = subprocess.run([cli, "verify", "--root", root, "--application"], capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    checks = sorted((c for c in report["project"]["modules"]["hooks.js"]["checks"]
+                     if c["kind"] == "hook_state"), key=lambda c: c["span"])
+    if len(checks) != len(cases) or out.returncode != 1:
+        raise RuntimeError("state fixture inventory mismatch")
+    for check, expected, case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
+        state = check["state"]
+        transition, = state["transitions"]
+        if case[1] in ("x?true:null", "x||0", "x&&false"):
+            if check["status"] != "UNSUPPORTED":
+                raise RuntimeError((case, check))
+            continue
+        if case[1] == "null":
+            expected = "null"
+        status = "MODEL_CHECKED" if expected == state["invariant"] else "VIOLATED"
+        if check["status"] != status or transition["output"] != expected:
+            raise RuntimeError((case, check, expected))

@@ -1,7 +1,12 @@
+mod flow;
 use super::super::{Index, links};
 use super::{
     BTreeMap, Check,
     values::{Data, Signature},
+};
+use super::{
+    framework::{self, Loader, Profile, returned},
+    state,
 };
 use crate::frontend::emitted_jsx::{imported, read, stable};
 use oxc_ast::{
@@ -22,6 +27,11 @@ pub(super) struct Sites {
 
 #[derive(Default)]
 struct Bindings {
+    profile: Option<Profile>,
+    extra: Vec<Check>,
+    wrappers: BTreeMap<u32, usize>,
+    loaders: Vec<(Span, Loader)>,
+    returns: BTreeMap<u32, (usize, flow::Summary)>,
     functions: BTreeMap<u32, ([u32; 2], Signature)>,
     imports: BTreeMap<u32, (String, String)>,
     exports: BTreeMap<String, u32>,
@@ -60,7 +70,7 @@ fn tag(sem: &Semantic<'_>, expr: &Expression<'_>) -> Target {
 }
 
 impl Call {
-    fn lower(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Self> {
+    fn lower(sem: &Semantic<'_>, call: &CallExpression<'_>, flow: bool) -> Option<Self> {
         let span = bytes(call.span);
         if matches!(
             imported(sem, &call.callee),
@@ -75,7 +85,7 @@ impl Call {
                 && matches!(call.arguments.len(), 2 | 3)
                 && call.arguments.iter().all(|a| a.as_expression().is_some())
             {
-                let mut props = Data::lower(sem, call.arguments[1].as_expression()?, 0);
+                let mut props = Data::input(sem, call.arguments[1].as_expression()?, 0, flow);
                 if let Data::Object(map) = &mut props {
                     map.remove("key");
                 }
@@ -94,7 +104,7 @@ impl Call {
         let args = if call.arguments.len() <= 16 {
             call.arguments
                 .iter()
-                .map(|arg| Some(Data::lower(sem, arg.as_expression()?, 0)))
+                .map(|arg| Some(Data::input(sem, arg.as_expression()?, 0, flow)))
                 .collect()
         } else {
             None
@@ -156,6 +166,101 @@ pub(super) fn valid_runtime(sem: &Semantic<'_>) -> bool {
 }
 
 impl Bindings {
+    fn framework(&mut self, sem: &Semantic<'_>, profile: Profile) {
+        let scope = sem.scoping();
+        for node in sem.nodes().iter() {
+            match node.kind() {
+                AstKind::VariableDeclarator(d) => {
+                    if let Some(check) = state::binding(sem, d) {
+                        self.extra.push(check);
+                    }
+                }
+                AstKind::ImportDeclaration(d) if d.phase.is_none() && d.with_clause.is_none() => {
+                    let Some(from) = d.source.value.as_str() else {
+                        continue;
+                    };
+                    for spec in d.specifiers.iter().flatten() {
+                        let (binding, name) = match spec {
+                            ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                                (&s.local, s.imported.name().as_str())
+                            }
+                            ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => {
+                                (&s.local, "default")
+                            }
+                            ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => continue,
+                        };
+                        let next = from == "next/dynamic" && name == "default" && profile.next;
+                        let react = from == "react" && profile.react;
+                        if !(next
+                            || react
+                                && matches!(
+                                    name,
+                                    "useState"
+                                        | "useReducer"
+                                        | "lazy"
+                                        | "useOptimistic"
+                                        | "useActionState"
+                                ))
+                        {
+                            continue;
+                        }
+                        let kind = if next || name == "lazy" {
+                            "loader"
+                        } else {
+                            "hook_state"
+                        };
+                        let Some(id) = binding.symbol_id.get() else {
+                            continue;
+                        };
+                        let immutable = stable(scope, binding).is_some();
+                        for r in scope.get_resolved_references(id) {
+                            let nodes = sem.nodes();
+                            let span = nodes.kind(r.node_id()).span();
+                            let call = match nodes.parent_kind(r.node_id()) {
+                                AstKind::CallExpression(c)
+                                    if c.callee.span() == span && immutable =>
+                                {
+                                    c
+                                }
+                                _ => {
+                                    self.extra.push(Check::at(
+                                        kind,
+                                        "indirect_framework_reference",
+                                        span,
+                                    ));
+                                    continue;
+                                }
+                            };
+                            if name == "useState" {
+                                self.extra.push(state::hook(sem, call));
+                            } else if kind == "loader" {
+                                if let Some(loader) = framework::loader(sem, call, next) {
+                                    if let Some(slot) = framework::binding(sem, call) {
+                                        self.wrappers.insert(slot, self.loaders.len());
+                                    }
+                                    self.loaders.push((call.span, loader));
+                                } else {
+                                    self.extra.push(Check::at(
+                                        kind,
+                                        "unsupported_loader",
+                                        call.span,
+                                    ));
+                                }
+                            } else {
+                                self.extra.push(Check::at(
+                                    kind,
+                                    "unsupported_state_protocol",
+                                    call.span,
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+
     fn function(
         &mut self,
         sem: &Semantic<'_>,
@@ -208,6 +313,14 @@ impl Bindings {
                 AstKind::Function(f) if f.is_declaration() && !f.generator => {
                     if let Some(slot) = f.id.as_ref().and_then(|id| stable(scope, id)) {
                         self.function(sem, slot, f.span, &f.params);
+                        if !f.r#async {
+                            self.summary(
+                                sem,
+                                slot,
+                                &f.params,
+                                f.body.as_deref().and_then(returned),
+                            );
+                        }
                     }
                 }
                 AstKind::VariableDeclarator(d) if matches!(sem.nodes().parent_kind(node.id()),AstKind::VariableDeclaration(v) if v.kind==oxc_ast::ast::VariableDeclarationKind::Const) =>
@@ -221,15 +334,32 @@ impl Bindings {
                     match d.init.as_ref().map(Expression::without_parentheses) {
                         Some(Expression::ArrowFunctionExpression(f)) => {
                             self.function(sem, slot, f.span, &f.params);
+                            if !f.r#async {
+                                self.summary(
+                                    sem,
+                                    slot,
+                                    &f.params,
+                                    f.get_expression()
+                                        .or_else(|| f.get_function_body().and_then(returned)),
+                                );
+                            }
                         }
                         Some(Expression::FunctionExpression(f)) if !f.generator => {
                             self.function(sem, slot, f.span, &f.params);
+                            if !f.r#async {
+                                self.summary(
+                                    sem,
+                                    slot,
+                                    &f.params,
+                                    f.body.as_deref().and_then(returned),
+                                );
+                            }
                         }
                         _ => (),
                     }
                 }
                 AstKind::CallExpression(c) => {
-                    if let Some(site) = Call::lower(sem, c) {
+                    if let Some(site) = Call::lower(sem, c, self.profile.is_some()) {
                         self.calls.push(site);
                     }
                 }
@@ -245,8 +375,15 @@ impl Sites {
         path: &str,
         sem: &Semantic<'_>,
         record: &ModuleRecord<'_>,
+        profile: Option<Profile>,
     ) -> Result<(), String> {
-        let mut bindings = Bindings::default();
+        let mut bindings = Bindings {
+            profile,
+            ..Bindings::default()
+        };
+        if let Some(p) = profile {
+            bindings.framework(sem, p);
+        }
         bindings.scan(sem, record);
         self.count += bindings.calls.len();
         if self.count > 250_000 {
@@ -264,7 +401,7 @@ impl Sites {
         budget: &mut usize,
     ) -> Result<Option<(&'a str, u32)>, String> {
         let m = &self.modules[path];
-        if m.functions.contains_key(&slot) {
+        if m.functions.contains_key(&slot) || m.wrappers.contains_key(&slot) {
             return Ok(Some((path, slot)));
         }
         let Some((from, name)) = m.imports.get(&slot) else {
@@ -285,6 +422,34 @@ impl Sites {
             .exports
             .get(export)
             .map(|&slot| (provider, slot)))
+    }
+
+    fn loaded<'a>(
+        &'a self,
+        path: &str,
+        loader: &'a Loader,
+        index: &'a Index,
+        budget: &mut usize,
+    ) -> Result<Option<(&'a str, u32)>, String> {
+        let Some(target) = index[path]
+            .requests
+            .iter()
+            .find(|r| r.kind == "dynamic" && r.specifier == loader.from)
+            .and_then(|r| r.target.as_deref())
+        else {
+            return Ok(None);
+        };
+        if !index[target].exports.excludes_then() {
+            return Ok(None);
+        }
+        let Some((provider, export)) = links::provider(index, target, &loader.name, budget)? else {
+            return Ok(None);
+        };
+        let m = &self.modules[provider];
+        Ok(m.exports
+            .get(export)
+            .filter(|slot| m.functions.contains_key(slot))
+            .map(|slot| (provider, *slot)))
     }
 
     fn evaluate(
@@ -323,27 +488,70 @@ impl Sites {
             Target::Unknown => return Ok(Some(unknown("dynamic_tag"))),
             Target::Slot(slot) => *slot,
         };
-        let target = self
-            .locate(path, slot, index, budget)?
-            .and_then(|(provider, id)| {
-                self.modules[provider]
-                    .functions
-                    .get(&id)
-                    .map(|signature| (provider, signature))
-            });
+        if site.jsx
+            && self.modules[path].profile.is_some_and(|p| p.react)
+            && let Some((from, name)) = self.modules[path].imports.get(&slot)
+            && from == "react"
+            && matches!(name.as_str(), "Fragment" | "Suspense" | "StrictMode")
+        {
+            let known = site
+                .args
+                .as_ref()
+                .is_some_and(|a| matches!(a[0], Data::Object(_)));
+            return Ok(Some(if known {
+                Check::new("jsx_builtin", "MODEL_CHECKED", "react_data_config")
+            } else {
+                Check::new("jsx_builtin", "UNSUPPORTED", "unknown_component_config")
+            }));
+        }
+        let mut location = self.locate(path, slot, index, budget)?;
+        if site.jsx
+            && let Some((owner, id)) = location
+            && let Some(wrapper) = self.modules[owner].wrappers.get(&id)
+        {
+            location = self.loaded(
+                owner,
+                &self.modules[owner].loaders[*wrapper].1,
+                index,
+                budget,
+            )?;
+        }
+        let target = location.and_then(|(provider, id)| {
+            self.modules[provider]
+                .functions
+                .get(&id)
+                .map(|s| (provider, s))
+        });
         let Some((provider, (span, signature))) = target else {
             return Ok(site.jsx.then(|| unknown("unknown_component")));
         };
         if !site.jsx && !signature.destructures() {
             return Ok(None);
         }
-        let mut result = match &site.args {
+        let mut trace = vec![];
+        let mut inputs = None;
+        if self.modules[path].profile.is_some()
+            && let Some(args) = &site.args
+        {
+            let mut values = args.clone();
+            for v in &mut values {
+                self.propagate(path, v, index, budget, &mut trace)?;
+            }
+            if site.jsx
+                && let Data::Object(map) = &mut values[0]
+            {
+                map.remove("key");
+            }
+            inputs = Some(values);
+        }
+        let mut result = match inputs.as_ref().or(site.args.as_ref()) {
             None => unknown("spread_or_unsupported_arity"),
             Some(args) if site.jsx && !matches!(args[0], Data::Object(_)) => {
                 unknown("unknown_component_config")
             }
             Some(args) => signature.check(kind, args),
         };
+        result.returns = trace;
         result.provider = Some((provider.to_owned(), *span));
         Ok(Some(result))
     }
@@ -354,7 +562,17 @@ impl Sites {
         index: &Index,
         budget: &mut usize,
     ) -> Result<Vec<Check>, String> {
-        let mut out = vec![];
+        let mut out = self.modules[path].extra.clone();
+        for (span, loader) in &self.modules[path].loaders {
+            let mut check = Check::at("loader", "unknown_loader_export", *span);
+            if let Some((provider, id)) = self.loaded(path, loader, index, budget)? {
+                check.status = "MODEL_CHECKED";
+                check.reason = "resolved_function_export";
+                check.provider =
+                    Some((provider.to_owned(), self.modules[provider].functions[&id].0));
+            }
+            out.push(check);
+        }
         let mut factories = 0;
         for call in &self.modules[path].calls {
             if let Some(mut check) = self.evaluate(path, call, index, budget)? {

@@ -14,6 +14,14 @@ pub(super) struct Exports {
     targets: BTreeMap<String, usize>,
 }
 
+impl Exports {
+    pub(super) fn excludes_then(&self) -> bool {
+        self.stars.is_empty()
+            && !self.locals.contains("then")
+            && !self.forwards.contains_key("then")
+    }
+}
+
 impl Module {
     pub(super) fn bindings(&mut self, record: &ModuleRecord<'_>) -> Result<(), String> {
         let mut required = BTreeMap::<&str, BTreeSet<&str>>::new();

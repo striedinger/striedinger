@@ -31,7 +31,9 @@ fn run(root: &Path, args: &[&str], code: i32) -> Value {
     assert_eq!(out.status.code(), Some(code), "{r}");
     assert_eq!(
         r["schema_version"],
-        if args[0] == "--compiler" {
+        if args[0] == "--application" {
+            "parity.application-contracts.v1"
+        } else if args[0] == "--compiler" {
             "parity.correctness.v1"
         } else {
             "parity.boundaries.v1"
@@ -333,4 +335,295 @@ fn reports_are_deterministic_and_no_user_module_runs() {
     }
     assert_eq!(a["inventory"]["jsx_factories"], 1);
     assert_eq!(a["coverage"]["violated"], 1);
+}
+
+const PINS: &str = r#"{"name":"test","dependencies":{"react":"19.3.1","next":"16.5.0"}}"#;
+
+fn application(body: &str, code: i32) -> Value {
+    let dir = tree(&[("app/package.json", PINS), ("app/entry.tsx", body)]);
+    run(dir.path(), &["--application"], code)
+}
+
+fn checks<'a>(r: &'a Value, kind: &str) -> Vec<&'a Value> {
+    r["project"]["modules"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|m| m["checks"].as_array().unwrap())
+        .filter(|c| c["kind"] == kind)
+        .collect()
+}
+
+#[test]
+fn application_checks_progress_and_normal_return_on_one_snapshot() {
+    let dir = tree(&[
+        (
+            "app/toggle.ts",
+            "export function step(s,event){return event ? !s : s;}",
+        ),
+        (
+            "goal.ts",
+            "export const initial_step=()=>false; export const eventually_step=s=>s;",
+        ),
+    ]);
+    let args = ["--application", "--boolean-reducer", "toggle.ts", "goal.ts"];
+    let bad = run(dir.path(), &args, 1);
+    assert_eq!(bad["phases"]["exports"], "SOLVER_VERIFIED");
+    assert_eq!(bad["phases"]["reducers"], "VIOLATED");
+    assert!(bad["reducers"][0]["entries"][0]["graph"]["violation"].is_object());
+    fs::write(
+        dir.path().join("app/toggle.ts"),
+        "export function step(s,event){return !s;}",
+    )
+    .unwrap();
+    let good = run(dir.path(), &args, 0);
+    assert_eq!(good["reducers"][0]["emitted"], good["files"][0]["emitted"]);
+    assert_eq!(good["phases"]["sites"], "NOT_APPLICABLE");
+    assert_eq!(good["status"], "MODEL_CHECKED");
+    assert_ne!(bad["emitted_snapshot"], good["emitted_snapshot"]);
+    fs::write(
+        dir.path().join("goal.ts"),
+        "export const initial_step=()=>false; export const invariant_step=s=>!s;",
+    )
+    .unwrap();
+    let invariant = run(dir.path(), &args, 1);
+    assert_eq!(invariant["phases"]["reducers"], "VIOLATED");
+    assert_eq!(invariant["emitted_snapshot"], good["emitted_snapshot"]);
+    run(
+        dir.path(),
+        &[
+            "--application",
+            "--boolean-reducer",
+            "missing.ts",
+            "goal.ts",
+        ],
+        2,
+    );
+}
+
+#[test]
+fn loader_connects_named_export_and_forwards_jsx_properties() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/view.tsx",
+            "export function View({user:{name}}){return <b>{name}</b>}",
+        ),
+        (
+            "app/wrapper.ts",
+            "import create from 'next/dynamic'; export const Lazy=create(async function(){const m=await import('./view'); return m.View;});",
+        ),
+        (
+            "app/entry.tsx",
+            "import {Lazy as Card} from './wrapper';export const render=()=> <Card user={null}/>;",
+        ),
+    ]);
+    let bad = run(dir.path(), &["--application"], 1);
+    assert_eq!(checks(&bad, "loader")[0]["provider"][0], "view.js");
+    assert_eq!(
+        checks(&bad, "jsx_component")[0]["reason"],
+        "nullish_destructuring"
+    );
+    fs::write(
+        dir.path().join("app/entry.tsx"),
+        "import {Lazy} from './wrapper';export const render=()=> <Lazy user={{name:'A'}}/>;",
+    )
+    .unwrap();
+    let good = run(dir.path(), &["--application"], 2);
+    assert_eq!(good["phases"]["sites"], "MODEL_CHECKED");
+    assert_eq!(good["phases"]["exports"], "UNSUPPORTED");
+    fs::write(
+        dir.path().join("app/view.tsx"),
+        "export const Other=()=>null;",
+    )
+    .unwrap();
+    reason(
+        &run(dir.path(), &["--application"], 2),
+        "unknown_loader_export",
+    );
+    fs::write(
+        dir.path().join("app/package.json"),
+        PINS.replace("16.5.0", "^16.5.0"),
+    )
+    .unwrap();
+    let drift = run(dir.path(), &["--application"], 2);
+    reason(&drift, "unresolved_or_external");
+    assert_eq!(checks(&drift, "loader").len(), 0);
+}
+
+#[test]
+fn react_lazy_requires_default_and_rejects_noncanonical_loaders() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/page.tsx",
+            "export default function Page(){return <i/>}",
+        ),
+        (
+            "app/entry.tsx",
+            "import {lazy as load,Suspense} from 'react'; const L=load(()=>import('./page'));export const app=()=> <Suspense><L/></Suspense>;",
+        ),
+    ]);
+    let ok = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&ok, "jsx_builtin")[0]["status"], "MODEL_CHECKED");
+    assert_eq!(checks(&ok, "loader")[0]["status"], "MODEL_CHECKED");
+    fs::write(
+        dir.path().join("app/page.tsx"),
+        "export function Page(){return null}",
+    )
+    .unwrap();
+    reason(
+        &run(dir.path(), &["--application"], 2),
+        "unknown_loader_export",
+    );
+    let bad = application(
+        "import {lazy} from 'react'; export const L=lazy(async()=>({default:()=>null}));",
+        2,
+    );
+    reason(&bad, "unsupported_loader");
+    let unknown = application("import {Fake} from 'react';export const x=Fake();", 2);
+    reason(&unknown, "unresolved_or_external");
+}
+
+#[test]
+fn return_summaries_cross_exports_and_preserve_missing_arguments() {
+    let dir = tree(&[
+        (
+            "app/helpers.ts",
+            "export function build(){return {item:{id:1}}} export const id=x=>x;",
+        ),
+        (
+            "app/entry.ts",
+            "import {build,id} from './helpers';function read({item:{id}}){return id} const pass=x=>id(x);export function f(){return read(pass(build()))}",
+        ),
+    ]);
+    let good = run(dir.path(), &["--application"], 2);
+    let check = checks(&good, "call_pattern")[0];
+    assert_eq!(check["returns"].as_array().unwrap().len(), 3);
+    assert_eq!(check["status"], "MODEL_CHECKED");
+    fs::write(
+        dir.path().join("app/helpers.ts"),
+        "export function build(){return {item:null}} export const id=x=>x;",
+    )
+    .unwrap();
+    reason(
+        &run(dir.path(), &["--application"], 1),
+        "nullish_destructuring",
+    );
+    let missing = application(
+        "const id=x=>x;const pass=()=>id();function read({x}){return x} export const f=()=>read(pass(1));",
+        1,
+    );
+    reason(&missing, "nullish_destructuring");
+}
+
+#[test]
+fn recursive_async_and_default_helpers_cannot_supply_unchecked_data() {
+    let r = application(
+        "function read({x:{y}}){return y} function loop(a){return loop(a)} async function promise(){return {x:{}}} const id=(a={x:{}})=>a; export const run=()=>[read(loop(1)),read(promise()),read(id())];",
+        2,
+    );
+    let sites = checks(&r, "call_pattern");
+    assert_eq!(sites.len(), 3);
+    assert!(sites.iter().all(|s| s["status"] == "UNSUPPORTED"));
+}
+
+#[test]
+fn hook_state_tracks_symbol_identity_and_all_setter_uses() {
+    let r = application(
+        "import {useState as init} from 'react'; export function UI(){const [on,set]=init(false);function toggle(){set(p=>!p)} function shadow(set){set(null)}return <button onClick={toggle}>{on}</button>}",
+        2,
+    );
+    let hook = checks(&r, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED");
+    assert_eq!(
+        hook["state"]["transitions"][0]["boolean_successors"],
+        serde_json::json!([true, false])
+    );
+    assert_eq!(hook["state"]["transitions"].as_array().unwrap().len(), 1);
+    let bad = application(
+        "import {useState} from 'react';export function UI(){const [,set]=useState(0);set(x=>x+'1');}",
+        1,
+    );
+    reason(&bad, "primitive_kind_change");
+    let escaped = application(
+        "import {useState} from 'react'; export function UI(){const [,set]=useState('');return set;}",
+        2,
+    );
+    reason(&escaped, "unresolved_transition");
+    let unknown = application(
+        "import {useState} from 'react';export const hook=useState;",
+        2,
+    );
+    reason(&unknown, "indirect_framework_reference");
+}
+
+#[test]
+fn mutable_bindings_require_closed_transition_rules() {
+    let ok = application(
+        "export function f(){let n=0; n++; n+=1; n*=2; let s='';s+=n; return s}",
+        2,
+    );
+    let states = checks(&ok, "binding_state");
+    assert_eq!(states.len(), 2);
+    assert!(states.iter().all(|s| s["status"] == "MODEL_CHECKED"));
+    let changed = application(
+        "export function f(){let n=0; function write(){n='unsafe'}return write}",
+        1,
+    );
+    reason(&changed, "primitive_kind_change");
+    let unknown = application("export function f(x:number){let n=0;n+=x;return n}", 2);
+    reason(&unknown, "unresolved_transition");
+}
+
+#[test]
+fn scalar_failure_dominates_successful_sites_and_bad_state_spec() {
+    let dir = tree(&[
+        ("app/lib.ts", "export const fail=x=>x;"),
+        (
+            "app/f.ts",
+            "import {fail} from './lib';export function run(x){return fail(x)}",
+        ),
+    ]);
+    let report = run(
+        dir.path(),
+        &[
+            "--application",
+            "--boolean-reducer",
+            "lib.ts",
+            "missing.ts",
+            "--finite",
+        ],
+        1,
+    );
+    assert_eq!(report["phases"]["exports"], "VIOLATED");
+    assert_eq!(report["phases"]["sites"], "MODEL_CHECKED");
+    assert_eq!(report["phases"]["reducers"], "UNSUPPORTED");
+}
+
+#[test]
+fn thenable_namespaces_and_exported_setters_receive_no_credit() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/entry.tsx",
+            "import {useState,lazy} from 'react'; export const [,set]=useState(false); export const Card=lazy(()=>import('./card'));",
+        ),
+        (
+            "app/card.tsx",
+            "export function then(resolve){resolve({default:null})} export default function Card(){return <div/>}",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 2);
+    reason(&r, "unknown_loader_export");
+    reason(&r, "unmodeled_state_or_binding");
+}
+
+#[test]
+fn runtime_key_is_removed_even_after_config_substitution() {
+    let r = application(
+        "import {jsx} from 'react/jsx-runtime';function props(){return {key:{x:1}}}function Card({key:{x}}){return x}export function view(){return jsx(Card,props())}",
+        1,
+    );
+    reason(&r, "nullish_destructuring");
 }

@@ -12,6 +12,8 @@ For scalar, record and array reducers, `parity model step.ts --spec progress.ts 
 
 ## Check one application
 
+Run `parity verify --root apps/web --application --packages packages` for a combined verdict on emitted exports, imports, component inputs, supported state updates and optional reducer requirements. The [application contract guide](docs/application-contracts.md) demonstrates a progress failure that passes a single-call return check.
+
 Run `parity verify --root apps/web --boundaries --packages packages` to check local imports, JSX content and destructuring inputs across the app and its workspace packages. Run `parity verify --root apps/web --compiler` for scalar contracts against emitted JavaScript. The [application walkthrough](docs/boundaries.md) explains which obligations each command can discharge and how to reproduce a failing component input.
 
 ## Check a whole emitted tree

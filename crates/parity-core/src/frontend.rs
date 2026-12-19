@@ -14,7 +14,8 @@ mod application_graph;
 mod application_inputs;
 pub use application_graph::{
     ApplicationGraph, ApplicationHost, CompiledProject, application_graph,
-    application_graph_with_host, application_graph_with_intrinsic_promises, check_boundaries,
+    application_graph_with_host, application_graph_with_intrinsic_promises, check_application,
+    check_boundaries,
 };
 pub use application_inputs::{
     ApplicationInput, ApplicationInputs, CallInput, PathQuery, application_inputs,

@@ -91,7 +91,37 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         flags.intrinsics,
         report,
     )?;
-    let groups = groups(&functions, opts.tasks)?;
+    let status = evaluate(&functions, &specs, &opts, report)?;
+    if let Some((path, recheck)) = opts.proof
+        && status == "MODEL_CHECKED"
+    {
+        report["status"] = json!("INCONCLUSIVE");
+        certificate::audit(path, recheck, report)?;
+    }
+    report["status"] = json!(status);
+    Ok(())
+}
+
+pub(super) fn reducer(
+    text: &str,
+    spec: &str,
+    intrinsics: Intrinsics,
+    report: &mut Json,
+) -> Result<(), String> {
+    let specs = load(spec, "specification", intrinsics, report)?;
+    let functions = programs(text, parity_core::Language::JavaScript, intrinsics)?;
+    let status = evaluate(&functions, &specs, &Options::default(), report)?;
+    report["status"] = json!(status);
+    Ok(())
+}
+
+fn evaluate(
+    functions: &Module,
+    specs: &Module,
+    opts: &Options<'_>,
+    report: &mut Json,
+) -> Result<&'static str, String> {
+    let groups = groups(functions, opts.tasks)?;
     for name in specs.keys() {
         let (prefix, target) = name.split_once('_').ok_or("invalid state specification")?;
         if !matches!(prefix, "initial" | "invariant" | "eventually") || !groups.contains_key(target)
@@ -104,7 +134,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         let start = Instant::now();
         let mut entry = json!({"name":name,"status":"UNSUPPORTED","obligations":[]});
         entry["node"] = report["tool_versions"]["node"].clone();
-        if let Err(e) = check(name, &actions, &specs, opts.infer, &mut entry) {
+        if let Err(e) = check(name, &actions, specs, opts.infer, &mut entry) {
             entry["diagnostic"] = json!(e);
         }
         entry["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
@@ -116,14 +146,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let failed = count("VIOLATED");
     report["coverage"] = json!({"total":entries.len(),"verified":verified,"violated":failed,"unresolved":entries.len()-verified-failed});
     report["entries"] = Json::Array(entries);
-    if let Some((path, recheck)) = opts.proof
-        && status == "MODEL_CHECKED"
-    {
-        report["status"] = json!("INCONCLUSIVE");
-        certificate::audit(path, recheck, report)?;
-    }
-    report["status"] = json!(status);
-    Ok(())
+    Ok(status)
 }
 
 type Action<'a> = (&'a str, &'a Program, Option<&'a Program>);

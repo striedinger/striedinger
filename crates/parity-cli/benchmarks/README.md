@@ -4,6 +4,20 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Compiled application contracts
+
+The same harness also runs `verify --root apps/web --application --packages packages`. On the December 19 snapshot `95e65eadc4b2ef846a60de412c5bcc1460d7dfd02db319dda382e9fc150b1185` three fresh release processes per case gave the following median times. The shared Linux x86-64 host used AMD EPYC 9V74, four CPU equivalents, Rust 1.100.1, Node 26.13.1, TypeScript 7.0.2 and Z3 5.5.0. Filesystem pages could be warm. No user reducer specification was selected.
+
+| Policy                              |   Median | Result                                      |
+| ----------------------------------- | -------: | ------------------------------------------- |
+| Source exports                      |   526 ms | 1 of 2,663 files                            |
+| Compiled exports                    | 2,659 ms | 1 of 2,663 files                            |
+| App boundaries                      | 2,213 ms | 16,017 of 20,151 sites                      |
+| Boundaries with packages            | 2,301 ms | 18,886 of 20,522 sites                      |
+| Application contracts with packages | 2,978 ms | 20,663 of 23,662 sites and 1 of 2,753 files |
+
+Every overall verdict was `UNSUPPORTED`. For a like-for-like comparison, omit package modules and the three new kinds `loader`, `binding_state` and `hook_state`. The same 20,151 app obligations then have 18,619 successes in the workspace boundary run and 19,545 in the combined run. The latter assumes client framework interfaces. Including the new kinds and package files exposes 2,999 unresolved sites. Counts measure the specified checks only.
+
 ## Correctness checks
 
 Build the release CLI and run the [correctness benchmark](correctness.py) from the repository root with Git, Node, Z3 and the pinned Lean toolchain on PATH.
