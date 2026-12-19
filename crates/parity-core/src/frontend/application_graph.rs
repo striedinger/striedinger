@@ -1,5 +1,7 @@
 mod boundaries;
-pub use boundaries::{CompiledProject, check_application, check_boundaries};
+pub use boundaries::{
+    CompiledProject, check_application, check_application_profile, check_boundaries,
+};
 mod consumption;
 mod discarded;
 mod guard;

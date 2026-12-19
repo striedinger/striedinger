@@ -54,6 +54,47 @@ These rules extend the [compiler, workspace and boundary model](boundaries.md). 
 - **Return values.** A direct call used as an argument or component property can supply a fresh data shape or forward an input. Summaries use synchronous, single-return functions with stable simple parameters, no defaults and at most 16 inputs. Parity follows unchanged argument lists through up to 12 declarations, including imported helpers. The `returns` field lists consulted declarations. Missing arguments are undefined. A summary is conditional on normal completion and stable input data through binding. It gives no termination or purity guarantee.
 - **State.** A directly assigned `let` binding or a direct named `useState` call destructured into a local constant pair must preserve its initializer's Boolean, string or number kind. Parity checks all recorded writes, including closures. Each supported transition maps the whole kind back into itself, so induction covers arbitrary finite update sequences. A known different kind violates this site policy even if the write is unreachable or an intentional type change. Unknown initializers, unknown updates, escaped setters and unmodeled hook protocols remain open. A Boolean successor pair gives the output for previous false and true respectively. A null pair carries no exact value claim. Numeric kind includes NaN and infinities. The policy excludes object mutation, callback ordering, hook placement, initialization effects and exceptions before a write.
 
+## Trace a setter from a caller to a write
+
+The default application check now follows stable positional parameters across direct calls and re-exports. It recognizes signed numeric literals and local constant aliases of primitive literals. For `function assign(cb, value) { cb(value) }`, Parity checks each actual argument at its own call site. Passing a string to a Boolean slot violates the selected state policy. A parameter annotated `boolean` with no runtime evidence leaves the write open.
+
+For React components, you can additionally select the HTML event contract. Use this only for a tree where the assumptions below hold.
+
+```sh
+parity verify --root apps/web --application --packages packages --react-events > events.json
+jq '.project.modules | to_entries[] | .key as $caller |
+    .value.checks[] | select(.kind == "hook_state") |
+    .state.transitions[]? | select(.dispatch) |
+    {caller: $caller, setter: .span, output, dispatch}' events.json
+```
+
+Consider a numeric state slot and a field component.
+
+```tsx
+import { useState } from "react";
+
+function Amount({ commit }) {
+  return <input type="number" onChange={(event) => commit(event.currentTarget.valueAsNumber)} />;
+}
+
+export function Order() {
+  const [amount, setAmount] = useState(0);
+  return <Amount commit={setAmount} />;
+}
+```
+
+With React pinned to `19.3.1` in the root dependencies and `--react-events` enabled, Parity connects `setAmount` to `commit` by symbol. The HTML getter returns a number, including NaN for an empty or invalid input. Changing the getter to `value` produces a string and violates this slot's invariant. An opaque event, an escaped callback or a handler that calls an unknown helper leaves the affected use unresolved. JSX execution still blocks the separate scalar export check.
+
+### What the event contract assumes
+
+- React alone consumes the modeled descriptors and dispatches the registered handlers. Application code does not inspect, clone, replace or manually invoke those props. This assumption covers the complete scan, including libraries that receive children.
+- The host dispatches genuine synchronous [React events](https://react.dev/reference/react-dom/components/common#react-event-object). The receiver is the matching HTML element with standard, unmodified Web IDL getters. Parity recognizes direct inline `onChange` and `onInput` handlers that immediately pass one `event.currentTarget` property to the callback. It does not infer a type from `event.target`, a TypeScript annotation or a component name.
+- The [input interface](https://html.spec.whatwg.org/multipage/input.html#htmlinputelement) supplies string `value`, Boolean `checked` and numeric `valueAsNumber`. Only string `value` is modeled on [select](https://html.spec.whatwg.org/multipage/form-elements.html#htmlselectelement) and [textarea](https://html.spec.whatwg.org/multipage/form-elements.html#htmltextareaelement). A type check says nothing about a value's validity, range or business meaning.
+
+The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
+
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the approved `policy.react_events` value and semantic model `compiled-application-contracts-v2` in CI. The schema also reads earlier v1 reports.
+
 ## Gate a change
 
 Use the [application contract schema](../application-contracts.schema.json). Check the snapshot hashes, selected package roots, policy, toolchain and specification hashes against trusted values. A schema validates structure. Rerun the checker on trusted inputs to establish authenticity.

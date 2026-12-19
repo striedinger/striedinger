@@ -16,6 +16,8 @@ Run `parity verify --root apps/web --application --packages packages` for a comb
 
 Run `parity verify --root apps/web --boundaries --packages packages` to check local imports, JSX content and destructuring inputs across the app and its workspace packages. Run `parity verify --root apps/web --compiler` for scalar contracts against emitted JavaScript. The [application walkthrough](docs/boundaries.md) explains which obligations each command can discharge and how to reproduce a failing component input.
 
+See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.
+
 ## Check a whole emitted tree
 
 Run `target/release/parity emission --application before after` to compare every original module and account for every candidate file. Use `--against REV --candidate REV --root path` in place of the directories for Git snapshots. This mode checks local imports, live bindings, selected effectful rewrites and unchanged assets under a fixed host and external packages. It blocks on unsupported changes. See the [worked examples, host assumptions and failure diagnostics](../parity-core/docs/application-graph.md) before using it as a gate. A successful check covers the pinned TypeScript output. Use `--artifacts old-build new-build` before the source arguments to require matching build directories too. You can also [require a signed build pair](docs/api.md#authenticate-a-build-pair) from a trusted builder. Framework transforms and deployments require separate validation.

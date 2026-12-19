@@ -21,7 +21,9 @@
   "properties": {
     "mode": { "const": "application" },
     "schema_version": { "const": "parity.application-contracts.v1" },
-    "semantic_model": { "const": "compiled-application-contracts-v1" },
+    "semantic_model": {
+      "enum": ["compiled-application-contracts-v1", "compiled-application-contracts-v2"]
+    },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
     "scope": { "type": "string", "minLength": 1 },
     "duration_ms": { "type": "number", "minimum": 0 },
@@ -29,7 +31,8 @@
     "trusted_computing_base": { "type": "array", "minItems": 1 },
     "policy": {
       "type": "object",
-      "required": ["framework", "state", "contracts_required", "finite_number_required"]
+      "required": ["framework", "state", "contracts_required", "finite_number_required"],
+      "properties": { "react_events": { "type": "boolean" } }
     },
     "snapshot": { "$ref": "#/$defs/manifest" },
     "packages": { "$ref": "#/$defs/manifest" },
@@ -215,6 +218,80 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": { "semantic_model": { "const": "compiled-application-contracts-v2" } }
+      },
+      "then": { "properties": { "policy": { "required": ["react_events"] } } },
+      "else": {
+        "allOf": [
+          { "properties": { "policy": { "not": { "required": ["react_events"] } } } },
+          {
+            "properties": {
+              "project": {
+                "properties": {
+                  "modules": {
+                    "additionalProperties": {
+                      "properties": {
+                        "checks": {
+                          "items": {
+                            "properties": {
+                              "state": {
+                                "properties": {
+                                  "transitions": {
+                                    "items": { "properties": { "dispatch": false } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "react_events": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": { "items": { "$ref": "#/$defs/ordinaryWrite" } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -299,6 +376,12 @@
                     "minItems": 2,
                     "maxItems": 2,
                     "items": { "type": "boolean" }
+                  },
+                  "dispatch": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "items": { "$ref": "#/$defs/write" }
                   }
                 }
               }
@@ -338,6 +421,93 @@
           "then": { "required": ["guards", "provider"] }
         }
       ]
+    },
+    "input": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["argument"],
+          "properties": { "argument": { "type": "integer", "minimum": 0, "maximum": 15 } }
+        },
+        {
+          "type": "object",
+          "required": ["prop"],
+          "properties": { "prop": { "type": "string", "minLength": 1 } }
+        }
+      ]
+    },
+    "hop": {
+      "type": "object",
+      "required": ["call", "provider", "declaration", "input", "reference"],
+      "properties": {
+        "call": { "$ref": "#/$defs/span" },
+        "provider": { "type": "string", "minLength": 1 },
+        "declaration": { "$ref": "#/$defs/span" },
+        "input": { "$ref": "#/$defs/input" },
+        "reference": { "$ref": "#/$defs/span" }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["handler", "element", "field", "listener"],
+      "properties": {
+        "handler": { "$ref": "#/$defs/span" },
+        "element": { "enum": ["input", "textarea", "select"] },
+        "field": { "enum": ["value", "checked", "valueAsNumber"] },
+        "listener": { "enum": ["onChange", "onInput"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "field": { "enum": ["checked", "valueAsNumber"] } } },
+          "then": { "properties": { "element": { "const": "input" } } }
+        }
+      ]
+    },
+    "write": {
+      "type": "object",
+      "required": ["output", "via"],
+      "not": { "required": ["argument", "event"] },
+      "properties": {
+        "output": { "enum": ["number", "string", "boolean", "undefined", "null", "unknown"] },
+        "via": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/hop" } },
+        "event": { "$ref": "#/$defs/event" },
+        "argument": {
+          "type": "object",
+          "required": ["input", "span"],
+          "properties": { "input": { "$ref": "#/$defs/input" }, "span": { "$ref": "#/$defs/span" } }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "via": { "maxItems": 0 } } }, "then": { "required": ["event"] } },
+        {
+          "if": {
+            "required": ["event"],
+            "properties": { "event": { "properties": { "field": { "const": "value" } } } }
+          },
+          "then": { "properties": { "output": { "const": "string" } } }
+        },
+        {
+          "if": {
+            "required": ["event"],
+            "properties": { "event": { "properties": { "field": { "const": "checked" } } } }
+          },
+          "then": { "properties": { "output": { "const": "boolean" } } }
+        },
+        {
+          "if": {
+            "required": ["event"],
+            "properties": { "event": { "properties": { "field": { "const": "valueAsNumber" } } } }
+          },
+          "then": { "properties": { "output": { "const": "number" } } }
+        }
+      ]
+    },
+    "ordinaryWrite": {
+      "properties": {
+        "event": false,
+        "argument": { "properties": { "input": { "required": ["argument"] } } },
+        "via": { "items": { "properties": { "input": { "required": ["argument"] } } } }
+      }
     }
   }
 }

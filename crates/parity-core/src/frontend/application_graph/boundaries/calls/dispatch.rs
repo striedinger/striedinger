@@ -1,0 +1,362 @@
+use super::{BTreeMap, Call, Index, Sites, Target, bytes, read, stable, state};
+use crate::frontend::emitted_jsx::{fields, name};
+use oxc_ast::{
+    AstKind,
+    ast::{BindingIdentifier, BindingPattern, CallExpression, Expression, FormalParameters},
+};
+use oxc_semantic::Semantic;
+use oxc_span::{GetSpan, Span};
+use serde::Serialize;
+use std::collections::BTreeSet;
+
+mod host;
+
+type Range = [u32; 2];
+
+#[derive(Clone, PartialOrd, Ord, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Input {
+    Argument(usize),
+    Prop(String),
+}
+
+#[derive(Clone, Serialize)]
+pub(in crate::frontend::application_graph::boundaries) struct Hop {
+    call: Range,
+    input: Input,
+    provider: String,
+    declaration: Range,
+    reference: Range,
+}
+
+#[derive(Clone, Serialize)]
+pub(in crate::frontend::application_graph::boundaries) struct Write {
+    pub output: &'static str,
+    pub via: Vec<Hop>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event: Option<host::Event>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    argument: Option<Argument>,
+}
+
+#[derive(Clone, Serialize)]
+struct Argument {
+    input: Input,
+    span: Range,
+}
+
+enum Use {
+    Send(u32, Input, Range),
+    Invoke(&'static str, Option<host::Event>),
+    Copy(u32),
+}
+
+#[derive(Default)]
+pub(super) struct Effects {
+    inputs: BTreeMap<u32, BTreeMap<Input, Vec<Range>>>,
+    uses: BTreeMap<Range, Use>,
+    formals: BTreeMap<u32, (Range, Input)>,
+    facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
+    arguments: BTreeSet<u32>,
+    pub(super) dynamic: bool,
+    react_events: bool,
+}
+
+fn references(sem: &Semantic<'_>, id: &BindingIdentifier<'_>) -> Option<Vec<Range>> {
+    let scope = sem.scoping();
+    stable(scope, id)?;
+    let mut refs = vec![];
+    for r in scope.get_resolved_references(id.symbol_id.get()?) {
+        let pos = sem.nodes().kind(r.node_id()).span();
+        match sem.nodes().parent_kind(r.node_id()) {
+            AstKind::UnaryExpression(u) if u.operator.as_str() == "!" => continue,
+            AstKind::ConditionalExpression(c) if c.test.span() == pos => continue,
+            AstKind::IfStatement(i) if i.test.span() == pos => continue,
+            _ => (),
+        }
+        if refs.len() == 64 {
+            return None;
+        }
+        refs.push(bytes(pos));
+    }
+    (!refs.is_empty()).then_some(refs)
+}
+
+impl Effects {
+    pub fn prepare(&mut self, sem: &Semantic<'_>, react_events: bool) {
+        self.react_events = react_events;
+        for n in sem.nodes().iter() {
+            if let AstKind::IdentifierReference(id) = n.kind() {
+                match id.name.as_str() {
+                    "arguments" => {
+                        self.arguments.insert(id.span.start);
+                    }
+                    "eval" => self.dynamic = true,
+                    _ => (),
+                }
+            }
+        }
+    }
+
+    pub fn function(
+        &mut self,
+        sem: &Semantic<'_>,
+        slot: u32,
+        span: Span,
+        params: &FormalParameters<'_>,
+    ) {
+        if self.dynamic
+            || params.items.len() > 16
+            || self.arguments.range(span.start..span.end).next().is_some()
+        {
+            return;
+        }
+        let mut slots = BTreeMap::new();
+        for (i, p) in params.items.iter().enumerate() {
+            if p.initializer.is_some() {
+                continue;
+            }
+            match &p.pattern {
+                BindingPattern::BindingIdentifier(id) => {
+                    if let Some(uses) = references(sem, id) {
+                        let key = Input::Argument(i);
+                        self.formals
+                            .insert(id.span.start, (bytes(span), key.clone()));
+                        slots.insert(key, uses);
+                    }
+                }
+                BindingPattern::ObjectPattern(o)
+                    if self.react_events
+                        && i == 0
+                        && o.rest.is_none()
+                        && o.properties.len() <= 64 =>
+                {
+                    let mut names = BTreeSet::new();
+                    for prop in &o.properties {
+                        let Some(key) = name(&prop.key) else { return };
+                        if !names.insert(key) {
+                            return;
+                        }
+                        if let BindingPattern::BindingIdentifier(id) = &prop.value
+                            && let Some(uses) = references(sem, id)
+                        {
+                            let key = Input::Prop(key.to_owned());
+                            self.formals
+                                .insert(id.span.start, (bytes(span), key.clone()));
+                            slots.insert(key, uses);
+                        }
+                    }
+                }
+                _ => (),
+            }
+        }
+        if !slots.is_empty() {
+            self.inputs.insert(slot, slots);
+        }
+    }
+
+    fn send(
+        &mut self,
+        sem: &Semantic<'_>,
+        expr: &Expression<'_>,
+        slot: u32,
+        input: Input,
+        span: Range,
+    ) {
+        if let Some(ty) = state::primitive(sem, expr) {
+            self.facts
+                .entry(span)
+                .or_default()
+                .insert(input, (ty, bytes(expr.span())));
+            return;
+        }
+        if let Expression::Identifier(id) = expr.without_parentheses() {
+            self.uses
+                .insert(bytes(id.span), Use::Send(slot, input, span));
+        }
+    }
+
+    pub fn call(&mut self, sem: &Semantic<'_>, call: &CallExpression<'_>, site: &Call) {
+        if self.dynamic || call.optional || site.args.is_none() {
+            return;
+        }
+        if site.jsx {
+            if !self.react_events {
+                return;
+            }
+            let Some(Expression::ObjectExpression(obj)) = call.arguments[1]
+                .as_expression()
+                .map(Expression::without_parentheses)
+            else {
+                return;
+            };
+            let Some(props) =
+                fields(obj).filter(|p| p.len() == obj.properties.len() && p.len() <= 64)
+            else {
+                return;
+            };
+            match &site.target {
+                Target::Slot(slot) => {
+                    for (key, expr) in props {
+                        if !matches!(key, "key" | "ref" | "children" | "__self" | "__source") {
+                            self.send(sem, expr, *slot, Input::Prop(key.to_owned()), site.span);
+                        }
+                    }
+                }
+                Target::Host(tag) if !props.contains_key("is") => {
+                    for (key, value) in props {
+                        if let Some((reference, event)) = host::handler(sem, tag, key, value) {
+                            self.uses
+                                .insert(reference, Use::Invoke(event.output(), Some(event)));
+                        }
+                    }
+                }
+                _ => (),
+            }
+            return;
+        }
+        let Target::Slot(slot) = site.target else {
+            return;
+        };
+        for (i, arg) in call.arguments.iter().enumerate() {
+            if let Some(expr) = arg.as_expression() {
+                self.send(sem, expr, slot, Input::Argument(i), site.span);
+            }
+        }
+        if let [arg] = call.arguments.as_slice()
+            && let Some(expr) = arg.as_expression()
+            && let Expression::Identifier(id) = call.callee.without_parentheses()
+        {
+            if let Some(output) = state::primitive(sem, expr) {
+                self.uses.insert(bytes(id.span), Use::Invoke(output, None));
+            } else if let Some(input) = read(sem.scoping(), expr) {
+                self.uses.insert(bytes(id.span), Use::Copy(input));
+            }
+        }
+    }
+}
+
+struct Walk<'a> {
+    sites: &'a Sites,
+    index: &'a Index,
+    budget: &'a mut usize,
+    via: Vec<Hop>,
+    writes: Vec<Write>,
+    remaining: usize,
+    root: &'a str,
+}
+
+impl Walk<'_> {
+    fn argument(&self, path: &str, slot: u32) -> Option<(&'static str, Argument)> {
+        let (last, prior) = self.via.split_last()?;
+        let (declaration, input) = self.sites.modules[path].effects.formals.get(&slot)?;
+        if last.declaration != *declaration {
+            return None;
+        }
+        let caller = prior.last().map_or(self.root, |hop| hop.provider.as_str());
+        let (ty, span) = self.sites.modules[caller]
+            .effects
+            .facts
+            .get(&last.call)?
+            .get(input)?;
+        Some((
+            *ty,
+            Argument {
+                input: input.clone(),
+                span: *span,
+            },
+        ))
+    }
+
+    fn visit(&mut self, path: &str, reference: Range) -> Result<(), String> {
+        if self.remaining == 0 {
+            return Ok(());
+        }
+        self.remaining -= 1;
+        *self.budget = self
+            .budget
+            .checked_sub(1)
+            .ok_or("callback search budget exceeded")?;
+        let mut output = "unknown";
+        let mut event = None;
+        let mut argument = None;
+        match self.sites.modules[path].effects.uses.get(&reference) {
+            Some(Use::Invoke(kind, host)) => {
+                output = kind;
+                event.clone_from(host);
+            }
+            Some(Use::Copy(slot)) => {
+                if let Some((kind, source)) = self.argument(path, *slot) {
+                    output = kind;
+                    argument = Some(source);
+                }
+            }
+            Some(Use::Send(slot, input, call)) if self.via.len() < 8 => {
+                if let Some((provider, id)) =
+                    self.sites.locate(path, *slot, self.index, self.budget)?
+                {
+                    let owner = &self.sites.modules[provider];
+                    if let Some(refs) = owner.effects.inputs.get(&id).and_then(|m| m.get(input)) {
+                        for &r in refs {
+                            if self.remaining == 0 {
+                                break;
+                            }
+                            self.via.push(Hop {
+                                call: *call,
+                                input: input.clone(),
+                                provider: provider.to_owned(),
+                                declaration: owner.functions[&id].0,
+                                reference: r,
+                            });
+                            self.visit(provider, r)?;
+                            self.via.pop();
+                        }
+                        return Ok(());
+                    }
+                }
+            }
+            _ => (),
+        }
+        let cost = self
+            .via
+            .iter()
+            .map(|hop| hop.provider.len() + 64)
+            .sum::<usize>();
+        *self.budget = self
+            .budget
+            .checked_sub(cost)
+            .ok_or("callback evidence budget exceeded")?;
+        self.writes.push(Write {
+            output,
+            via: self.via.clone(),
+            event,
+            argument,
+        });
+        Ok(())
+    }
+}
+
+impl Sites {
+    pub(super) fn dispatch(
+        &self,
+        path: &str,
+        reference: Range,
+        index: &Index,
+        budget: &mut usize,
+    ) -> Result<Vec<Write>, String> {
+        let mut walk = Walk {
+            sites: self,
+            index,
+            budget,
+            via: vec![],
+            writes: vec![],
+            remaining: 64,
+            root: path,
+        };
+        walk.visit(path, reference)?;
+        if walk.remaining == 0 {
+            return Ok(vec![]);
+        }
+        Ok(walk.writes)
+    }
+}

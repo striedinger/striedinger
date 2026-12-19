@@ -56,5 +56,6 @@ sample("compiler", ["--compiler"])
 sample("boundaries", ["--boundaries"])
 sample("workspace", ["--boundaries", "--packages", "packages"])
 sample("application", ["--application", "--packages", "packages"])
+sample("react_events", ["--application", "--packages", "packages", "--react-events"])
 summary["snapshot"] = snapshot
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

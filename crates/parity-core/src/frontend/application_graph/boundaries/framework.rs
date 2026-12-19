@@ -13,6 +13,7 @@ use serde_json::Value;
 #[derive(Default, Clone, Copy)]
 pub(super) struct Profile {
     pub react: bool,
+    pub react_events: bool,
     pub next: bool,
 }
 
@@ -23,6 +24,7 @@ impl Profile {
         let react = deps["react"] == "19.3.1" && package["name"] != "react";
         Ok(Self {
             react,
+            react_events: false,
             next: react && deps["next"] == "16.5.0" && package["name"] != "next",
         })
     }

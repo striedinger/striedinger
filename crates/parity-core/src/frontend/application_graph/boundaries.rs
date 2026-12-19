@@ -240,10 +240,26 @@ pub fn check_application<'a>(
     manifests: &BTreeMap<String, &str>,
     root: Option<&str>,
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_profile(config, files, manifests, root, false)
+}
+
+#[doc = "# Errors
+Checks compiled site obligations with an optional React event contract. Requires the same inputs as `check_application` and a pinned React client interface for events."]
+pub fn check_application_profile<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    react_events: bool,
+) -> Result<CompiledProject<'a>, String> {
     if !manifests.is_empty() && manifests.get("").copied() != root {
         return Err("root manifest mismatch".into());
     }
-    let profile = framework::Profile::new(root.unwrap_or("{}"))?;
+    let mut profile = framework::Profile::new(root.unwrap_or("{}"))?;
+    if react_events && !profile.react {
+        return Err("React event contract requires react 19.3.1 in root dependencies".into());
+    }
+    profile.react_events = react_events;
     analyze(config, files, manifests, Some(profile))
 }
 
