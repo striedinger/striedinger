@@ -5,7 +5,7 @@ mod async_probes;
 mod attestation;
 mod batch;
 mod boundary;
-mod compiler;
+pub(crate) mod compiler;
 mod consumers;
 mod forwarding;
 mod hosts;

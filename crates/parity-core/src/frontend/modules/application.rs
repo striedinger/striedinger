@@ -92,7 +92,7 @@ fn pure_binding(d: &Declaration<'_>) -> bool {
 fn inspect(
     path: &str,
     program: &Program<'_>,
-    graph: Option<&ProjectGraph>,
+    resolver: &impl Fn(&str, &str) -> Result<String, String>,
 ) -> Result<Module, String> {
     if program
         .directives
@@ -119,11 +119,7 @@ fn inspect(
                     return Err("import attributes or phases unsupported".into());
                 }
                 let specifier = d.source.value.as_str().ok_or("invalid module specifier")?;
-                let module = if let Some(graph) = graph {
-                    graph.import(path, specifier)?
-                } else {
-                    resolve(path, specifier)?
-                };
+                let module = resolver(path, specifier)?;
                 let before = edges.len();
                 for spec in d
                     .specifiers
@@ -311,7 +307,7 @@ fn initialize(source: ModuleSource<'_>, mut bindings: Imports) -> Result<Imports
 impl<'a> Application<'a> {
     #[must_use]
     pub fn new(sources: BTreeMap<String, ModuleSource<'a>>, intrinsics: Intrinsics) -> Self {
-        Self::linked(sources, intrinsics, None)
+        Self::linked(sources, intrinsics, resolve)
     }
 
     #[doc = "# Errors\nRejects invalid project configuration and inconsistent runtime paths."]
@@ -342,19 +338,22 @@ impl<'a> Application<'a> {
                 sources.insert(key.clone(), ModuleSource { text, language });
             }
         }
-        Ok((Self::linked(sources, intrinsics, Some(&graph)), graph))
+        Ok((
+            Self::linked(sources, intrinsics, |p, s| graph.import(p, s)),
+            graph,
+        ))
     }
 
-    fn linked(
+    pub(in crate::frontend) fn linked(
         sources: BTreeMap<String, ModuleSource<'a>>,
         intrinsics: Intrinsics,
-        graph: Option<&ProjectGraph>,
+        resolver: impl Fn(&str, &str) -> Result<String, String> + Sync,
     ) -> Self {
         let modules = sources
             .iter()
             .map(|(path, source)| {
                 let result = with_module(source.text, source.language, false, |program, _| {
-                    inspect(path, program, graph)
+                    inspect(path, program, &resolver)
                 });
                 (path.clone(), result)
             })

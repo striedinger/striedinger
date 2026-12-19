@@ -144,6 +144,12 @@ fn stage(tree: &Snapshot, folder: &Path) -> io::Result<BTreeSet<String>> {
     Ok(expected)
 }
 
+pub(crate) fn single(tree: &Snapshot, report: &mut Json) -> Result<Snapshot, String> {
+    report["compiler"] = json!({"version":"7.0.2","platform":"linux-x64","sha256":BINARY,"libraries_sha256":LIBRARIES,"options":options()});
+    let dir = prepare().map_err(|e| format!("TypeScript 7.0.2 toolchain: {e}"))?;
+    compile(tree, dir.path(), "implementation", report, None, None)
+}
+
 pub(super) fn pair(
     trees: &[Snapshot; 2],
     report: &mut Json,

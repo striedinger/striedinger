@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Parity compiled boundary checks",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "mode",
+    "semantic_model",
+    "status",
+    "snapshot",
+    "scope",
+    "policy",
+    "assumptions",
+    "trusted_computing_base",
+    "duration_ms",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": { "const": "parity.boundaries.v1" },
+    "semantic_model": { "const": "emitted-esm-jsx-boundaries-v1" },
+    "mode": { "const": "boundaries" },
+    "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
+    "snapshot": { "$ref": "#/$defs/manifest" },
+    "packages": { "$ref": "#/$defs/manifest" },
+    "emitted_snapshot": { "$ref": "#/$defs/manifest" },
+    "compiler": {
+      "type": "object",
+      "required": ["sha256", "version", "options", "libraries_sha256"]
+    },
+    "scope": { "type": "string", "minLength": 1 },
+    "duration_ms": { "type": "number", "minimum": 0 },
+    "assumptions": { "type": "array", "minItems": 1 },
+    "trusted_computing_base": { "type": "array", "minItems": 1 },
+    "inventory": {
+      "type": "object",
+      "required": ["modules", "without_obligations", "calls", "jsx_factories", "blockers"]
+    },
+    "coverage": {
+      "allOf": [{ "$ref": "#/$defs/counts" }],
+      "required": ["unit", "by_kind"],
+      "properties": {
+        "unit": { "const": "boundary_obligations" },
+        "by_kind": { "type": "object", "additionalProperties": { "$ref": "#/$defs/counts" } }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": ["modules", "aliases", "source_extensions", "inherited", "packages"],
+      "properties": {
+        "modules": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "source",
+              "sha256",
+              "requests",
+              "checks",
+              "unresolved_bindings",
+              "barriers",
+              "calls",
+              "factories"
+            ],
+            "properties": {
+              "sha256": { "$ref": "#/$defs/hash" },
+              "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "enum": ["MODEL_CHECKED", "VIOLATED"] } } },
+      "then": { "required": ["project", "compiler", "emitted_snapshot", "inventory", "coverage"] }
+    },
+    {
+      "if": { "properties": { "status": { "const": "MODEL_CHECKED" } } },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": {
+              "verified": { "minimum": 1 },
+              "unresolved": { "const": 0 },
+              "violated": { "const": 0 }
+            }
+          },
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "barriers": { "const": [] },
+                    "unresolved_bindings": { "const": [] },
+                    "checks": {
+                      "items": { "properties": { "status": { "const": "MODEL_CHECKED" } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "VIOLATED" } } },
+      "then": { "properties": { "coverage": { "properties": { "violated": { "minimum": 1 } } } } }
+    }
+  ],
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "manifest": {
+      "type": "object",
+      "required": ["sha256", "files"],
+      "properties": { "sha256": { "$ref": "#/$defs/hash" }, "files": { "$ref": "#/$defs/count" } }
+    },
+    "span": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/count" } },
+    "counts": {
+      "type": "object",
+      "required": ["total", "verified", "violated", "unresolved"],
+      "properties": {
+        "total": { "$ref": "#/$defs/count" },
+        "verified": { "$ref": "#/$defs/count" },
+        "violated": { "$ref": "#/$defs/count" },
+        "unresolved": { "$ref": "#/$defs/count" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["kind", "status", "reason"],
+      "properties": {
+        "status": { "enum": ["MODEL_CHECKED", "UNSUPPORTED", "VIOLATED"] },
+        "kind": { "enum": ["module", "jsx_host", "jsx_component", "jsx_fragment", "call_pattern"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "span": { "$ref": "#/$defs/span" },
+        "request": { "$ref": "#/$defs/count" },
+        "guards": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/span" } },
+        "provider": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [{ "type": "string" }, { "$ref": "#/$defs/span" }]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "module" } } },
+          "then": {
+            "if": { "properties": { "status": { "const": "MODEL_CHECKED" } } },
+            "then": { "required": ["request"] }
+          },
+          "else": { "required": ["span"] }
+        },
+        {
+          "if": { "properties": { "reason": { "const": "guarded_destructuring" } } },
+          "then": { "required": ["guards", "provider"] }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": { "enum": ["jsx_component", "call_pattern"] },
+              "status": { "const": "MODEL_CHECKED" }
+            }
+          },
+          "then": { "required": ["provider"] }
+        }
+      ]
+    }
+  }
+}

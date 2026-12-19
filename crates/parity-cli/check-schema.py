@@ -303,3 +303,20 @@ with tempfile.TemporaryDirectory() as root:
             report["entries"][0]["obligations"] = []
             if contracts.is_valid(report):
                 raise RuntimeError("missing correctness obligations accepted")
+
+boundary_schema = json.loads((directory / "boundaries.schema.json").read_text())
+Draft202012Validator.check_schema(boundary_schema)
+boundaries = Draft202012Validator(boundary_schema)
+with tempfile.TemporaryDirectory() as root:
+    subprocess.run(["git", "init", "-q", root], check=True)
+    for jsx, code in [("<b/>", 0), ("<input>child</input>", 1), ("<Button/>", 2)]:
+        (Path(root) / "view.tsx").write_text(f"export const view=()=>{jsx};")
+        out = subprocess.run([cli, "verify", "--root", root, "--boundaries"], capture_output=True, timeout=90)
+        report = json.loads(out.stdout)
+        boundaries.validate(report)
+        if out.returncode != code:
+            raise RuntimeError(report)
+        if code == 0:
+            del report["project"]["modules"]["view.js"]["checks"][0]["span"]
+            if boundaries.is_valid(report):
+                raise RuntimeError("missing JSX evidence was accepted")

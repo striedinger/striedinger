@@ -1,3 +1,5 @@
+mod boundaries;
+pub use boundaries::{CompiledProject, check_boundaries};
 mod consumption;
 mod discarded;
 mod guard;
@@ -286,6 +288,20 @@ pub struct ApplicationHost {
 }
 
 fn index(files: &Files<'_>, assets: &Assets, host: ApplicationHost) -> Result<Index, String> {
+    index_with(files, assets, host, |_, _, _, _| Ok(()))
+}
+
+fn index_with(
+    files: &Files<'_>,
+    assets: &Assets,
+    host: ApplicationHost,
+    mut visit: impl for<'a> FnMut(
+        &str,
+        &mut Module,
+        &'a Semantic<'a>,
+        &oxc_syntax::module_record::ModuleRecord<'a>,
+    ) -> Result<(), String>,
+) -> Result<Index, String> {
     if files.is_empty() || files.len() > 20_000 {
         return Err("expected 1 to 20000 modules".into());
     }
@@ -339,6 +355,7 @@ fn index(files: &Files<'_>, assets: &Assets, host: ApplicationHost) -> Result<In
             }
         }
         module.bindings(&parsed.module_record)?;
+        visit(path, &mut module, &checked.semantic, &parsed.module_record)?;
         modules.insert(path.clone(), module);
     }
     links::validate(&mut modules)?;

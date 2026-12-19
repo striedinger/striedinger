@@ -50,7 +50,7 @@ pub(super) fn safe(path: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"@./_()[]-".contains(&b))
 }
 
-fn aliases(options: &Value) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn aliases(options: &Value) -> Result<BTreeMap<String, String>, String> {
     if options["moduleResolution"] != "bundler" {
         return Err("project requires explicit moduleResolution bundler".into());
     }
@@ -93,6 +93,14 @@ fn aliases(options: &Value) -> Result<BTreeMap<String, String>, String> {
         }
     }
     Ok(aliases)
+}
+
+pub(super) fn source_extensions(options: &Value) -> Result<bool, String> {
+    match options.get("allowImportingTsExtensions") {
+        None | Some(Value::Bool(false)) => Ok(false),
+        Some(Value::Bool(true)) if options["noEmit"] == true => Ok(true),
+        _ => Err("allowImportingTsExtensions requires noEmit".into()),
+    }
 }
 
 pub(super) fn request_path(
@@ -269,11 +277,7 @@ impl ProjectGraph {
             .map_err(|e| format!("expected strict JSON tsconfig: {e}"))?;
         let aliases = aliases(&config["compilerOptions"])?;
         let options = &config["compilerOptions"];
-        let source_extensions = match options.get("allowImportingTsExtensions") {
-            None | Some(Value::Bool(false)) => false,
-            Some(Value::Bool(true)) if options["noEmit"] == true => true,
-            _ => return Err("allowImportingTsExtensions requires noEmit".into()),
-        };
+        let source_extensions = source_extensions(options)?;
         let runtime_alias = aliases
             .keys()
             .any(|prefix| "react/jsx-runtime".starts_with(prefix));
