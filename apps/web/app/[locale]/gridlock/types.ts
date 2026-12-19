@@ -1,0 +1,47 @@
+import type { HudMessage } from "./engine/hud-state";
+import type { ItemKind } from "./engine/items";
+
+export interface GridlockLabels {
+  readonly acceleration: string;
+  readonly brake: string;
+  readonly chooseRacer: string;
+  readonly connecting: string;
+  readonly didNotFinish: string;
+  readonly drift: string;
+  readonly handling: string;
+  readonly item: string;
+  readonly items: Readonly<Record<ItemKind, string>>;
+  readonly keyboardHelp: string;
+  readonly lap: string;
+  readonly leave: string;
+  readonly loading: string;
+  readonly mainMenu: string;
+  readonly messages: Readonly<Record<HudMessage, string>>;
+  readonly name: string;
+  readonly namePlaceholder: string;
+  readonly nextRace: string;
+  readonly noItem: string;
+  readonly offline: string;
+  readonly online: string;
+  readonly pause: string;
+  readonly paused: string;
+  readonly position: string;
+  readonly raceAgain: string;
+  readonly raceTime: string;
+  readonly results: string;
+  readonly resume: string;
+  readonly solo: string;
+  readonly soloHint: string;
+  readonly sound: string;
+  readonly speed: string;
+  readonly tagline: string;
+  readonly tilt: string;
+  readonly title: string;
+  readonly touchHelp: string;
+  readonly unsupported: string;
+  readonly waiting: string;
+  readonly weight: string;
+  readonly world: string;
+  readonly worldHint: string;
+  readonly you: string;
+}

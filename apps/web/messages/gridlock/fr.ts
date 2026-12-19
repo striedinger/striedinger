@@ -1,0 +1,71 @@
+import type { TranslationCatalog } from "@workspace/i18n";
+
+import type { messages as englishMessages } from "./en";
+
+export const messages = {
+  "Gridlock Grand Prix": "Gridlock Grand Prix",
+  "Kart racing through cartoon Midtown Manhattan":
+    "Course de karts dans un Midtown Manhattan façon dessin animé",
+  "Race go-karts through a cartoon Midtown Manhattan with pizza slices, homing pigeons, and sewer gators. Join one shared online world or race solo.":
+    "Pilotez des karts dans un Midtown Manhattan façon dessin animé avec des parts de pizza, des pigeons à tête chercheuse et des alligators des égouts. Rejoignez un monde en ligne partagé ou courez en solo.",
+  "Online play connects you directly to other players. Only your name, racer, and kart position are shared.":
+    "Le jeu en ligne vous connecte directement aux autres joueurs. Seuls votre nom, votre pilote et la position de votre kart sont partagés.",
+  "Race the world": "Défier le monde",
+  "Join everyone online in one shared race":
+    "Rejoignez tout le monde dans une course en ligne partagée",
+  "Solo Grand Prix": "Grand Prix solo",
+  "Three laps against seven rivals": "Trois tours contre sept rivaux",
+  "Choose your racer": "Choisissez votre pilote",
+  "Your name": "Votre nom",
+  Racer: "Pilote",
+  Speed: "Vitesse",
+  Acceleration: "Accélération",
+  Handling: "Maniabilité",
+  Weight: "Poids",
+  "Tilt to steer": "Incliner pour diriger",
+  Sound: "Son",
+  "Arrow keys or WASD to drive, Space to drift, E to use an item, C to look back. Gamepads work too.":
+    "Flèches ou WASD pour conduire, Espace pour déraper, E pour utiliser un objet, C pour regarder derrière. Les manettes fonctionnent aussi.",
+  "Drag anywhere on the left to steer. Hold Drift to slide and charge a boost. Tap Item to use it.":
+    "Faites glisser à gauche pour diriger. Maintenez Dérapage pour glisser et charger un turbo. Touchez Objet pour l'utiliser.",
+  "Building Midtown…": "Construction de Midtown…",
+  "Finding racers…": "Recherche de pilotes…",
+  "{count} online": "{count} en ligne",
+  "Offline, racing locally": "Hors ligne, course locale",
+  Position: "Position",
+  "Lap {lap}/{count}": "Tour {lap}/{count}",
+  "Next race in {seconds}s": "Prochaine course dans {seconds} s",
+  "Free drive until the next race": "Conduite libre jusqu'à la prochaine course",
+  "Go!": "Partez !",
+  "Next lap!": "Tour suivant !",
+  "Final lap!": "Dernier tour !",
+  "Wrong way!": "Mauvais sens !",
+  "Gator attack!": "Attaque d'alligator !",
+  "Finish!": "Arrivée !",
+  "Blackout!": "Panne de courant !",
+  "Nice trick!": "Belle figure !",
+  Results: "Résultats",
+  "Race again": "Recommencer",
+  "Main menu": "Menu principal",
+  Pause: "Pause",
+  Paused: "En pause",
+  Resume: "Reprendre",
+  "Leave race": "Quitter la course",
+  Drift: "Dérapage",
+  Item: "Objet",
+  Brake: "Frein",
+  "No item": "Aucun objet",
+  "Did not finish": "Abandon",
+  You: "Vous",
+  "Pizza slice": "Part de pizza",
+  Hubcap: "Enjoliveur",
+  "Homing pigeon": "Pigeon à tête chercheuse",
+  Espresso: "Expresso",
+  "Triple espresso": "Triple expresso",
+  "Golden taxi": "Taxi doré",
+  Blackout: "Panne de courant",
+  "Sewer gator": "Alligator des égouts",
+  "This device can't run the 3D renderer.":
+    "Cet appareil ne peut pas exécuter le moteur de rendu 3D.",
+  "Race time": "Temps de course",
+} satisfies TranslationCatalog<typeof englishMessages>;

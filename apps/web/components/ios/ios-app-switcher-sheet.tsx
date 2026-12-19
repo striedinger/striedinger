@@ -8,6 +8,7 @@ import { ChartLineIcon } from "@workspace/icons/chart-line-icon";
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { ChevronRightIcon } from "@workspace/icons/chevron-right-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
+import { GaugeIcon } from "@workspace/icons/gauge-icon";
 import { HouseFillIcon } from "@workspace/icons/house-fill-icon";
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { NoteTextIcon } from "@workspace/icons/note-text-icon";
@@ -83,6 +84,13 @@ const apps: readonly SwitcherDestination[] = [
     href: "/sudoku",
     icon: <NumberGridIcon />,
     label: "sudoku",
+  },
+  {
+    background: "bg-linear-to-b from-[#ffb340] to-[#ff5e1a]",
+    href: "/gridlock",
+    icon: <GaugeIcon />,
+    label: null,
+    name: "Gridlock",
   },
   {
     background: "bg-linear-to-b from-[#2f68e0] to-[#0039a6]",
