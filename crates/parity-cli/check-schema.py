@@ -380,3 +380,71 @@ with tempfile.TemporaryDirectory() as temp:
         status = "MODEL_CHECKED" if expected == state["invariant"] else "VIOLATED"
         if check["status"] != status or transition["output"] != expected:
             raise RuntimeError((case, check, expected))
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    (root / "entry.tsx").write_text("""
+        import {useState} from "react";
+        function Field({commit}) {
+            return <input onChange={event => commit(event.currentTarget.valueAsNumber)}/>;
+        }
+        export function Form() {
+            const [,write] = useState(0);
+            return <Field commit={write}/>;
+        }
+    """)
+    out = subprocess.run([cli, "verify", "--root", root, "--application", "--react-events"],
+                         capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    hook, = [c for c in report["project"]["modules"]["entry.js"]["checks"] if c["kind"] == "hook_state"]
+    if out.returncode != 2 or hook["status"] != "MODEL_CHECKED":
+        raise RuntimeError(report)
+    report["policy"]["react_events"] = False
+    if combined.is_valid(report):
+        raise RuntimeError("event evidence accepted after deleting its assumption")
+    report["policy"]["react_events"] = True
+    write, = hook["state"]["transitions"][0]["dispatch"]
+    write["event"]["field"] = "value"
+    if combined.is_valid(report):
+        raise RuntimeError("string event accepted as a numeric update")
+    write["event"]["field"] = "valueAsNumber"
+    del write["via"][0]["provider"]
+    if combined.is_valid(report):
+        raise RuntimeError("callback hop accepted without a provider")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    values = ["-0", "0/0", "1/0", "1<<33", "+'x'", "false", "!0", "1==='1'",
+              "typeof 0", "'x'+1", "null", "void 0"]
+    cases = [(initial, value) for initial in ("false", "0", "''") for value in values]
+    helper = "function assign(send, value){send(value)}"
+    functions = [
+        f"function f{i}(){{const [,set]=useState({initial});assign(set,{value})}}"
+        for i, (initial, value) in enumerate(cases)
+    ]
+    (root / "calls.ts").write_text("import {useState} from 'react';\n" + helper + "\n" + "\n".join(functions))
+    program = [helper, "const kinds=[];function kind(x){return x===null?'null':typeof x}"]
+    program.extend(f"assign(x=>kinds.push([kind({initial}),kind(x)]),{value});" for initial, value in cases)
+    program.append("console.log(JSON.stringify(kinds));")
+    oracle = subprocess.run(["node", "-e", "\n".join(program)], check=True, capture_output=True, timeout=10)
+    out = subprocess.run([cli, "verify", "--root", root, "--application"], capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    checks = sorted((c for c in report["project"]["modules"]["calls.js"]["checks"]
+                     if c["kind"] == "hook_state"), key=lambda c: c["span"])
+    if out.returncode != 1:
+        raise RuntimeError("expected mixed callback results")
+    for check, (initial, output), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
+        transition, = check["state"]["transitions"]
+        write, = transition["dispatch"]
+        status = "MODEL_CHECKED" if initial == output else "VIOLATED"
+        if check["status"] != status or write["output"] != output or transition["output"] != output:
+            raise RuntimeError((case, check, initial, output))
+    write["argument"]["input"] = {"prop": "value"}
+    if combined.is_valid(report):
+        raise RuntimeError("callback prop accepted without the event policy")

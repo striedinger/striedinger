@@ -32,6 +32,10 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if boundaries {
         return compiled::boundaries(&tree, rest, report);
     }
+    let events = combined && rest.first().is_some_and(|s| s == "--react-events");
+    if events {
+        rest = &rest[1..];
+    }
     let mut reducers = std::collections::BTreeMap::new();
     while combined
         && let [flag, path, spec, remaining @ ..] = rest
@@ -78,10 +82,10 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     };
     if compile {
         if combined {
-            compiled::policy(report);
+            compiled::policy(report, events);
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(&tree, &emitted, report, combined)?;
+        let project = compiled::analyze(&tree, &emitted, report, combined.then_some(events))?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {

@@ -1,4 +1,4 @@
-use super::{Check, framework::returned};
+use super::{Check, calls::dispatch::Write, framework::returned};
 use crate::frontend::emitted_jsx::{read, stable};
 use oxc_ast::{
     AstKind,
@@ -23,15 +23,53 @@ struct Transition {
     span: [u32; 2],
     output: &'static str,
     boolean_successors: Option<[bool; 2]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    dispatch: Vec<Write>,
 }
 
 fn literal(e: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
     match e.without_parentheses() {
         Expression::BooleanLiteral(b) => Some(("boolean", Some(b.value))),
         Expression::NumericLiteral(_) => Some(("number", None)),
+        Expression::UnaryExpression(u)
+            if matches!(u.operator.as_str(), "-" | "+")
+                && matches!(
+                    u.argument.without_parentheses(),
+                    Expression::NumericLiteral(_)
+                ) =>
+        {
+            Some(("number", None))
+        }
         Expression::StringLiteral(_) => Some(("string", None)),
         _ => None,
     }
+}
+
+fn constant(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
+    let mut value = expr;
+    for _ in 0..8 {
+        if let Some(literal) = literal(value) {
+            return Some(literal);
+        }
+        let Expression::Identifier(id) = value.without_parentheses() else {
+            return None;
+        };
+        let scope = sem.scoping();
+        let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+        let AstKind::VariableDeclarator(decl) = sem.symbol_declaration(symbol).kind() else {
+            return None;
+        };
+        let BindingPattern::BindingIdentifier(binding) = &decl.id else {
+            return None;
+        };
+        if !scope.symbol_flags(symbol).is_const_variable()
+            || stable(scope, binding)? != scope.symbol_span(symbol).start
+        {
+            return None;
+        }
+        value = decl.init.as_ref()?;
+    }
+    None
 }
 
 fn binary(op: &str, left: &'static str, right: &'static str) -> &'static str {
@@ -63,7 +101,7 @@ fn outcome(
     if same(expr) {
         return (kind, (kind == "boolean").then_some([false, true]));
     }
-    if let Some((ty, b)) = literal(expr) {
+    if let Some((ty, b)) = constant(sem, expr) {
         return (ty, b.map(|b| [b, b]));
     }
     match expr.without_parentheses() {
@@ -105,6 +143,11 @@ fn outcome(
     }
 }
 
+pub(super) fn primitive(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<&'static str> {
+    let result = outcome(sem, expr, None, "unknown", 0).0;
+    (result != "unknown").then_some(result)
+}
+
 fn update(
     sem: &Semantic<'_>,
     expr: &Expression<'_>,
@@ -140,8 +183,8 @@ fn update(
 }
 
 impl State {
-    fn new(expr: &Expression<'_>) -> Option<Self> {
-        let (invariant, initial_boolean) = literal(expr)?;
+    fn new(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<Self> {
+        let (invariant, initial_boolean) = constant(sem, expr)?;
         Some(Self {
             invariant,
             initial_boolean,
@@ -155,7 +198,38 @@ impl State {
             span: [span.start, span.end],
             output,
             boolean_successors,
+            dispatch: vec![],
         });
+    }
+
+    pub(super) fn link(
+        mut self,
+        check: &Check,
+        mut resolve: impl FnMut([u32; 2]) -> Result<Vec<Write>, String>,
+    ) -> Result<Check, String> {
+        for transition in &mut self.transitions {
+            if transition.output != "unknown" {
+                continue;
+            }
+            let writes = resolve(transition.span)?;
+            if writes.is_empty() || writes.iter().all(|w| w.via.is_empty() && w.event.is_none()) {
+                continue;
+            }
+            transition.output = writes
+                .iter()
+                .map(|w| w.output)
+                .find(|&ty| ty != "unknown" && ty != self.invariant)
+                .unwrap_or_else(|| {
+                    if writes.iter().all(|w| w.output == self.invariant) {
+                        self.invariant
+                    } else {
+                        "unknown"
+                    }
+                });
+            transition.dispatch = writes;
+        }
+        let [start, end] = check.span.ok_or("missing hook span")?;
+        Ok(self.check(check.kind, Span::new(start, end)))
     }
 
     fn check(self, kind: &'static str, span: Span) -> Check {
@@ -180,7 +254,7 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     let [arg] = call.arguments.as_slice() else {
         return None;
     };
-    let mut model = State::new(arg.as_expression()?)?;
+    let mut model = State::new(sem, arg.as_expression()?)?;
     let nodes = sem.nodes();
     let AstKind::VariableDeclarator(d) = nodes.parent_kind(call.node_id.get()) else {
         return None;
@@ -244,7 +318,7 @@ fn mutable(
     let writes = scope
         .get_resolved_references(symbol)
         .filter(|r| r.is_write());
-    let mut model = d.init.as_ref().and_then(State::new);
+    let mut model = d.init.as_ref().and_then(|init| State::new(sem, init));
     let mut seen = false;
     for r in writes {
         seen = true;

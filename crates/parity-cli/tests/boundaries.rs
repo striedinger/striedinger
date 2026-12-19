@@ -627,3 +627,308 @@ fn runtime_key_is_removed_even_after_config_substitution() {
     );
     reason(&r, "nullish_destructuring");
 }
+
+const EVENTS: &[&str] = &["--application", "--react-events"];
+
+fn events(body: &str, code: i32) -> Value {
+    let dir = tree(&[("app/package.json", PINS), ("app/entry.tsx", body)]);
+    run(dir.path(), EVENTS, code)
+}
+
+#[test]
+fn positional_callbacks_require_all_uses_to_preserve_the_invariant() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/entry.ts",
+            "import {useState} from 'react';import {send} from './barrel';export function Page(){const [,set]=useState(false);send('unused',set)}",
+        ),
+        ("app/barrel.ts", "export {emit as send} from './io';"),
+        (
+            "app/io.ts",
+            "export function emit(label,cb){cb(true);return ()=>cb(false)}",
+        ),
+    ]);
+    let good = run(dir.path(), &["--application"], 2);
+    let hook = checks(&good, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED");
+    let writes = &hook["state"]["transitions"][0]["dispatch"];
+    assert_eq!(writes.as_array().unwrap().len(), 2);
+    assert_eq!(writes[0]["via"][0]["input"]["argument"], 1);
+    assert_eq!(writes[1]["via"][0]["provider"], "io.js");
+    fs::write(
+        dir.path().join("app/io.ts"),
+        "export function emit(label,cb){cb(true);return ()=>cb(1)}",
+    )
+    .unwrap();
+    let bad = run(dir.path(), &["--application"], 1);
+    reason(&bad, "primitive_kind_change");
+    assert_eq!(
+        checks(&bad, "hook_state")[0]["state"]["transitions"][0]["output"],
+        "number"
+    );
+}
+
+#[test]
+fn follows_component_callbacks_across_modules_only_with_the_event_contract() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/entry.tsx",
+            "import {useState} from 'react';import {Middle} from './pass';export function Form(){const [,send]=useState(0);return <Middle handle={send}/>;}",
+        ),
+        (
+            "app/pass.tsx",
+            "import {Field} from './field';export function Middle({handle: emit}){return <Field update={emit}/>;}",
+        ),
+        (
+            "app/field.tsx",
+            "export function Field({update}){return <input onChange={function change(e){update(e.currentTarget.valueAsNumber)}}/>;}",
+        ),
+    ]);
+    let plain = run(dir.path(), &["--application"], 2);
+    let linked = run(dir.path(), EVENTS, 2);
+    assert_eq!(plain["policy"]["react_events"], false);
+    assert_eq!(linked["policy"]["react_events"], true);
+    assert_eq!(plain["snapshot"], linked["snapshot"]);
+    assert_eq!(
+        plain["coverage"]["sites"]["total"],
+        linked["coverage"]["sites"]["total"]
+    );
+    assert_eq!(checks(&plain, "hook_state")[0]["status"], "UNSUPPORTED");
+    let hook = checks(&linked, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED");
+    let write = &hook["state"]["transitions"][0]["dispatch"][0];
+    assert_eq!(write["via"][0]["input"]["prop"], "handle");
+    assert_eq!(write["via"][1]["provider"], "field.js");
+    assert_eq!(write["event"]["field"], "valueAsNumber");
+    fs::write(dir.path().join("app/field.tsx"),"export function Field({update}){return <input onChange={e=>update(e.currentTarget.value)}/>;}").unwrap();
+    reason(&run(dir.path(), EVENTS, 1), "primitive_kind_change");
+}
+
+#[test]
+fn escaped_callbacks_and_recursive_flows_block_approval() {
+    let r = events(
+        r"
+    import {useState} from 'react';
+    function first(cb){cb(true);return cb}
+    function second(cb){cb(true);leak(arguments)}
+    function cycle(cb){cb(true);cycle(cb)}
+    function third(cb){cb(true);external(cb)}
+    function fourth(cb){cb(true);cb=ignored}
+    function fifth(cb){cb(true);const other=cb;other(1)}
+    function Wrong({send}){return <input onChange={event=>send(event.target.checked)}/>}
+    function Form(){
+        const [,a]=useState(false);first(a);
+        const [,b]=useState(false);second(b);
+        const [,c]=useState(false);cycle(c);
+        const [,d]=useState(false);third(d);
+        const [,e]=useState(false);fourth(e);
+        const [,f]=useState(false);fifth(f);
+        const [,g]=useState(false);return <Wrong send={g}/>;
+    }",
+        2,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 7);
+    assert!(hooks.iter().all(|c| c["status"] == "UNSUPPORTED"));
+}
+
+#[test]
+fn host_evidence_requires_direct_handlers_on_matching_elements() {
+    let r = events(
+        r#"
+    import {useState} from 'react';
+    function Form(){
+        const [,a]=useState(false);
+        const [,b]=useState("");
+        const [,c]=useState("");
+        const [,d]=useState(0);
+        const [,e]=useState(false);
+        const [,f]=useState("");
+        const [,g]=useState("");
+        const [,h]=useState("");
+        return <>
+          <input onChange={ev=>a(ev.currentTarget.checked)}/>
+          <select onChange={ev=>b(ev.currentTarget.value)}/>
+          <textarea onInput={ev=>c(ev.currentTarget.value)}/>
+          <select onChange={ev=>d(ev.currentTarget.valueAsNumber)}/>
+          <input onChange={ev=>{ev=foreign;e(ev.currentTarget.checked)}}/>
+          <input is="custom" onInput={ev=>f(ev.currentTarget.value)}/>
+          <Custom onChange={ev=>g(ev.currentTarget.value)}/>
+          <input onChange={ev=>h(foreign.currentTarget.value)}/>
+        </>;
+    }"#,
+        2,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 8);
+    assert_eq!(
+        hooks
+            .iter()
+            .filter(|h| h["status"] == "MODEL_CHECKED")
+            .count(),
+        3
+    );
+    assert_eq!(
+        hooks
+            .iter()
+            .filter(|h| h["status"] == "UNSUPPORTED")
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn prop_aliases_cannot_hide_other_uses_or_duplicate_bindings() {
+    let r = events(
+        r"
+    import {useState} from 'react';
+    function Field({changed: emit}){return <button onClick={()=>emit(!anything)}/>}
+    function Dupe({changed,changed:alias}){changed(true); alias(0)}
+    function Escape({changed}){changed(false);return <Unknown send={changed}/>}
+    function Rest({changed,...rest}){changed(false);return rest}
+    function Form(){
+        const [,a]=useState(false);
+        const [,b]=useState(false);
+        const [,c]=useState(false);
+        const [,d]=useState(false);
+        return <><Field changed={a}/><Dupe changed={b}/><Escape changed={c}/><Rest changed={d}/></>;
+    }",
+        2,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 4);
+    assert_eq!(
+        hooks
+            .iter()
+            .filter(|c| c["status"] == "MODEL_CHECKED")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn literal_aliases_follow_immutable_symbols_and_signed_numbers_only() {
+    let r = application(
+        "const initial=-1; const copy=initial;export function f(x:number){let n=copy;n++;let s='';const t='ok';s=t;let m=x;m++;let a=initial;a=x;}",
+        2,
+    );
+    let states = checks(&r, "binding_state");
+    assert_eq!(states.len(), 4);
+    assert_eq!(
+        states
+            .iter()
+            .filter(|c| c["status"] == "MODEL_CHECKED")
+            .count(),
+        2
+    );
+    let bad = application("const a='bad'; export function f(){let n=-1;n=a;}", 1);
+    reason(&bad, "primitive_kind_change");
+}
+
+#[test]
+fn events_require_pinned_client_dependencies_and_do_not_change_other_policies() {
+    let dir = tree(&[("app/entry.ts", "export const flip=x=>!x;")]);
+    let r = run(dir.path(), EVENTS, 2);
+    assert!(r["diagnostic"].as_str().unwrap().contains("19.3.1"));
+    run(dir.path(), &["--boundaries", "--react-events"], 2);
+    run(dir.path(), &["--compiler", "--react-events"], 2);
+}
+
+#[test]
+fn callbacks_use_actual_values_from_the_correct_call_frame() {
+    let r = events(
+        r"
+        import {useState as state} from 'react';
+        function assign(cb, value){cb(value)}
+        function relay(cb){assign(cb, 'ready')}
+        function Field({onCommit, preset: v}){return <button onClick={()=>onCommit(v)}/>}
+        export function Form(x:number){
+            const [,a]=state(0);assign(a,1);
+            const [,b]=state(false);assign(b,1);
+            const [,c]=state(0);assign(c,x);
+            const [,d]=state('');relay(d);
+            const [,e]=state(false);return <Field onCommit={e} preset={true}/>;
+        }
+    ",
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 5);
+    for (hook, status) in hooks.iter().zip([
+        "MODEL_CHECKED",
+        "VIOLATED",
+        "UNSUPPORTED",
+        "MODEL_CHECKED",
+        "MODEL_CHECKED",
+    ]) {
+        assert_eq!(hook["status"], status);
+    }
+    let write = &hooks[3]["state"]["transitions"][0]["dispatch"][0];
+    assert_eq!(write["argument"]["input"]["argument"], 1);
+    assert_eq!(write["via"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        hooks[4]["state"]["transitions"][0]["dispatch"][0]["argument"]["input"]["prop"],
+        "preset"
+    );
+}
+
+#[test]
+fn callback_capture_does_not_borrow_a_nested_parameter_or_default() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        function outer(cb,value){function inner(x){cb(x)}inner(null)}
+        function omitted(cb,value=external()){cb(value)}
+        function written(cb,value){value=external();cb(value)}
+        function run(){
+            const [,a]=useState(0);outer(a,1);
+            const [,b]=useState(0);omitted(b,void 0);
+            const [,c]=useState(0);written(c,1);
+        }
+    ",
+        2,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 3);
+    assert!(hooks.iter().all(|h| h["status"] == "UNSUPPORTED"));
+}
+
+#[test]
+fn dynamic_code_blocks_individual_state_claims() {
+    let r = application(
+        r#"
+        import {useState} from 'react';
+        function run(){
+            const [,send]=useState(0);
+            send(1);
+            let counter=0;
+            counter++;
+            eval("send('bad'); counter = 'bad'");
+        }
+    "#,
+        2,
+    );
+    for kind in ["hook_state", "binding_state"] {
+        let entries = checks(&r, kind);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["status"], "UNSUPPORTED");
+        assert_eq!(entries[0]["reason"], "dynamic_state_access");
+        assert!(entries[0].get("state").is_none());
+    }
+}
+
+#[test]
+fn exhausted_callback_traversals_cannot_approve_a_partial_list_of_writes() {
+    let calls = "cb(1);".repeat(63);
+    let r = application(
+        &format!(
+            "import {{useState}} from 'react';
+             function many(cb){{{calls}cb('bad')}}
+             function run(){{const [,send]=useState(0);many(send)}}"
+        ),
+        2,
+    );
+    assert_eq!(checks(&r, "hook_state")[0]["status"], "UNSUPPORTED");
+}

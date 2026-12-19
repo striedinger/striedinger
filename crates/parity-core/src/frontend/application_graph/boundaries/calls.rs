@@ -1,3 +1,4 @@
+pub(super) mod dispatch;
 mod flow;
 use super::super::{Index, links};
 use super::{
@@ -27,6 +28,7 @@ pub(super) struct Sites {
 
 #[derive(Default)]
 struct Bindings {
+    effects: dispatch::Effects,
     profile: Option<Profile>,
     extra: Vec<Check>,
     wrappers: BTreeMap<u32, usize>,
@@ -268,6 +270,9 @@ impl Bindings {
         span: Span,
         params: &FormalParameters<'_>,
     ) {
+        if self.profile.is_some() {
+            self.effects.function(sem, slot, span, params);
+        }
         self.functions
             .insert(slot, (bytes(span), Signature::lower(sem, params)));
     }
@@ -360,6 +365,9 @@ impl Bindings {
                 }
                 AstKind::CallExpression(c) => {
                     if let Some(site) = Call::lower(sem, c, self.profile.is_some()) {
+                        if self.profile.is_some() {
+                            self.effects.call(sem, c, &site);
+                        }
                         self.calls.push(site);
                     }
                 }
@@ -382,7 +390,17 @@ impl Sites {
             ..Bindings::default()
         };
         if let Some(p) = profile {
+            bindings.effects.prepare(sem, p.react_events);
             bindings.framework(sem, p);
+            if bindings.effects.dynamic {
+                for check in &mut bindings.extra {
+                    if matches!(check.kind, "binding_state" | "hook_state") {
+                        check.state = None;
+                        check.status = "UNSUPPORTED";
+                        check.reason = "dynamic_state_access";
+                    }
+                }
+            }
         }
         bindings.scan(sem, record);
         self.count += bindings.calls.len();
@@ -563,6 +581,13 @@ impl Sites {
         budget: &mut usize,
     ) -> Result<Vec<Check>, String> {
         let mut out = self.modules[path].extra.clone();
+        for check in &mut out {
+            if check.kind == "hook_state"
+                && let Some(state) = check.state.take()
+            {
+                *check = state.link(check, |span| self.dispatch(path, span, index, budget))?;
+            }
+        }
         for (span, loader) in &self.modules[path].loaders {
             let mut check = Check::at("loader", "unknown_loader_export", *span);
             if let Some((provider, id)) = self.loaded(path, loader, index, budget)? {

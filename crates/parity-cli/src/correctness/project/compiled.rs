@@ -33,7 +33,7 @@ pub(super) fn analyze<'a>(
     tree: &'a Snapshot,
     emitted: &'a Snapshot,
     report: &mut Json,
-    combined: bool,
+    react_events: Option<bool>,
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -54,8 +54,14 @@ pub(super) fn analyze<'a>(
     } else {
         BTreeMap::new()
     };
-    let result = if combined {
-        parity_core::check_application(tree.config()?, &files, &manifests, tree.root_manifest())?
+    let result = if let Some(events) = react_events {
+        parity_core::check_application_profile(
+            tree.config()?,
+            &files,
+            &manifests,
+            tree.root_manifest(),
+            events,
+        )?
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
     };
@@ -117,7 +123,7 @@ pub(super) fn boundaries(
         return Err("boundary checks accept only --format json".into());
     }
     let emitted = emit(tree, report)?;
-    let result = analyze(tree, &emitted, report, false)?;
+    let result = analyze(tree, &emitted, report, None)?;
     summarize(&result, report);
     Ok(())
 }
@@ -154,16 +160,22 @@ fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
     report["project"] = json!(result);
 }
 
-pub(super) fn policy(report: &mut Json) {
+pub(super) fn policy(report: &mut Json, events: bool) {
+    report["policy"]["react_events"] = json!(events);
+    if events {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Only React consumes the modeled JSX descriptors and dispatches registered handlers. No props inspection, extraction, cloning, overrides or manual invocation. input, select and textarea receive genuine synchronous HTML events with an unmodified currentTarget and standard Web IDL getters."));
+    }
+    report["resource_budget"]["callback_hops"] = json!(8);
+    report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v1");
+    report["semantic_model"] = json!("compiled-application-contracts-v2");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and primitive state invariants. Each site is checked conditionally on reaching it."
     );
     report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","next":"16.5.0"},"surface":"client named React exports and Next dynamic default","jsx_runtime":"react/jsx-runtime"});
     report["policy"]["state"] = json!(
-        "Literal-initialized primitive useState slots and assigned simple let bindings must retain their primitive kind after every modeled update."
+        "Primitive literal and constant-initialized useState slots and assigned simple let bindings must retain their primitive kind after every modeled update."
     );
     report["assumptions"].as_array_mut().expect("array").extend([
         json!("Exact root dependency pins denote the documented client interfaces. No server condition, mocking, aliases or loader overrides. React automatic runtime with plain data props, key removed, no defaultProps or injected inputs."),
@@ -171,7 +183,7 @@ pub(super) fn policy(report: &mut Json) {
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
     report["limitations"].as_array_mut().expect("array").push(json!("No proof of startup, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return summaries, transition abstraction and coverage aggregation"));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return summaries, transition abstraction, callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }

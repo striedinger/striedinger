@@ -18,6 +18,18 @@ The same harness also runs `verify --root apps/web --application --packages pack
 
 Every overall verdict was `UNSUPPORTED`. For a like-for-like comparison, omit package modules and the three new kinds `loader`, `binding_state` and `hook_state`. The same 20,151 app obligations then have 18,619 successes in the workspace boundary run and 19,545 in the combined run. The latter assumes client framework interfaces. Including the new kinds and package files exposes 2,999 unresolved sites. Counts measure the specified checks only.
 
+### State updates through callbacks
+
+On the same web snapshot with packages, we compared commit `ab241d0` with the callback analysis. Each row uses three fresh release processes in rotating order, with a warm filesystem on Linux x86-64, Intel Xeon Platinum 8573C, four CPU equivalents, Rust 1.100.1, Node 26.13.1, TypeScript 7.0.2 and Z3 5.5.0. Run the harness above to repeat the two current policies. The event case adds `--react-events` to the application command.
+
+| Application policy                                                                               |   Median | Verified sites of 23,662 | Verified hook sites of 1,586 | Open sites |
+| ------------------------------------------------------------------------------------------------ | -------: | -----------------------: | ---------------------------: | ---------: |
+| Previous default                                                                                 | 4,253 ms |                   20,663 |                          162 |      2,999 |
+| Current default                                                                                  | 4,706 ms |                   20,669 |                          162 |      2,993 |
+| With [React event assumptions](../docs/application-contracts.md#what-the-event-contract-assumes) | 4,431 ms |                   21,081 |                          574 |      2,581 |
+
+Each process returned `UNSUPPORTED` with one of 2,753 files passing the export policy. Source, package and emitted digests matched across all nine runs. The timing ranges overlap. The default median rose by 453 ms in this sample, and more runs would be needed to isolate the cost of callback analysis. The additional 412 checks depend on the event contract. In a disposable copy, replacing `event.currentTarget.valueAsNumber` with `event.currentTarget.value` in the shared number input produced 135 state policy violations in 50 modules. Replacing it with `event.target.valueAsNumber` instead left 1,139 hook sites unresolved and zero violations.
+
 ## Correctness checks
 
 Build the release CLI and run the [correctness benchmark](correctness.py) from the repository root with Git, Node, Z3 and the pinned Lean toolchain on PATH.

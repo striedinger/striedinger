@@ -22,6 +22,8 @@ For structured state, call `contracts::programs` on each module and pass referen
 
 Use `check_application(config, &files, &manifests, root_manifest)` to add the [application site checks](../../parity-cli/docs/application-contracts.md). Pass the root package manifest as optional JSON text. It must match the root entry when workspace manifests are supplied. The library returns site obligations. The CLI separately runs the scalar solver and selected reducer models before combining the verdicts.
 
+To select the [React event contract](../../parity-cli/docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write), call `check_application_profile(config, &files, &manifests, root_manifest, true)`. It requires the supported React version in the app manifest. Pass `false` or use `check_application` for the default assumptions. Both trace direct positional callbacks. Only the event contract interprets callback props and HTML event fields.
+
 The resulting `CompiledProject` exposes `modules()` with checks, total call counts and factory counts. Serialize it for requests and byte ranges. Require at least one obligation and inspect every status before approving a boundary policy. Use `application(intrinsics)` to reuse the same resolution for scalar export obligations. [CLI semantics](../../parity-cli/docs/boundaries.md) specify the trusted runtime, exclusions and result units.
 
 ## Inspect a pair of emitted graphs
