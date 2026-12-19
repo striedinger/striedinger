@@ -24,6 +24,8 @@ Use `check_application(config, &files, &manifests, root_manifest)` to add the [a
 
 To select the [React event contract](../../parity-cli/docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write), call `check_application_profile(config, &files, &manifests, root_manifest, true)`. It requires the supported React version in the app manifest. Pass `false` or use `check_application` for the default assumptions. Both trace direct positional callbacks. Only the event contract interprets callback props and HTML event fields.
 
+Use `check_application_options(config, &files, &manifests, root_manifest, react_events, standard_globals)` to also control the [ECMAScript global assumption](../../parity-cli/docs/application-contracts.md#follow-a-value-across-modules). Both Boolean flags default to false in `check_application`. The globals flag covers recognized, unshadowed bindings in the app and packages. The React event flag covers the pinned app root only. Retain both values with serialized evidence. A state kind describes a completed write and makes no numerical, termination or whole-application claim.
+
 The resulting `CompiledProject` exposes `modules()` with checks, total call counts and factory counts. Serialize it for requests and byte ranges. Require at least one obligation and inspect every status before approving a boundary policy. Use `application(intrinsics)` to reuse the same resolution for scalar export obligations. [CLI semantics](../../parity-cli/docs/boundaries.md) specify the trusted runtime, exclusions and result units.
 
 ## Inspect a pair of emitted graphs

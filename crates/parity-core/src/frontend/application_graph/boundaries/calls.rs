@@ -1,5 +1,6 @@
 pub(super) mod dispatch;
 mod flow;
+pub(super) mod kinds;
 use super::super::{Index, links};
 use super::{
     BTreeMap, Check,
@@ -29,8 +30,10 @@ pub(super) struct Sites {
 #[derive(Default)]
 struct Bindings {
     effects: dispatch::Effects,
+    defs: kinds::Definitions,
     profile: Option<Profile>,
     extra: Vec<Check>,
+    imports_returned: BTreeMap<u32, String>,
     wrappers: BTreeMap<u32, usize>,
     loaders: Vec<(Span, Loader)>,
     returns: BTreeMap<u32, (usize, flow::Summary)>,
@@ -72,6 +75,12 @@ fn tag(sem: &Semantic<'_>, expr: &Expression<'_>) -> Target {
 }
 
 impl Call {
+    fn plain_config(&self) -> bool {
+        self.args
+            .as_ref()
+            .is_some_and(|a| matches!(a[0], Data::Object(_)))
+    }
+
     fn lower(sem: &Semantic<'_>, call: &CallExpression<'_>, flow: bool) -> Option<Self> {
         let span = bytes(call.span);
         if matches!(
@@ -87,7 +96,7 @@ impl Call {
                 && matches!(call.arguments.len(), 2 | 3)
                 && call.arguments.iter().all(|a| a.as_expression().is_some())
             {
-                let mut props = Data::input(sem, call.arguments[1].as_expression()?, 0, flow);
+                let mut props = Data::props(sem, call.arguments[1].as_expression()?, flow);
                 if let Data::Object(map) = &mut props {
                     map.remove("key");
                 }
@@ -403,6 +412,7 @@ impl Sites {
             }
         }
         bindings.scan(sem, record);
+        bindings.definitions(sem);
         self.count += bindings.calls.len();
         if self.count > 250_000 {
             return Err("over 250000 direct calls and JSX factories".into());
@@ -449,10 +459,25 @@ impl Sites {
         index: &'a Index,
         budget: &mut usize,
     ) -> Result<Option<(&'a str, u32)>, String> {
+        if self.modules[path].effects.dynamic {
+            return Ok(None);
+        }
+        let (path, from) = match &loader.from {
+            framework::Request::Helper(slot) => {
+                let Some((owner, id)) = self.locate(path, *slot, index, budget)? else {
+                    return Ok(None);
+                };
+                let Some(from) = self.modules[owner].imports_returned.get(&id) else {
+                    return Ok(None);
+                };
+                (owner, from)
+            }
+            framework::Request::Import(from) => (path, from),
+        };
         let Some(target) = index[path]
             .requests
             .iter()
-            .find(|r| r.kind == "dynamic" && r.specifier == loader.from)
+            .find(|r| r.kind == "dynamic" && r.specifier == *from)
             .and_then(|r| r.target.as_deref())
         else {
             return Ok(None);
@@ -466,7 +491,7 @@ impl Sites {
         let m = &self.modules[provider];
         Ok(m.exports
             .get(export)
-            .filter(|slot| m.functions.contains_key(slot))
+            .filter(|slot| !m.effects.dynamic && m.functions.contains_key(slot))
             .map(|slot| (provider, *slot)))
     }
 
@@ -491,17 +516,11 @@ impl Sites {
                 )));
             }
             Target::Fragment => {
-                return Ok(Some(
-                    if site
-                        .args
-                        .as_ref()
-                        .is_some_and(|a| matches!(a[0], Data::Object(_)))
-                    {
-                        Check::new("jsx_fragment", "MODEL_CHECKED", "data_config")
-                    } else {
-                        Check::new("jsx_fragment", "UNSUPPORTED", "unknown_fragment_config")
-                    },
-                ));
+                return Ok(Some(if site.plain_config() {
+                    Check::new("jsx_fragment", "MODEL_CHECKED", "data_config")
+                } else {
+                    Check::new("jsx_fragment", "UNSUPPORTED", "unknown_fragment_config")
+                }));
             }
             Target::Unknown => return Ok(Some(unknown("dynamic_tag"))),
             Target::Slot(slot) => *slot,
@@ -510,12 +529,12 @@ impl Sites {
             && self.modules[path].profile.is_some_and(|p| p.react)
             && let Some((from, name)) = self.modules[path].imports.get(&slot)
             && from == "react"
-            && matches!(name.as_str(), "Fragment" | "Suspense" | "StrictMode")
+            && matches!(
+                name.as_str(),
+                "Fragment" | "Suspense" | "StrictMode" | "Activity"
+            )
         {
-            let known = site
-                .args
-                .as_ref()
-                .is_some_and(|a| matches!(a[0], Data::Object(_)));
+            let known = site.plain_config();
             return Ok(Some(if known {
                 Check::new("jsx_builtin", "MODEL_CHECKED", "react_data_config")
             } else {
@@ -546,7 +565,11 @@ impl Sites {
         if !site.jsx && !signature.destructures() {
             return Ok(None);
         }
+        if self.modules[provider].effects.dynamic || self.modules[path].effects.dynamic {
+            return Ok(Some(unknown("dynamic_binding_access")));
+        }
         let mut trace = vec![];
+        let mut sources = vec![];
         let mut inputs = None;
         if self.modules[path].profile.is_some()
             && let Some(args) = &site.args
@@ -560,16 +583,20 @@ impl Sites {
             {
                 map.remove("key");
             }
+            signature.resolve(&mut values, |s| {
+                self.nonnull(path, s, index, budget, &mut sources)
+            })?;
             inputs = Some(values);
         }
         let mut result = match inputs.as_ref().or(site.args.as_ref()) {
             None => unknown("spread_or_unsupported_arity"),
-            Some(args) if site.jsx && !matches!(args[0], Data::Object(_)) => {
+            Some(args) if site.jsx && !matches!(args[0], Data::Object(_) | Data::SpreadProps) => {
                 unknown("unknown_component_config")
             }
             Some(args) => signature.check(kind, args),
         };
         result.returns = trace;
+        result.sources = sources;
         result.provider = Some((provider.to_owned(), *span));
         Ok(Some(result))
     }
@@ -582,10 +609,18 @@ impl Sites {
     ) -> Result<Vec<Check>, String> {
         let mut out = self.modules[path].extra.clone();
         for check in &mut out {
-            if check.kind == "hook_state"
-                && let Some(state) = check.state.take()
-            {
-                *check = state.link(check, |span| self.dispatch(path, span, index, budget))?;
+            if let Some(mut state) = check.state.take() {
+                if !state.refine(|query, prior, trace| {
+                    self.evaluate_kind(path, query, prior, index, budget, trace)
+                })? {
+                    continue;
+                }
+                if check.kind == "hook_state" {
+                    *check = state.link(check, |span| self.dispatch(path, span, index, budget))?;
+                } else {
+                    let [a, b] = check.span.ok_or("missing state range")?;
+                    *check = state.check(check.kind, Span::new(a, b));
+                }
             }
         }
         for (span, loader) in &self.modules[path].loaders {

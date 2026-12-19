@@ -1,4 +1,9 @@
-use super::{Check, calls::dispatch::Write, framework::returned};
+use super::{
+    Check,
+    calls::dispatch::Write,
+    calls::kinds::{Query, Source},
+    framework::returned,
+};
 use crate::frontend::emitted_jsx::{read, stable};
 use oxc_ast::{
     AstKind,
@@ -13,16 +18,24 @@ use serde::Serialize;
 
 #[derive(Serialize, Clone)]
 pub(super) struct State {
-    invariant: &'static str,
+    #[serde(skip)]
+    seed: Option<Query>,
+    #[serde(skip)]
+    pub(super) symbol: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sources: Vec<Source>,
+    pub(super) invariant: &'static str,
     initial_boolean: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    initial_empty: Option<&'static str>,
+    pub(super) initial_empty: Option<&'static str>,
     transitions: Vec<Transition>,
 }
 
 #[derive(Serialize, Clone)]
 struct Transition {
     span: [u32; 2],
+    #[serde(skip)]
+    query: Option<Query>,
     output: &'static str,
     boolean_successors: Option<[bool; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -32,6 +45,7 @@ struct Transition {
 fn literal(e: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
     match e.without_parentheses() {
         Expression::BooleanLiteral(b) => Some(("boolean", Some(b.value))),
+        Expression::BigIntLiteral(_) => Some(("bigint", None)),
         Expression::NumericLiteral(_) => Some(("number", None)),
         Expression::UnaryExpression(u)
             if matches!(u.operator.as_str(), "-" | "+")
@@ -47,12 +61,19 @@ fn literal(e: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
     }
 }
 
-fn binary(op: &str, left: &'static str, right: &'static str) -> &'static str {
+pub(super) fn binary(op: &str, left: &'static str, right: &'static str) -> &'static str {
     let scalar = |kind| matches!(kind, "boolean" | "number" | "null" | "undefined");
     match op {
         "+" if left == "string" || right == "string" => "string",
         "+" if scalar(left) && scalar(right) => "number",
+        "+" if left == "bigint" && right == "bigint" => "bigint",
         ">>>" => "number",
+        "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "|" | "&" | "^"
+            if (left == "bigint" && matches!(right, "bigint" | "unknown" | "array" | "record"))
+                || (right == "bigint" && matches!(left, "unknown" | "array" | "record")) =>
+        {
+            "bigint"
+        }
         "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "|" | "&" | "^"
             if scalar(left) || scalar(right) || left == "string" || right == "string" =>
         {
@@ -152,15 +173,14 @@ fn outcome(
         }
         Expression::UnaryExpression(u) if u.operator.as_str() == "+" => ("number", None),
         Expression::UnaryExpression(u) if u.operator.as_str() == "typeof" => ("string", None),
-        Expression::UnaryExpression(u)
-            if matches!(u.operator.as_str(), "-" | "~")
-                && matches!(
-                    infer(&u.argument),
-                    "boolean" | "string" | "number" | "null" | "undefined"
-                ) =>
-        {
-            ("number", None)
-        }
+        Expression::UnaryExpression(u) if matches!(u.operator.as_str(), "-" | "~") => (
+            match infer(&u.argument) {
+                "boolean" | "string" | "number" | "null" | "undefined" => "number",
+                "bigint" => "bigint",
+                _ => "unknown",
+            },
+            None,
+        ),
         Expression::TemplateLiteral(_) => ("string", None),
         Expression::NullLiteral(_) => ("null", None),
         Expression::UnaryExpression(u) if u.operator.as_str() == "void" => ("undefined", None),
@@ -173,39 +193,42 @@ pub(super) fn known_kind(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<&'
     (result != "unknown").then_some(result)
 }
 
-fn update(
-    sem: &Semantic<'_>,
-    expr: &Expression<'_>,
-    kind: &'static str,
-) -> Option<(&'static str, Option<[bool; 2]>)> {
-    let (params, body) = match expr.without_parentheses() {
-        Expression::ArrowFunctionExpression(a) if !a.r#async => (
+fn updater<'a>(
+    expr: &'a Expression<'a>,
+) -> Option<(&'a oxc_ast::ast::FormalParameters<'a>, &'a Expression<'a>)> {
+    match expr.without_parentheses() {
+        Expression::ArrowFunctionExpression(a) if !a.r#async => Some((
             &a.params,
             a.get_expression()
                 .or_else(|| a.get_function_body().and_then(returned))?,
-        ),
+        )),
         Expression::FunctionExpression(f) if !f.r#async && !f.generator => {
-            (&f.params, returned(f.body.as_deref()?)?)
+            Some((&f.params, returned(f.body.as_deref()?)?))
         }
-        _ => return Some(outcome(sem, expr, None, kind, 0, &mut 128)),
+        _ => None,
+    }
+}
+
+fn update<'a>(
+    sem: &Semantic<'_>,
+    expr: &'a Expression<'a>,
+) -> Option<(&'a Expression<'a>, Option<u32>)> {
+    let Some((params, body)) = updater(expr) else {
+        return Some((expr, None));
     };
-    let [p] = params.items.as_slice() else {
-        return None;
-    };
-    let BindingPattern::BindingIdentifier(id) = &p.pattern else {
-        return None;
-    };
-    if params.rest.is_some() || p.initializer.is_some() {
+    if params.rest.is_some() {
         return None;
     }
-    Some(outcome(
-        sem,
-        body,
-        Some(stable(sem.scoping(), id)?),
-        kind,
-        0,
-        &mut 128,
-    ))
+    match params.items.as_slice() {
+        [] => Some((body, None)),
+        [p] if p.initializer.is_none() => {
+            let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                return None;
+            };
+            Some((body, Some(stable(sem.scoping(), id)?)))
+        }
+        _ => None,
+    }
 }
 
 impl State {
@@ -213,11 +236,16 @@ impl State {
         let (ty, booleans) = expr.map_or(("undefined", None), |e| {
             outcome(sem, e, None, "unknown", 0, &mut 128)
         });
-        if ty == "unknown" {
-            return None;
-        }
+        let seed = if ty == "unknown" {
+            Some(Query::new(sem, expr?, None, "="))
+        } else {
+            None
+        };
         let initial_empty = matches!(ty, "null" | "undefined").then_some(ty);
         Some(Self {
+            seed,
+            symbol: None,
+            sources: vec![],
             invariant: if initial_empty.is_some() {
                 "unknown"
             } else {
@@ -229,14 +257,52 @@ impl State {
         })
     }
 
-    fn record(&mut self, span: Span, value: Option<(&'static str, Option<[bool; 2]>)>) {
+    fn record(
+        &mut self,
+        span: Span,
+        value: Option<(&'static str, Option<[bool; 2]>)>,
+        query: Option<Query>,
+    ) {
         let (output, boolean_successors) = value.unwrap_or(("unknown", None));
         self.transitions.push(Transition {
+            query,
             span: [span.start, span.end],
             output,
             boolean_successors,
             dispatch: vec![],
         });
+    }
+
+    pub(super) fn refine(
+        &mut self,
+        mut eval: impl FnMut(&Query, &'static str, &mut Vec<Source>) -> Result<&'static str, String>,
+    ) -> Result<bool, String> {
+        if let Some(seed) = self.seed.take() {
+            let ty = eval(&seed, "unknown", &mut self.sources)?;
+            if ty == "unknown" {
+                return Ok(false);
+            }
+            if matches!(ty, "null" | "undefined") {
+                self.initial_empty = Some(ty);
+            } else {
+                self.invariant = ty;
+            }
+        }
+        let prior = if self.initial_empty.is_some() {
+            "unknown"
+        } else {
+            self.invariant
+        };
+        for t in &mut self.transitions {
+            if let Some(query) = t.query.take() {
+                let count = self.sources.len();
+                t.output = eval(&query, prior, &mut self.sources)?;
+                if t.output == "unknown" {
+                    self.sources.truncate(count);
+                }
+            }
+        }
+        Ok(true)
     }
 
     pub(super) fn link(
@@ -281,7 +347,20 @@ impl State {
         Ok(self.check(check.kind, Span::new(start, end)))
     }
 
-    fn check(mut self, kind: &'static str, span: Span) -> Check {
+    pub(super) fn check(mut self, kind: &'static str, span: Span) -> Check {
+        if self.seed.is_some() {
+            let mut check = Check::at(
+                kind,
+                if kind == "hook_state" {
+                    "unmodeled_state_or_binding"
+                } else {
+                    "unmodeled_initializer"
+                },
+                span,
+            );
+            check.state = Some(self);
+            return check;
+        }
         if self.invariant == "unknown"
             && let Some(payload) = self
                 .transitions
@@ -334,7 +413,16 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
         [arg] => Some(arg.as_expression()?),
         _ => return None,
     };
-    let mut model = State::new(sem, initial)?;
+    let seed = initial.map(|expr| match updater(expr) {
+        Some((p, body)) if p.items.is_empty() && p.rest.is_none() => body,
+        _ => expr,
+    });
+    let mut model = State::new(sem, seed)?;
+    if let (Some(expr), Some(query)) = (initial, model.seed.as_mut())
+        && seed.is_some_and(|s| s.span() == expr.span())
+    {
+        query.lazy_initializer();
+    }
     let nodes = sem.nodes();
     let AstKind::VariableDeclarator(d) = nodes.parent_kind(call.node_id.get()) else {
         return None;
@@ -363,19 +451,27 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
         return None;
     }
     stable(sem.scoping(), id)?;
+    if let Some(BindingPattern::BindingIdentifier(value)) = &p.elements[0] {
+        model.symbol = stable(sem.scoping(), value);
+    }
     for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
         let span = nodes.kind(reference.node_id()).span();
+        let mut query = None;
         let value = match nodes.parent_kind(reference.node_id()) {
             AstKind::CallExpression(c)
                 if !c.optional && c.callee.span() == span && c.arguments.len() == 1 =>
             {
-                c.arguments[0]
-                    .as_expression()
-                    .and_then(|e| update(sem, e, model.invariant))
+                let action = c.arguments[0].as_expression().and_then(|e| update(sem, e));
+                let result =
+                    action.map(|(e, prev)| outcome(sem, e, prev, model.invariant, 0, &mut 128));
+                if result.is_none_or(|(ty, _)| ty == "unknown") {
+                    query = action.map(|(e, prev)| Query::new(sem, e, prev, "="));
+                }
+                result
             }
             _ => None,
         };
-        model.record(span, value);
+        model.record(span, value, query);
     }
     Some(model)
 }
@@ -399,6 +495,9 @@ fn mutable(
         .get_resolved_references(symbol)
         .filter(|r| r.is_write());
     let mut model = State::new(sem, d.init.as_ref());
+    if let Some(m) = &mut model {
+        m.symbol = Some(id.span.start);
+    }
     let mut seen = false;
     for r in writes {
         seen = true;
@@ -424,7 +523,30 @@ fn mutable(
             }
             _ => None,
         };
-        m.record(span, value);
+        let query = if value.is_none_or(|(ty, _)| ty == "unknown") {
+            match sem.nodes().parent_kind(r.node_id()) {
+                AstKind::AssignmentExpression(a) if a.left.span() == span => {
+                    let op = a.operator.as_str();
+                    Some(Query::new(
+                        sem,
+                        &a.right,
+                        Some(id.span.start),
+                        if op == "=" {
+                            "="
+                        } else {
+                            op.strip_suffix('=').unwrap_or("unknown")
+                        },
+                    ))
+                }
+                AstKind::UpdateExpression(u) if u.argument.span() == span => {
+                    Some(Query::increment())
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        m.record(span, value, query);
     }
     if !seen {
         return None;

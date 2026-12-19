@@ -6,6 +6,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn take_flag(rest: &mut &[String], name: &str) -> bool {
+    if rest.first().is_some_and(|s| s == name) {
+        *rest = &rest[1..];
+        true
+    } else {
+        false
+    }
+}
+
 pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let (root, rest) = args.split_first().ok_or("expected Git worktree root")?;
     if root.is_empty() || root.starts_with("--") {
@@ -32,10 +41,8 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if boundaries {
         return compiled::boundaries(&tree, rest, report);
     }
-    let events = combined && rest.first().is_some_and(|s| s == "--react-events");
-    if events {
-        rest = &rest[1..];
-    }
+    let events = combined && take_flag(&mut rest, "--react-events");
+    let globals = combined && take_flag(&mut rest, "--standard-globals");
     let mut reducers = std::collections::BTreeMap::new();
     while combined
         && let [flag, path, spec, remaining @ ..] = rest
@@ -82,10 +89,15 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     };
     if compile {
         if combined {
-            compiled::policy(report, events);
+            compiled::policy(report, events, globals);
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(&tree, &emitted, report, combined.then_some(events))?;
+        let project = compiled::analyze(
+            &tree,
+            &emitted,
+            report,
+            combined.then_some((events, globals)),
+        )?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {

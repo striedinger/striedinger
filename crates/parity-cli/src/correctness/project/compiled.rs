@@ -33,7 +33,7 @@ pub(super) fn analyze<'a>(
     tree: &'a Snapshot,
     emitted: &'a Snapshot,
     report: &mut Json,
-    react_events: Option<bool>,
+    options: Option<(bool, bool)>,
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -54,13 +54,14 @@ pub(super) fn analyze<'a>(
     } else {
         BTreeMap::new()
     };
-    let result = if let Some(events) = react_events {
-        parity_core::check_application_profile(
+    let result = if let Some((events, globals)) = options {
+        parity_core::check_application_options(
             tree.config()?,
             &files,
             &manifests,
             tree.root_manifest(),
             events,
+            globals,
         )?
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
@@ -160,7 +161,15 @@ fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
     report["project"] = json!(result);
 }
 
-pub(super) fn policy(report: &mut Json, events: bool) {
+pub(super) fn policy(report: &mut Json, events: bool, globals: bool) {
+    report["policy"]["standard_globals"] = json!(globals);
+    if globals {
+        report["assumptions"].as_array_mut().expect("array").push(json!("State analysis assumes unshadowed ECMAScript global functions, constructors and their recognized static members are standard, unmodified and free of interception. No assumption about numeric accuracy beyond the normal result kind."));
+    }
+    report["resource_budget"]["value_steps"] = json!(256);
+    report["resource_budget"]["value_depth"] = json!(24);
+    report["resource_budget"]["state_sources"] = json!(64);
+    report["resource_budget"]["state_rounds"] = json!(3);
     report["policy"]["react_events"] = json!(events);
     if events {
         report["assumptions"].as_array_mut().expect("array").push(json!("Only React consumes the modeled JSX descriptors and dispatches registered handlers. No props inspection, extraction, cloning, overrides or manual invocation. input, select and textarea receive genuine synchronous HTML events with an unmodified currentTarget and standard Web IDL getters."));
@@ -175,11 +184,11 @@ pub(super) fn policy(report: &mut Json, events: bool) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v3");
+    report["semantic_model"] = json!("compiled-application-contracts-v4");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it."
     );
-    report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","next":"16.5.0"},"surface":"client named React exports and Next dynamic default","jsx_runtime":"react/jsx-runtime"});
+    report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","react-dom":"19.3.1","next":"16.5.0"},"surface":"selected client React, React DOM and Next navigation exports and default Next dynamic, link, form and image exports","jsx_runtime":"react/jsx-runtime"});
     report["policy"]["state"] = json!(
         "A useState slot or assigned let binding must preserve one outer kind. Only an initially null or undefined slot may also return to its own empty value. At least one payload kind must be established."
     );
@@ -189,7 +198,7 @@ pub(super) fn policy(report: &mut Json, events: bool) {
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
     report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No proof of field contents, element types, nonempty state before reads, startup, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return summaries, transition abstraction, collection access and callback use analysis and coverage aggregation"));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return and closed-input summaries, ECMAScript result-kind rules, transition abstraction, collection access and callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }

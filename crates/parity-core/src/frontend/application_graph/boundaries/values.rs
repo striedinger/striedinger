@@ -1,11 +1,14 @@
 use super::{BTreeMap, Check};
 use crate::frontend::emitted_jsx::{fields, name};
-use oxc_ast::ast::{BindingPattern, Expression, FormalParameters};
+use oxc_ast::ast::{BindingPattern, Expression, FormalParameters, ObjectPropertyKind};
 use oxc_semantic::Semantic;
 
 #[derive(Clone)]
 pub(super) enum Data {
     Invocation(u32, Vec<Self>),
+    SpreadProps,
+    Reference(u32),
+    NonNull,
     Missing,
     Null,
     Primitive,
@@ -16,6 +19,26 @@ pub(super) enum Data {
 }
 
 impl Data {
+    pub fn props(sem: &Semantic<'_>, expr: &Expression<'_>, flow: bool) -> Self {
+        let data = Self::input(sem, expr, 0, flow);
+        if flow
+            && matches!(data, Self::Unknown)
+            && let Expression::ObjectExpression(o) = expr.without_parentheses()
+            && o.properties.len() <= 64
+            && o.properties
+                .iter()
+                .any(|p| matches!(p, ObjectPropertyKind::SpreadProperty(_)))
+            && o.properties.iter().all(|p| match p {
+                ObjectPropertyKind::SpreadProperty(_) => true,
+                ObjectPropertyKind::ObjectProperty(prop) => name(&prop.key).is_some(),
+                ObjectPropertyKind::MethodProperty(_) => false,
+            })
+        {
+            return Self::SpreadProps;
+        }
+        data
+    }
+
     pub fn lower(sem: &Semantic<'_>, expr: &Expression<'_>, depth: u8) -> Self {
         Self::input(sem, expr, depth, false)
     }
@@ -47,7 +70,14 @@ impl Data {
                 Self::Missing
             }
             Expression::Identifier(id) => {
-                super::guards::nonnull(sem, id).map_or(Self::Unknown, Self::Guarded)
+                if let Some(span) = super::guards::nonnull(sem, id) {
+                    Self::Guarded(span)
+                } else if flow {
+                    crate::frontend::emitted_jsx::read(sem.scoping(), expr)
+                        .map_or(Self::Unknown, Self::Reference)
+                } else {
+                    Self::Unknown
+                }
             }
             Expression::UnaryExpression(u) if u.operator.as_str() == "void" => Self::Missing,
             Expression::BooleanLiteral(_)
@@ -73,7 +103,11 @@ impl Data {
     fn nullish(&self) -> Option<bool> {
         match self {
             Self::Missing | Self::Null => Some(true),
-            Self::Invocation(..) | Self::Unknown | Self::Guarded(_) => None,
+            Self::Invocation(..)
+            | Self::Reference(_)
+            | Self::NonNull
+            | Self::Unknown
+            | Self::Guarded(_) => None,
             _ => Some(false),
         }
     }
@@ -129,7 +163,11 @@ impl Data {
                     unknown
                 }
             }
-            Self::Invocation(..) | Self::Unknown | Self::Guarded(_) => unknown,
+            Self::Invocation(..)
+            | Self::Reference(_)
+            | Self::NonNull
+            | Self::Unknown
+            | Self::Guarded(_) => unknown,
             _ => fail("malformed_raw_html"),
         }
     }
@@ -186,6 +224,32 @@ impl Pattern {
         }
     }
 
+    fn resolve(
+        &self,
+        data: &mut Data,
+        nonnull: &mut impl FnMut(u32) -> Result<bool, String>,
+    ) -> Result<(), String> {
+        match (self, data) {
+            (Self::Default(inner, _), value) => inner.resolve(value, nonnull)?,
+            (Self::Object(fields), Data::Object(map)) => {
+                for (key, p) in fields {
+                    if let Some(value) = map.get_mut(key) {
+                        p.resolve(value, nonnull)?;
+                    }
+                }
+            }
+            (Self::Object(fields), value) if fields.iter().all(|(_, p)| p.flat()) => {
+                if let Data::Reference(slot) = value
+                    && nonnull(*slot)?
+                {
+                    *value = Data::NonNull;
+                }
+            }
+            _ => (),
+        }
+        Ok(())
+    }
+
     fn accepts(
         &self,
         data: &Data,
@@ -197,6 +261,11 @@ impl Pattern {
             (Self::Default(p, _), value) => p.accepts(value, guards),
             (Self::Object(_) | Self::Array, Data::Null | Data::Missing) => {
                 Err(("VIOLATED", "nullish_destructuring"))
+            }
+            (Self::Object(fields), Data::SpreadProps | Data::NonNull)
+                if fields.iter().all(|(_, p)| p.flat()) =>
+            {
+                Ok(())
             }
             (Self::Object(fields), Data::Guarded(span)) if fields.iter().all(|(_, p)| p.flat()) => {
                 guards.push(*span);
@@ -257,6 +326,17 @@ impl Signature {
                 })
                 .collect(),
         )
+    }
+
+    pub fn resolve(
+        &self,
+        data: &mut [Data],
+        mut nonnull: impl FnMut(u32) -> Result<bool, String>,
+    ) -> Result<(), String> {
+        for (rule, value) in self.0.iter().zip(data) {
+            rule.resolve(value, &mut nonnull)?;
+        }
+        Ok(())
     }
 
     pub fn check(&self, kind: &'static str, arguments: &[Data]) -> Check {

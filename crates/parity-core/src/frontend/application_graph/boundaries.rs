@@ -51,6 +51,8 @@ pub struct Check {
     request: Option<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     guards: Vec<[u32; 2]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sources: Vec<calls::kinds::Source>,
     #[serde(skip_serializing_if = "Option::is_none")]
     state: Option<state::State>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -74,6 +76,7 @@ impl Check {
             argument: None,
             request: None,
             guards: Vec::new(),
+            sources: vec![],
             state: None,
             returns: Vec::new(),
         }
@@ -252,6 +255,19 @@ pub fn check_application_profile<'a>(
     root: Option<&str>,
     react_events: bool,
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_options(config, files, manifests, root, react_events, false)
+}
+
+#[doc = "# Errors
+Requires the same manifest and React event contract as `check_application_profile`. The final switch assumes standard unmodified JavaScript global operations for state checks."]
+pub fn check_application_options<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    react_events: bool,
+    standard_globals: bool,
+) -> Result<CompiledProject<'a>, String> {
     if !manifests.is_empty() && manifests.get("").copied() != root {
         return Err("root manifest mismatch".into());
     }
@@ -260,6 +276,7 @@ pub fn check_application_profile<'a>(
         return Err("React event contract requires react 19.3.1 in root dependencies".into());
     }
     profile.react_events = react_events;
+    profile.standard_globals = standard_globals;
     analyze(config, files, manifests, Some(profile))
 }
 
@@ -270,11 +287,7 @@ fn analyze<'a>(
     application: Option<framework::Profile>,
 ) -> Result<CompiledProject<'a>, String> {
     let (aliases, source_extensions, inherited) = options(config)?;
-    if application.is_some()
-        && aliases
-            .keys()
-            .any(|k| "react".starts_with(k) || "next/dynamic".starts_with(k))
-    {
+    if application.is_some() && aliases.keys().any(|k| framework::overlaps(k)) {
         return Err("framework alias unsupported".into());
     }
     let mut result = CompiledProject {
@@ -318,7 +331,10 @@ fn analyze<'a>(
                     if result.packages.owner(path) == Some("") {
                         application.unwrap_or_default()
                     } else {
-                        framework::Profile::default()
+                        framework::Profile {
+                            standard_globals: application.is_some_and(|a| a.standard_globals),
+                            ..framework::Profile::default()
+                        }
                     }
                 };
                 let index = index_with(
@@ -339,6 +355,7 @@ fn analyze<'a>(
                     },
                 )?;
                 let mut budget = 1_000_000;
+                sites.establish(&index, &mut budget)?;
                 let mut checks = BTreeMap::new();
                 for path in index.keys() {
                     checks.insert(path.clone(), sites.check(path, &index, &mut budget)?);
