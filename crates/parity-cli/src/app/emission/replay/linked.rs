@@ -14,6 +14,8 @@ use std::collections::BTreeSet;
 
 const METHOD: &str = "linked_render_replay";
 const LIMIT: usize = 6;
+const HTML_BYTES: usize = 32 * 1024;
+const HTML_PAIR_JSON_BYTES: usize = 128 * 1024;
 
 #[derive(Clone, Copy)]
 enum Search {
@@ -115,23 +117,26 @@ fn confirm_html(mut witness: Json, observations: &Json) -> Option<Json> {
         .as_array()?
         .iter()
         .any(|g| g.get("entry_guards").is_some());
-    let [original, candidate, extra @ ..] = observations.as_array()?.as_slice() else {
+    let [original, second, extra @ ..] = observations.as_array()?.as_slice() else {
         return None;
     };
-    let offset = server::difference(original)?;
-    if original != candidate || extra.len() != usize::from(guarded) {
+    let offset = server::difference(original, HTML_BYTES)?;
+    if extra.len() != usize::from(guarded)
+        || serde_json::to_vec(original).ok()?.len() > HTML_PAIR_JSON_BYTES
+    {
         return None;
     }
-    if let [digests] = extra {
-        let hashes = original
-            .as_array()?
-            .iter()
-            .map(|value| Some(sha256(value.as_str()?.as_bytes())))
-            .collect::<Option<Vec<_>>>()?;
-        if *digests != json!(hashes) {
-            return None;
-        }
-        witness["entry_html_sha256"] = digests.clone();
+    let hashes: Vec<_> = original
+        .as_array()?
+        .iter()
+        .map(|value| Some(sha256(value.as_str()?.as_bytes())))
+        .collect::<Option<_>>()?;
+    if *second != json!(hashes) || extra.first().is_some_and(|entry| entry != second) {
+        return None;
+    }
+    witness["html_sha256"] = second.clone();
+    if guarded {
+        witness["entry_html_sha256"] = second.clone();
     }
     witness["html"] = original.clone();
     witness["first_different_byte"] = json!(offset);
@@ -369,7 +374,7 @@ fn search(
 }
 
 fn render_receipt() -> Json {
-    let mut evidence = receipt("parity.linked-render-replay.v4");
+    let mut evidence = receipt("parity.linked-render-replay.v5");
     evidence["scope"] = json!(
         "Paired host edits in synchronous named exports under each complete linked Git graph. No production, hydration, accessibility or route guarantee."
     );
@@ -385,7 +390,69 @@ fn render_receipt() -> Json {
         "QuickJS WebAssembly, Emscripten, Node isolation and replay worker"
     ]);
     evidence["linker"] = json!({"packages_sha256":[server::REACT,server::DOM,descriptors::JSX,server::SERVER],"cnfast_sha256":providers::CN,
-        "abstract_rule":{"theorem":"Parity.LinkedRender.crossed","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
-        "entry_boundary":"reject_top_level_and_preflight_nested_entry_v2","html_bytes":8192});
+        "abstract_rule":{"theorem":"Parity.LinkedRender.crossedAt","checked_during_emission":false,"sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/LinkedRender.lean")))},
+        "entry_boundary":"reject_top_level_and_preflight_nested_entry_v2","html_bytes":HTML_BYTES,"html_pair_json_bytes":HTML_PAIR_JSON_BYTES});
     evidence
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HTML_BYTES, Json, confirm_html, json, sha256};
+
+    fn observe(a: &str, b: &str) -> Json {
+        json!([[a, b], [sha256(a.as_bytes()), sha256(b.as_bytes())]])
+    }
+
+    #[test]
+    fn first_byte_can_be_inside_a_scalar_or_at_end_of_input() {
+        let prefix = "x".repeat(HTML_BYTES - 4);
+        let left = format!("{prefix}😀");
+        let right = format!("{prefix}😁");
+        for (a, b, offset) in [
+            (&left, &right, HTML_BYTES - 1),
+            (&left, &prefix, prefix.len()),
+            (&prefix, &left, prefix.len()),
+        ] {
+            let trial = observe(a, b);
+            let result = confirm_html(json!({"graphs":[{},{}]}), &trial).unwrap();
+            assert_eq!(result["first_different_byte"], offset);
+            assert_eq!(result["html"], trial[0]);
+            assert_eq!(result["html_sha256"], trial[1]);
+        }
+    }
+
+    #[test]
+    fn require_complete_outputs_under_both_byte_limits() {
+        let evidence = json!({"graphs":[{},{}]});
+        let escaped = "\u{1}".repeat(10921);
+        let a = format!("{escaped}123456");
+        let b = format!("{a}7");
+        let at_limit = observe(&a, &b);
+        assert_eq!(
+            serde_json::to_vec(&at_limit[0]).unwrap().len(),
+            super::HTML_PAIR_JSON_BYTES
+        );
+        assert!(confirm_html(evidence.clone(), &at_limit).is_some());
+        for pair in [
+            observe(&a, &format!("{b}8")),
+            observe("ok", &"é".repeat(HTML_BYTES / 2 + 1)),
+            observe("x", "\0"),
+            observe("same", "same"),
+            json!([at_limit[0], at_limit[0]]),
+            json!([at_limit[0], ["", ""]]),
+            json!([at_limit[0], at_limit[1], at_limit[1]]),
+        ] {
+            assert!(confirm_html(evidence.clone(), &pair).is_none());
+        }
+        let guarded = json!({"graphs":[{},{"entry_guards":{}}]});
+        assert!(confirm_html(guarded.clone(), &at_limit).is_none());
+        assert!(
+            confirm_html(
+                guarded.clone(),
+                &json!([at_limit[0], at_limit[1], ["", ""]])
+            )
+            .is_none()
+        );
+        assert!(confirm_html(guarded, &json!([at_limit[0], at_limit[1], at_limit[1]])).is_some());
+    }
 }
