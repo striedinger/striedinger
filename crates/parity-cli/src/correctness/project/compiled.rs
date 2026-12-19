@@ -165,25 +165,31 @@ pub(super) fn policy(report: &mut Json, events: bool) {
     if events {
         report["assumptions"].as_array_mut().expect("array").push(json!("Only React consumes the modeled JSX descriptors and dispatches registered handlers. No props inspection, extraction, cloning, overrides or manual invocation. input, select and textarea receive genuine synchronous HTML events with an unmodified currentTarget and standard Web IDL getters."));
     }
+    report["resource_budget"]["state_expression_depth"] = json!(10);
+    report["resource_budget"]["state_expression_nodes"] = json!(128);
+    report["resource_budget"]["collection_rows"] = json!(64);
+    report["resource_budget"]["collection_fields"] = json!(16);
+    report["resource_budget"]["collection_references"] = json!(16);
+    report["resource_budget"]["element_references"] = json!(64);
     report["resource_budget"]["callback_hops"] = json!(8);
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v2");
+    report["semantic_model"] = json!("compiled-application-contracts-v3");
     report["scope"] = json!(
-        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and primitive state invariants. Each site is checked conditionally on reaching it."
+        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it."
     );
     report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","next":"16.5.0"},"surface":"client named React exports and Next dynamic default","jsx_runtime":"react/jsx-runtime"});
     report["policy"]["state"] = json!(
-        "Primitive literal and constant-initialized useState slots and assigned simple let bindings must retain their primitive kind after every modeled update."
+        "A useState slot or assigned let binding must preserve one outer kind. Only an initially null or undefined slot may also return to its own empty value. At least one payload kind must be established."
     );
     report["assumptions"].as_array_mut().expect("array").extend([
         json!("Exact root dependency pins denote the documented client interfaces. No server condition, mocking, aliases or loader overrides. React automatic runtime with plain data props, key removed, no defaultProps or injected inputs."),
-        json!("Stable intrinsic prototypes, array iterators and promises. Dynamic imports fulfill with non-thenable module namespaces and selected functions have no then or default overrides. Wrappers pass through props."),
+        json!("Standard, unmodified intrinsic prototypes (including Array.prototype.map, find and findIndex), array iterators and promises. Dynamic imports fulfill with non-thenable module namespaces and selected functions have no then or default overrides. Wrappers pass through props."),
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
-    report["limitations"].as_array_mut().expect("array").push(json!("No proof of startup, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return summaries, transition abstraction, callback use analysis and coverage aggregation"));
+    report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No proof of field contents, element types, nonempty state before reads, startup, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return summaries, transition abstraction, collection access and callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }

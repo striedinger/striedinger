@@ -22,7 +22,11 @@
     "mode": { "const": "application" },
     "schema_version": { "const": "parity.application-contracts.v1" },
     "semantic_model": {
-      "enum": ["compiled-application-contracts-v1", "compiled-application-contracts-v2"]
+      "enum": [
+        "compiled-application-contracts-v1",
+        "compiled-application-contracts-v2",
+        "compiled-application-contracts-v3"
+      ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
     "scope": { "type": "string", "minLength": 1 },
@@ -221,7 +225,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v2" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v2", "compiled-application-contracts-v3"]
+          }
+        }
       },
       "then": { "properties": { "policy": { "required": ["react_events"] } } },
       "else": {
@@ -284,6 +292,40 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "semantic_model": { "const": "compiled-application-contracts-v3" } }
+      },
+      "then": {
+        "properties": {
+          "resource_budget": {
+            "required": [
+              "state_expression_depth",
+              "state_expression_nodes",
+              "collection_rows",
+              "collection_fields"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": { "properties": { "state": { "$ref": "#/$defs/legacyState" } } }
                     }
                   }
                 }
@@ -359,7 +401,7 @@
           "type": "object",
           "required": ["invariant", "initial_boolean", "transitions"],
           "properties": {
-            "invariant": { "enum": ["number", "string", "boolean"] },
+            "invariant": { "enum": ["number", "string", "boolean", "record", "array", "unknown"] },
             "initial_boolean": { "type": ["null", "boolean"] },
             "transitions": {
               "type": "array",
@@ -369,7 +411,16 @@
                 "properties": {
                   "span": { "$ref": "#/$defs/span" },
                   "output": {
-                    "enum": ["number", "string", "boolean", "undefined", "null", "unknown"]
+                    "enum": [
+                      "number",
+                      "string",
+                      "boolean",
+                      "undefined",
+                      "null",
+                      "unknown",
+                      "record",
+                      "array"
+                    ]
                   },
                   "boolean_successors": {
                     "type": ["null", "array"],
@@ -385,7 +436,8 @@
                   }
                 }
               }
-            }
+            },
+            "initial_empty": { "enum": ["null", "undefined"] }
           }
         }
       },
@@ -419,6 +471,28 @@
         {
           "if": { "properties": { "reason": { "const": "guarded_destructuring" } } },
           "then": { "required": ["guards", "provider"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "MODEL_CHECKED" } } },
+          "then": {
+            "properties": {
+              "state": {
+                "properties": {
+                  "invariant": { "not": { "const": "unknown" } },
+                  "transitions": {
+                    "items": {
+                      "properties": {
+                        "output": { "not": { "const": "unknown" } },
+                        "dispatch": {
+                          "items": { "properties": { "output": { "not": { "const": "unknown" } } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -468,14 +542,17 @@
       "required": ["output", "via"],
       "not": { "required": ["argument", "event"] },
       "properties": {
-        "output": { "enum": ["number", "string", "boolean", "undefined", "null", "unknown"] },
+        "output": {
+          "enum": ["number", "string", "boolean", "undefined", "null", "unknown", "record", "array"]
+        },
         "via": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/hop" } },
         "event": { "$ref": "#/$defs/event" },
         "argument": {
           "type": "object",
           "required": ["input", "span"],
           "properties": { "input": { "$ref": "#/$defs/input" }, "span": { "$ref": "#/$defs/span" } }
-        }
+        },
+        "selection": { "$ref": "#/$defs/selection" }
       },
       "allOf": [
         { "if": { "properties": { "via": { "maxItems": 0 } } }, "then": { "required": ["event"] } },
@@ -499,6 +576,16 @@
             "properties": { "event": { "properties": { "field": { "const": "valueAsNumber" } } } }
           },
           "then": { "properties": { "output": { "const": "number" } } }
+        },
+        {
+          "if": { "required": ["selection"] },
+          "then": {
+            "properties": {
+              "event": false,
+              "argument": false,
+              "output": { "not": { "const": "unknown" } }
+            }
+          }
         }
       ]
     },
@@ -506,7 +593,43 @@
       "properties": {
         "event": false,
         "argument": { "properties": { "input": { "required": ["argument"] } } },
-        "via": { "items": { "properties": { "input": { "required": ["argument"] } } } }
+        "via": { "items": { "properties": { "input": { "required": ["argument"] } } } },
+        "selection": { "properties": { "input": { "required": ["argument"] } } }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "required": ["input", "array", "length", "operation", "iteration", "field"],
+      "properties": {
+        "input": { "$ref": "#/$defs/input" },
+        "array": { "$ref": "#/$defs/span" },
+        "length": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "operation": { "enum": ["map", "find", "findIndex"] },
+        "iteration": { "$ref": "#/$defs/span" },
+        "field": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "legacyState": {
+      "properties": {
+        "initial_empty": false,
+        "invariant": { "enum": ["number", "boolean", "string"] },
+        "transitions": {
+          "items": {
+            "properties": {
+              "output": { "enum": ["number", "boolean", "string", "null", "undefined", "unknown"] },
+              "dispatch": {
+                "items": {
+                  "properties": {
+                    "selection": false,
+                    "output": {
+                      "enum": ["number", "boolean", "string", "null", "undefined", "unknown"]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

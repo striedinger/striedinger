@@ -30,6 +30,21 @@ On the same web snapshot with packages, we compared commit `ab241d0` with the ca
 
 Each process returned `UNSUPPORTED` with one of 2,753 files passing the export policy. Source, package and emitted digests matched across all nine runs. The timing ranges overlap. The default median rose by 453 ms in this sample, and more runs would be needed to isolate the cost of callback analysis. The additional 412 checks depend on the event contract. In a disposable copy, replacing `event.currentTarget.valueAsNumber` with `event.currentTarget.value` in the shared number input produced 135 state policy violations in 50 modules. Replacing it with `event.target.valueAsNumber` instead left 1,139 hook sites unresolved and zero violations.
 
+### Initially empty state and collection reads
+
+We compared the v2 checker at `328c12a` with the [v3 state rules](../docs/application-contracts.md#check-state-that-starts-empty) on the same web and packages snapshots. We used the Intel host and toolchain above, with four rounds rotating the order of the four release configurations. Wall time includes TypeScript emission and JSON output. The samples overlap and do not establish a speed improvement.
+
+| Application policy   |   Median | Open sites of 23,662 | Verified hooks of 1,586 |
+| -------------------- | -------: | -------------------: | ----------------------: |
+| v2 default           | 4,120 ms |                2,993 |                     162 |
+| v3 default           | 4,153 ms |                2,747 |                     326 |
+| v2 with React events | 4,033 ms |                2,581 |                     574 |
+| v3 with React events | 4,052 ms |                2,187 |                     886 |
+
+The event policy closed 312 hook checks and 82 local binding checks. All configurations returned `UNSUPPORTED` overall. Only one of 2,753 files passed the scalar export policy. The additional record and array checks establish outer kinds only.
+
+To test a loss of evidence, use a disposable checkout and change the click handler in `apps/web/components/ios/ios-segmented-control.tsx`. Insert `option.value = false` before the conditional call to `onChange`. The event check withdrew 87 hook approvals. Starting again from the original, replacing `onChange(option.value)` with `onChange(false)` produced 100 state violations across 92 modules. These experiments use isolated compiler emission and deliberately include changes that a separate type checker can reject.
+
 ## Correctness checks
 
 Build the release CLI and run the [correctness benchmark](correctness.py) from the repository root with Git, Node, Z3 and the pinned Lean toolchain on PATH.

@@ -371,7 +371,9 @@ with tempfile.TemporaryDirectory() as temp:
     for check, expected, case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         state = check["state"]
         transition, = state["transitions"]
-        if case[1] in ("x?true:null", "x||0", "x&&false"):
+        if (case[1] == "x?true:null"
+                or (case[1] == "x||0" and case[0] not in ("0", "1"))
+                or (case[1] == "x&&false" and case[0] not in ("true", "false"))):
             if check["status"] != "UNSUPPORTED":
                 raise RuntimeError((case, check))
             continue
@@ -448,3 +450,50 @@ with tempfile.TemporaryDirectory() as temp:
     write["argument"]["input"] = {"prop": "value"}
     if combined.is_valid(report):
         raise RuntimeError("callback prop accepted without the event policy")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    payloads = ["-0", "NaN", "Infinity", "false", "'x'", "[1,2]", "({x:1})", "void 0", "null"]
+    cases = [(op, start, value) for op in ("map", "find") for start in ("0", "[]", "{}", "null", "undefined")
+             for value in payloads]
+    helpers = """
+        function map(send, rows){rows.map(row=>send(row.x))}
+        function find(send, rows){const row=rows.find(r=>r.ok);if(row)send(row.x)}
+    """
+    functions = []
+    program = [helpers, "const results=[];",
+               "function kind(v){return v===null?'null':Array.isArray(v)?'array':typeof v==='object'?'record':typeof v}"]
+    for i, (op, start, value) in enumerate(cases):
+        call = f"{op}(send,[{{x:{value},ok:false}},{{x:{value},ok:true}}])"
+        functions.append(f"function f{i}(){{const [,send]=useState({start});{call}}}")
+        program.append(f"{{const writes=[];function send(val){{writes.push(kind(val))}};{call};results.push([kind({start}),writes])}}")
+    program.append("console.log(JSON.stringify(results))")
+    oracle = subprocess.run(["node", "-e", "\n".join(program)], check=True, capture_output=True, timeout=10)
+    (root / "rows.ts").write_text("import {useState} from 'react';\n" + helpers + "\n".join(functions))
+    out = subprocess.run([cli, "verify", "--root", root, "--application"], capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
+                     if c["kind"] == "hook_state"), key=lambda c: c["span"])
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v3":
+        raise RuntimeError("expected mixed selection results under the current state model")
+    for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
+        transition, = check["state"]["transitions"]
+        write, = transition["dispatch"]
+        if not writes or set(writes) != {write["output"]} or write["selection"]["operation"] != case[0]:
+            raise RuntimeError((case, writes, write))
+        if start in ("null", "undefined"):
+            status = "UNSUPPORTED" if writes[0] in ("null", "undefined") else "MODEL_CHECKED"
+        else:
+            status = "MODEL_CHECKED" if start == writes[0] else "VIOLATED"
+        if check["status"] != status:
+            raise RuntimeError((case, check, status))
+    report["semantic_model"] = "compiled-application-contracts-v2"
+    if combined.is_valid(report):
+        raise RuntimeError("v3 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v3"
+    write["selection"]["length"] = 65
+    if combined.is_valid(report):
+        raise RuntimeError("oversized selection accepted")
