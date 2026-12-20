@@ -21,24 +21,24 @@
     "typecheck:root": "tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "oxc-parser": "0.161.0"
+    "oxc-parser": "0.163.0"
   },
   "devDependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "jsdom": "^31.0.1",
-    "knip": "^6.51.1",
-    "oxfmt": "^0.81.0",
-    "oxlint": "^1.96.0",
-    "oxlint-tailwindcss": "^1.17.3",
-    "oxlint-tsgolint": "^7.0.2009",
+    "jsdom": "^31.3.0",
+    "knip": "^6.56.2",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tailwindcss": "^1.17.4",
+    "oxlint-tsgolint": "^7.1.2000",
     "quickjs-emscripten-core": "0.32.0",
     "tsrs": "0.20.1-ts7.1.0-beta",
-    "turbo": "^2.11.13",
-    "typescript": "7.0.2",
+    "turbo": "^2.11.17",
+    "typescript": "7.1.2",
     "vitest": "^5.1.2"
   },
   "engines": {
