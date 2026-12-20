@@ -52,6 +52,7 @@ struct Tables {
     sites: usize,
     cells: BTreeSet<(usize, usize, Vec<usize>)>,
     modules: usize,
+    host_edges: usize,
     edges: Vec<(u64, u64)>,
 }
 
@@ -90,7 +91,7 @@ impl Tables {
                 if !seen.insert(order) {
                     return Err("duplicate initialization rank".into());
                 }
-                ranks.insert(name.as_str(), order);
+                ranks.insert(name.as_str(), order + 1);
             }
             for c in m["checks"].as_array().ok_or("missing checks")? {
                 if c["status"] == "MODEL_CHECKED"
@@ -102,17 +103,35 @@ impl Tables {
         }
         tables.modules = ranks.len();
         for (&name, &i) in &ranks {
-            for r in modules[name]["requests"]
+            let hosts = &modules[name]["initialization"]["host_requests"];
+            let mut external = hosts.as_array().into_iter().flatten().peekable();
+            for (n, r) in modules[name]["requests"]
                 .as_array()
                 .ok_or("missing requests")?
+                .iter()
+                .enumerate()
             {
                 if matches!(r["kind"].as_str(), Some("dynamic" | "module_url")) {
+                    continue;
+                }
+                if external.next_if(|id| **id == n).is_some() {
+                    if report["policy"]["framework_startup"] != true
+                        || r["kind"] != "import"
+                        || !r["target"].is_null()
+                    {
+                        return Err("invalid external startup edge".into());
+                    }
+                    tables.host_edges += 1;
+                    tables.edges.push((i, 0));
                     continue;
                 }
                 let target = r["target"].as_str().ok_or("unresolved dependency")?;
                 tables
                     .edges
                     .push((i, *ranks.get(target).ok_or("uncertified provider")?));
+            }
+            if external.next().is_some() {
+                return Err("unmatched host edge".into());
             }
         }
         if tables.edges.len() > 1024 || tables.cells.len() > 1024 {
@@ -187,6 +206,6 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
     }
     report["status"] = status;
     report["tool_versions"]["lean"] = json!(version);
-    report["proof_artifacts"] = json!([{"path":path,"sha256":sha256(script.as_bytes()),"binding":digest,"axioms":[],"theorems":expected.lines().count(),"state_sites":tables.sites,"distinct_cells":tables.cells.len(),"modules":tables.modules,"edges":tables.edges.len(),"scope":"Kind preservation and acyclic static edges for nonempty accepted tables only. Source translation, table extraction and completeness remain trusted."}]);
+    report["proof_artifacts"] = json!([{"path":path,"sha256":sha256(script.as_bytes()),"binding":digest,"axioms":[],"theorems":expected.lines().count(),"state_sites":tables.sites,"distinct_cells":tables.cells.len(),"modules":tables.modules,"edges":tables.edges.len(),"host_edges":tables.host_edges,"scope":"Kind preservation and acyclic static edges for nonempty accepted tables only. Rank zero represents assumed initialized host imports. Source translation, table extraction and completeness remain trusted."}]);
     Ok(())
 }

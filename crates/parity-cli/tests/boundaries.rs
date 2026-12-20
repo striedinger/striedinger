@@ -880,19 +880,27 @@ fn callback_capture_does_not_borrow_a_nested_parameter_or_default() {
         r"
         import {useState} from 'react';
         function outer(cb,value){function inner(x){cb(x)}inner(null)}
+        function escapes(cb){function nested(x){cb(x)}leak(nested);nested(1)}
         function omitted(cb,value=external()){cb(value)}
         function written(cb,value){value=external();cb(value)}
         function run(){
             const [,a]=useState(0);outer(a,1);
             const [,b]=useState(0);omitted(b,void 0);
             const [,c]=useState(0);written(c,1);
+            const [,d]=useState(0);escapes(d);
         }
     ",
-        2,
+        1,
     );
     let hooks = checks(&r, "hook_state");
-    assert_eq!(hooks.len(), 3);
-    assert!(hooks.iter().all(|h| h["status"] == "UNSUPPORTED"));
+    assert_eq!(hooks.len(), 4);
+    assert_eq!(hooks[0]["status"], "VIOLATED");
+    assert_eq!(
+        hooks[0]["state"]["transitions"][0]["dispatch"][0]["output"],
+        "null"
+    );
+    assert_eq!(hooks[0]["state"]["sources"][0]["rule"], "argument");
+    assert!(hooks[1..].iter().all(|h| h["status"] == "UNSUPPORTED"));
 }
 
 #[test]
@@ -1461,6 +1469,43 @@ fn evaluation_can_replace_a_remote_loader_or_return_provider() {
 }
 
 #[test]
+fn startup_checks_static_index_names_and_each_property_value() {
+    let dir = tree(&[
+        (
+            "app/good.ts",
+            "export const x={0:'a',1e2:{0xff:0},4294967294: true}",
+        ),
+        ("app/user.ts", "import {x} from './good'; export const y=x;"),
+        ("app/collision.ts", "export const x={0x10:true,'16':false}"),
+        ("app/key.ts", "export const x={[1]:false}"),
+        ("app/value.ts", "export const x={1:explode()}"),
+        ("app/getter.ts", "export const x={get 1(){ throw 0 }}"),
+        ("app/fraction.ts", "export const x={0.1:false}"),
+        ("app/large.ts", "export const x={4294967295:false}"),
+        ("app/proto.ts", "export const x={1:2,__proto__:null}"),
+    ]);
+    let r = run(
+        dir.path(),
+        &["--application", "--require-initialization"],
+        2,
+    );
+    let row = |p: &str| &r["project"]["modules"][format!("{p}.js")]["initialization"];
+    assert_eq!(row("good")["properties"], 4);
+    assert_eq!(row("user")["closure"], "MODEL_CHECKED");
+    for p in [
+        "collision",
+        "key",
+        "value",
+        "getter",
+        "fraction",
+        "large",
+        "proto",
+    ] {
+        assert_eq!(row(p)["local"], "UNSUPPORTED", "{p}");
+    }
+}
+
+#[test]
 fn startup_checks_order_identity_and_transitive_dependencies() {
     let dir = tree(&[
         ("app/helper.ts", "export function id(x){return x}"),
@@ -1817,4 +1862,397 @@ fn requested_application_proof_gates_success_and_rejects_empty_tables() {
     assert_eq!(r["proof_artifacts"][0]["theorems"], 1);
     assert_eq!(r["phases"]["initialization"], "MODEL_CHECKED");
     assert_eq!(run(dir.path(), &args, 2)["status"], "INCONCLUSIVE");
+}
+
+#[test]
+fn framework_startup_distinguishes_registered_and_invoked_loaders() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/panel.tsx", "export function Panel(){return <p>ok</p>}"),
+        (
+            "app/register.ts",
+            "import dynamic from 'next/dynamic';export const Panel=dynamic(async()=>{const m=await import('./panel');return m.Panel});",
+        ),
+        ("app/consumer.ts", "export {Panel} from './register';"),
+        (
+            "app/unknown.ts",
+            "import {extra} from 'react';export const use=extra",
+        ),
+        (
+            "app/missing.ts",
+            "import dynamic from 'next/dynamic';export const X=dynamic(()=>import('./absent'))",
+        ),
+        (
+            "app/shadow.ts",
+            "function dynamic(f){f()} export const X=dynamic(()=>import('./panel'));",
+        ),
+        (
+            "app/eager.ts",
+            "import {useId} from 'react';export const id=useId()",
+        ),
+        ("app/side.ts", "import 'react';"),
+    ]);
+    let base = run(
+        dir.path(),
+        &["--application", "--require-initialization"],
+        2,
+    );
+    let pre = run(
+        dir.path(),
+        &[
+            "--application",
+            "--framework-startup",
+            "--require-initialization",
+        ],
+        2,
+    );
+    let args = [
+        "--application",
+        "--framework-startup",
+        "--deferred-loaders",
+        "--require-initialization",
+        "--emit-lean",
+        "host.lean",
+    ];
+    let post = run(dir.path(), &args, 2);
+    let project = &post["project"]["modules"];
+    assert_eq!(
+        base["project"]["modules"]["panel.js"]["initialization"]["closure"],
+        "UNSUPPORTED"
+    );
+    assert_eq!(
+        pre["project"]["modules"]["panel.js"]["initialization"]["closure"],
+        "MODEL_CHECKED"
+    );
+    assert_eq!(
+        pre["project"]["modules"]["register.js"]["initialization"]["local"],
+        "UNSUPPORTED"
+    );
+    assert_eq!(
+        project["register.js"]["initialization"]["host_requests"],
+        serde_json::json!([0])
+    );
+    assert_eq!(
+        project["register.js"]["initialization"]["deferred"][0][1],
+        "panel.js"
+    );
+    assert_eq!(
+        project["consumer.js"]["initialization"]["closure"],
+        "MODEL_CHECKED"
+    );
+    for key in ["unknown", "missing", "shadow", "eager", "side"] {
+        assert_eq!(
+            project[format!("{key}.js")]["initialization"]["closure"],
+            "UNSUPPORTED",
+            "{key}"
+        );
+    }
+    assert_eq!(post["proof_artifacts"][0]["host_edges"], 2, "{post}");
+    assert_eq!(post["proof_artifacts"][0]["edges"], 3);
+    let drift = run(
+        dir.path(),
+        &[
+            "--application",
+            "--framework-startup",
+            "--require-initialization",
+            "--check-lean",
+            "host.lean",
+        ],
+        2,
+    );
+    assert_eq!(drift["status"], "INCONCLUSIVE");
+}
+
+#[test]
+fn additional_profiles_require_their_prerequisites() {
+    let dir = tree(&[("app/entry.ts", "export function id(x){return x}")]);
+    let unpinned = run(dir.path(), &["--application", "--framework-startup"], 2);
+    assert!(unpinned.get("project").is_none());
+    assert!(
+        unpinned["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("requires react")
+    );
+    let incomplete = run(dir.path(), &["--application", "--closed-collections"], 2);
+    assert!(incomplete.get("project").is_none());
+    assert!(
+        incomplete["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("require standard collections")
+    );
+    let invalid = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .current_dir(dir.path())
+        .args([
+            "verify",
+            "--root",
+            "app",
+            "--application",
+            "--deferred-loaders",
+        ])
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&invalid.stdout).unwrap();
+    assert_eq!(invalid.status.code(), Some(2));
+    assert_eq!(report["status"], "UNSUPPORTED");
+    assert!(
+        report["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("--deferred-loaders")
+    );
+}
+
+#[test]
+fn statement_summaries_merge_exits_and_block_unknown_completions() {
+    let r = application(
+        r"
+      import {useState} from 'react';
+      function search(rows){for(const row of rows){if(row)return 42}return 0}
+      function loop(n){while(n--){if(n===0)return 'x'}return 0}
+      function recover(raw){try{throw raw}catch(e){if(typeof e==='string')return '';return 'error'}}
+      function mixed(){try{call();return 's'}catch(e){return false}}
+      function choose(x){switch(x){case 1:return 4;case 2:break}return 0}
+      function badSwitch(x){switch(x){case 1:return true;case 2:break}return 0}
+      function cleanup(){try{return 1}finally{return false}}
+      function text(x){if(typeof x !== 'string')throw 1;return x.trim()}
+      function changed(x){if(typeof x==='string'){x=maybe();return x}return ''}
+      export function F(x){
+        const [,a]=useState(0);a(search(x));
+        const [,b]=useState(0);b(loop(x));
+        const [,c]=useState('');c(recover(x));
+        const [,d]=useState('');d(mixed());
+        const [,e]=useState(0);e(choose(x));
+        const [,f]=useState(0);f(badSwitch(x));
+        const [,g]=useState(0);g(cleanup());
+        const [,h]=useState('');h(text(x));
+        const [,i]=useState('');i(changed(x));
+        const [,j]=useState(false);j(search(x));
+      }",
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 10);
+    for (i, row) in hooks.iter().enumerate() {
+        let status = match i {
+            0 | 2 | 4 | 7 => "MODEL_CHECKED",
+            9 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(row["status"], status, "{i}: {row}");
+    }
+    assert!(
+        hooks[7]["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["rule"] == "guard")
+    );
+}
+
+#[test]
+fn await_requires_all_exits_to_produce_the_same_primitive() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/read.ts",
+            r"
+        export async function read(x){if(typeof x==='string')return x;return 'ok'}
+        export async function other(x){if(x)return 1;return false}
+        export async function wrapped(){return {then(resolve){resolve(2)}}}
+        export async function missing(x){if(x)return 'ok'}
+        export function sync(x){return true}",
+        ),
+        (
+            "app/page.ts",
+            r"
+        import {useState} from 'react';
+        import {read,other,wrapped,missing,sync} from './read';
+        export function F(x){
+          const [,a]=useState('');const [,b]=useState(0);const [,c]=useState({});
+          const [,d]=useState('');const [,e]=useState('');const [,f]=useState(false);
+          const [,g]=useState(0);
+          async function update(){
+            a(await read(x));b(await other(x));c(await wrapped());d(read(x));
+            e(await missing(x));f(await sync(x));g(await read(x));
+          }
+        }",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 1);
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 7);
+    for (i, row) in hooks.iter().enumerate() {
+        let status = match i {
+            0 | 5 => "MODEL_CHECKED",
+            6 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(row["status"], status, "{i}: {row}");
+    }
+    assert!(
+        hooks[0]["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["rule"] == "async_return" && s["module"] == "read.js")
+    );
+}
+
+#[test]
+fn dispatched_writes_consult_the_actual_provider_and_revoke_mixed_results() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/use.ts",
+            "import {useState} from 'react';import {wrap} from './wrap';function F(){const [,set]=useState('');wrap(set)}",
+        ),
+        (
+            "app/wrap.ts",
+            "import {format} from './format';export function wrap(send){send(format(data()))}",
+        ),
+        ("app/format.ts", "export function format(x){return `${x}`}"),
+    ]);
+    for (output, status, code) in [
+        ("`${x}`", "MODEL_CHECKED", 2),
+        ("false", "VIOLATED", 1),
+        ("x?false:''", "UNSUPPORTED", 2),
+    ] {
+        fs::write(
+            dir.path().join("app/format.ts"),
+            format!("export function format(x){{return {output}}}"),
+        )
+        .unwrap();
+        let r = run(dir.path(), &["--application"], code);
+        let row = checks(&r, "hook_state")[0];
+        assert_eq!(row["status"], status, "{row}");
+        if status != "UNSUPPORTED" {
+            assert_eq!(row["state"]["sources"][0]["module"], "format.js");
+            assert_eq!(
+                row["state"]["transitions"][0]["dispatch"][0]["via"][0]["provider"],
+                "wrap.js"
+            );
+        }
+    }
+}
+
+#[test]
+fn mapping_preserves_dense_element_and_index_kinds_with_audited_sources() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/keys.ts",
+            "export function keys(o){return Object.keys(o).filter(k=>o[k])}",
+        ),
+        (
+            "app/use.ts",
+            r"
+        import {useState} from 'react';import {keys} from './keys';
+        function select(send,rows){const found=rows.find(row=>row.id);if(found)send(found.id)}
+        function F(x){
+            const [,a]=useState('');select(a,['x','y'].map(v=>({id:v})));
+            const [,b]=useState(0);select(b,[false,true].map((v,i)=>({id:i})));
+            const [,c]=useState('');select(c,keys(x).map(v=>({id:v})));
+            const [,d]=useState('');select(d,Object.keys(x).map(v=>({id:v})));
+            const [,e]=useState('');select(e,['x',1].map(v=>({id:v})));
+            const [,f]=useState('');select(f,['x',,'y'].map(v=>({id:v})));
+            const [,g]=useState('');select(g,['x'].map((v,i,arr)=>({id:v})));
+            const [,h]=useState('');select(h,['x'].map(function(v){leak(arguments);return {id:v}}));
+            const [,i]=useState(false);select(i,['x'].map(v=>({id:v})));
+        }",
+        ),
+    ]);
+    let base = run(dir.path(), &["--application"], 2);
+    assert!(
+        checks(&base, "hook_state")
+            .iter()
+            .all(|r| r["status"] == "UNSUPPORTED")
+    );
+    let partial = run(dir.path(), &["--application", "--standard-collections"], 1);
+    assert_eq!(checks(&partial, "hook_state")[2]["status"], "UNSUPPORTED");
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+        ],
+        1,
+    );
+    let rows = checks(&r, "hook_state");
+    assert_eq!(rows.len(), 9);
+    for (i, row) in rows.iter().enumerate() {
+        let status = match i {
+            0..=3 => "MODEL_CHECKED",
+            8 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(row["status"], status, "{i}: {row}");
+    }
+    let selection = &rows[2]["state"]["transitions"][0]["dispatch"][0]["selection"];
+    assert_eq!(selection["mapping"]["provider"][0], "keys.js");
+    assert!(selection.get("length").is_none());
+    fs::write(
+        dir.path().join("app/keys.ts"),
+        "export function keys(o){return Object.keys(o).filter((v,i,a)=>{a[1]=42;return true})}",
+    )
+    .unwrap();
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+        ],
+        1,
+    );
+    assert_eq!(checks(&r, "hook_state")[2]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn closed_collections_inspect_other_modules_before_discharging_a_write() {
+    let dir = tree(&[
+        ("app/data.ts", "export const list=['a','b'];"),
+        ("app/package.json", PINS),
+        ("app/barrel.ts", "export {list as items} from './data'"),
+        (
+            "app/entry.tsx",
+            r"
+        import {useState} from 'react';
+        import {items} from './barrel';
+        function Menu({values,onChange}){values.map(item=>onChange(item.value))}
+        export function App(){const [,set]=useState('');return <Menu values={items.map(v=>({value:v}))} onChange={set}/>;}",
+        ),
+    ]);
+    let args = [
+        "--application",
+        "--react-events",
+        "--standard-collections",
+        "--closed-collections",
+    ];
+    let base = run(dir.path(), &args[..3], 2);
+    assert_eq!(checks(&base, "hook_state")[0]["status"], "UNSUPPORTED");
+    let before = run(dir.path(), &args, 2);
+    let hook = checks(&before, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED", "{hook}");
+    let selection = &hook["state"]["transitions"][0]["dispatch"][0]["selection"];
+    assert_eq!(selection["length"], 2);
+    assert_eq!(selection["mapping"]["provider"][0], "data.js");
+    for source in [
+        "import {list} from './data';list[0]=0;",
+        "import {items} from './barrel';escape(items);",
+        "import {items} from './barrel';items.map(function(v){arguments[2][1]=1});",
+        "import {items} from './barrel';const alias=items;alias.push(false);",
+        "import * as ns from './barrel';ns.items.pop();",
+        "export * as bag from './data';",
+        "import('./barrel').then(m=>m.items.push(0));",
+        "import(specifier).then(m=>m.items.push(0));",
+        "import {list} from './data';eval('list[0]=false');",
+    ] {
+        fs::write(dir.path().join("app/other.ts"), source).unwrap();
+        let after = run(dir.path(), &args, 2);
+        let row = checks(&after, "hook_state")[0];
+        assert_eq!(row["status"], "UNSUPPORTED", "{source} {row}");
+    }
 }

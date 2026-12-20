@@ -64,5 +64,10 @@ sample("standard_collections", collections_policy)
 browser = [*collections_policy, "--browser-globals"]
 sample("browser_globals", browser)
 sample("closed_jsx", [*browser, "--closed-jsx", "--require-initialization"])
+closed = [*browser, "--closed-jsx", "--closed-collections"]
+sample("closed_collections", [*closed, "--require-initialization"])
+host = [*closed, "--framework-startup"]
+sample("framework", [*host, "--require-initialization"])
+sample("deferred", [*host, "--deferred-loaders", "--require-initialization"])
 summary["snapshot"] = snapshot
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

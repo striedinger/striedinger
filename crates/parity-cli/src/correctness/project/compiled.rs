@@ -1,6 +1,9 @@
 use super::{Json, Snapshot, identity, json};
 use crate::app::emission::compiler;
-use parity_core::{ApplicationOptions, CompiledProject, ProjectFile, check_boundaries};
+use parity_core::{
+    ApplicationOptions, ApplicationPolicy, CompiledProject, ProjectFile, StartupPolicy,
+    check_boundaries,
+};
 use std::collections::BTreeMap;
 
 pub(super) fn emit(tree: &Snapshot, report: &mut Json) -> Result<Snapshot, String> {
@@ -33,7 +36,7 @@ pub(super) fn analyze<'a>(
     tree: &'a Snapshot,
     emitted: &'a Snapshot,
     report: &mut Json,
-    options: Option<ApplicationOptions>,
+    options: Option<Options>,
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -55,12 +58,16 @@ pub(super) fn analyze<'a>(
         BTreeMap::new()
     };
     let result = if let Some(host) = options {
-        parity_core::check_application_with(
+        parity_core::check_application_policy(
             tree.config()?,
             &files,
             &manifests,
             tree.root_manifest(),
-            host,
+            host.host,
+            ApplicationPolicy {
+                startup: host.startup,
+                closed_collections: host.closed_collections,
+            },
         )?
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
@@ -162,7 +169,9 @@ fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
 
 #[derive(Clone, Copy)]
 pub(super) struct Options {
-    pub host: ApplicationOptions,
+    host: ApplicationOptions,
+    closed_collections: bool,
+    startup: StartupPolicy,
     require_initialization: bool,
 }
 
@@ -176,7 +185,28 @@ pub(super) fn options(rest: &mut &[String]) -> Options {
             browser_globals: flag("--browser-globals"),
             closed_jsx: flag("--closed-jsx"),
         },
+        closed_collections: flag("--closed-collections"),
+        startup: if flag("--framework-startup") {
+            if flag("--deferred-loaders") {
+                StartupPolicy::DeferredLoaders
+            } else {
+                StartupPolicy::InitializedFramework
+            }
+        } else {
+            StartupPolicy::Closed
+        },
         require_initialization: flag("--require-initialization"),
+    }
+}
+
+fn startup_policy(report: &mut Json, startup: StartupPolicy) {
+    report["policy"]["framework_startup"] = json!(startup != StartupPolicy::Closed);
+    report["policy"]["deferred_loaders"] = json!(startup == StartupPolicy::DeferredLoaders);
+    if startup != StartupPolicy::Closed {
+        report["assumptions"].as_array_mut().expect("array").push(json!("The enumerated external client interfaces, including the JSX runtime, are already initialized before application startup. They have no back edges into the project. The host supplies the exact listed exports."));
+    }
+    if startup == StartupPolicy::DeferredLoaders {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Validated React lazy and Next dynamic registrations return normally and only allocate wrappers during startup. The host defers the loader body and all callbacks, without preloading, reentry or other observable effects during registration."));
     }
 }
 
@@ -188,10 +218,18 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         browser_globals,
         closed_jsx,
     } = options.host;
+    startup_policy(report, options.startup);
+    report["policy"]["closed_collections"] = json!(options.closed_collections);
+    if options.closed_collections {
+        report["assumptions"].as_array_mut().expect("array").push(json!("All consumers of selected exported arrays are present in the emitted graph. No external mutations, dynamic consumers, module namespace escapes or reflection beyond the indexed uses."));
+    }
     report["policy"]["require_initialization"] = json!(options.require_initialization);
     report["policy"]["standard_collections"] = json!(standard_collections);
     report["policy"]["browser_globals"] = json!(browser_globals);
     report["policy"]["closed_jsx"] = json!(closed_jsx);
+    report["resource_budget"]["closed_collection_references"] = json!(64);
+    report["resource_budget"]["return_statements"] = json!(128);
+    report["resource_budget"]["return_exits"] = json!(16);
     report["resource_budget"]["jsx_callers"] = json!(128);
     if closed_jsx {
         report["assumptions"].as_array_mut().expect("array").push(json!("For forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
@@ -229,7 +267,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v5");
+    report["semantic_model"] = json!("compiled-application-contracts-v6");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
@@ -243,7 +281,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
     report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No general proof of field contents, element types, nonempty state before reads, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, collection access and callback use analysis and coverage aggregation"));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, guarded control flow, primitive fulfillment and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, mapped collection provenance, module-wide escape checks and callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }

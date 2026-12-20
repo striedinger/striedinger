@@ -184,22 +184,10 @@ fn collect(
     for (i, edge) in module.requests.iter().enumerate() {
         let mut check = if edge.kind == "module_url" {
             Check::new("module", "UNSUPPORTED", "module_url")
-        } else if let Some(reason) = profile.interface(edge) {
+        } else if let Some(reason) = profile.external(&module, edge) {
             Check::new("module", "MODEL_CHECKED", reason)
         } else if edge.target.is_none() {
-            if edge.specifier == "react/jsx-runtime"
-                && edge.kind == "import"
-                && module.inventory.jsx_factories > 0
-                && !module.barriers.contains("noncanonical_jsx_runtime")
-                && edge
-                    .names
-                    .iter()
-                    .all(|s| matches!(s.as_str(), "jsx" | "jsxs" | "Fragment"))
-            {
-                Check::new("module", "MODEL_CHECKED", "direct_jsx_runtime_bindings")
-            } else {
-                Check::new("module", "UNSUPPORTED", "unresolved_or_external")
-            }
+            Check::new("module", "UNSUPPORTED", "unresolved_or_external")
         } else if module
             .unresolved_bindings
             .iter()
@@ -312,6 +300,40 @@ pub fn check_application_with<'a>(
     root: Option<&str>,
     options: ApplicationOptions,
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_policy(
+        config,
+        files,
+        manifests,
+        root,
+        options,
+        ApplicationPolicy::default(),
+    )
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct ApplicationPolicy {
+    pub startup: StartupPolicy,
+    pub closed_collections: bool,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum StartupPolicy {
+    #[default]
+    Closed,
+    InitializedFramework,
+    DeferredLoaders,
+}
+
+#[doc = "# Errors
+Requires the same inputs as `check_application_with`. Conditional startup profiles require the React client pin and explicitly trusted initialized interfaces."]
+pub fn check_application_policy<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    options: ApplicationOptions,
+    policy: ApplicationPolicy,
+) -> Result<CompiledProject<'a>, String> {
     let ApplicationOptions {
         react_events,
         standard_globals,
@@ -326,6 +348,18 @@ pub fn check_application_with<'a>(
     if react_events && !profile.react {
         return Err("React event contract requires react 19.3.1 in root dependencies".into());
     }
+    let ApplicationPolicy {
+        startup,
+        closed_collections,
+    } = policy;
+    if closed_collections && !standard_collections {
+        return Err("closed collections require standard collections".into());
+    }
+    profile.closed_collections = closed_collections;
+    if startup != StartupPolicy::Closed && !profile.react {
+        return Err("framework startup requires react 19.3.1 in root dependencies".into());
+    }
+    profile.startup = startup;
     profile.react_events = react_events;
     profile.standard_globals = standard_globals;
     profile.browser_globals = browser_globals;
@@ -385,14 +419,7 @@ fn analyze<'a>(
                     if result.packages.owner(path) == Some("") {
                         application.unwrap_or_default()
                     } else {
-                        framework::Profile {
-                            standard_globals: application.is_some_and(|a| a.standard_globals),
-                            browser_globals: application.is_some_and(|a| a.browser_globals),
-                            closed_jsx: application.is_some_and(|a| a.closed_jsx),
-                            standard_collections: application
-                                .is_some_and(|a| a.standard_collections),
-                            ..framework::Profile::default()
-                        }
+                        application.unwrap_or_default().workspace()
                     }
                 };
                 let index = index_with(
@@ -414,6 +441,9 @@ fn analyze<'a>(
                 )?;
                 let mut budget = 1_000_000;
                 sites.establish(&index, &mut budget)?;
+                if application.is_some_and(|p| p.closed_collections) {
+                    sites.connect_arrays(&index, &mut budget)?;
+                }
                 sites.connect_props(&index, &mut budget)?;
                 let mut startup = if application.is_some() {
                     sites.startup(&index, &mut budget)?

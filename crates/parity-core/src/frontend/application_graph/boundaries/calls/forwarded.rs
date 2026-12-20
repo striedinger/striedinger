@@ -10,7 +10,7 @@ type Range = [u32; 2];
 
 #[derive(Default)]
 pub(super) struct Forwarded {
-    opaque: BTreeSet<String>,
+    pub(super) opaque: BTreeSet<String>,
     uses: BTreeMap<Range, u32>,
     escapes: BTreeSet<u32>,
     inputs: BTreeMap<u32, Inputs>,
@@ -98,11 +98,19 @@ fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
 
 impl Bindings {
     pub(super) fn forwarded(&mut self, sem: &Semantic<'_>) {
-        if !self.profile.is_some_and(|p| p.closed_jsx) {
+        if !self
+            .profile
+            .is_some_and(|p| p.closed_jsx || p.closed_collections)
+        {
             return;
         }
         for n in sem.nodes().iter() {
             match n.kind() {
+                AstKind::ExportAllDeclaration(d) if d.exported.is_some() => {
+                    if let Some(source) = d.source.value.as_str() {
+                        self.forwarded.opaque.insert(source.to_owned());
+                    }
+                }
                 AstKind::ImportDeclaration(d)
                     if d.specifiers.iter().flatten().any(|s| {
                         matches!(
@@ -116,7 +124,9 @@ impl Bindings {
                     }
                 }
                 AstKind::CallExpression(c)
-                    if !self.effects.dynamic && self.effects.arguments.is_empty() =>
+                    if self.profile.is_some_and(|p| p.closed_jsx)
+                        && !self.effects.dynamic
+                        && self.effects.arguments.is_empty() =>
                 {
                     if let Some(slot) = spread(sem, c) {
                         self.forwarded.uses.insert(bytes(c.span), slot);
@@ -164,9 +174,17 @@ impl Bindings {
 }
 
 impl Sites {
-    fn opaque_modules<'a>(&self, index: &'a Index) -> BTreeSet<&'a str> {
+    pub(super) fn opaque_modules<'a>(&self, index: &'a Index) -> BTreeSet<&'a str> {
         let mut todo = Vec::new();
         for (path, m) in index {
+            if m.barriers.iter().any(|b| {
+                matches!(
+                    *b,
+                    "unknown_request_or_attributes" | "unindexed_binding" | "invalid_specifier"
+                )
+            }) {
+                return index.keys().map(String::as_str).collect();
+            }
             let opaque = &self.modules[path].forwarded.opaque;
             for e in &m.requests {
                 if (e.kind == "dynamic" || opaque.contains(&e.specifier))

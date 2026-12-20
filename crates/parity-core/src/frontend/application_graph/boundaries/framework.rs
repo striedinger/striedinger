@@ -12,6 +12,8 @@ use serde_json::Value;
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Profile {
+    pub closed_collections: bool,
+    pub startup: super::StartupPolicy,
     pub react: bool,
     pub react_events: bool,
     pub standard_globals: bool,
@@ -23,11 +25,22 @@ pub(super) struct Profile {
 }
 
 impl Profile {
+    pub fn workspace(self) -> Self {
+        Self {
+            react: false,
+            react_events: false,
+            next: false,
+            react_dom: false,
+            ..self
+        }
+    }
     pub fn new(text: &str) -> Result<Self, String> {
         let package: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
         let deps = &package["dependencies"];
         let react = deps["react"] == "19.3.1" && package["name"] != "react";
         Ok(Self {
+            closed_collections: false,
+            startup: super::StartupPolicy::Closed,
             react,
             react_events: false,
             standard_globals: false,
@@ -39,7 +52,23 @@ impl Profile {
         })
     }
 
-    pub fn interface(self, edge: &Edge) -> Option<&'static str> {
+    pub fn external(self, module: &super::Module, edge: &Edge) -> Option<&'static str> {
+        if edge.target.is_none()
+            && edge.specifier == "react/jsx-runtime"
+            && edge.kind == "import"
+            && module.inventory.jsx_factories > 0
+            && !module.barriers.contains("noncanonical_jsx_runtime")
+            && edge
+                .names
+                .iter()
+                .all(|s| matches!(s.as_str(), "jsx" | "jsxs" | "Fragment"))
+        {
+            return Some("direct_jsx_runtime_bindings");
+        }
+        self.interface(edge)
+    }
+
+    fn interface(self, edge: &Edge) -> Option<&'static str> {
         if edge.kind != "import" || edge.target.is_some() || edge.names.is_empty() {
             return None;
         }

@@ -16,6 +16,8 @@ pub(super) enum Term {
     Initializer(u32),
     Call(u32, Vec<Self>),
     Operator(Kind, Box<(Self, Self)>),
+    Guard(Range, Kind),
+    Await(Box<Self>),
     Global(Range, Kind),
     Browser(Range, Kind),
     Method(Box<Method>),
@@ -89,6 +91,9 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
         | ("Date", Some("now" | "parse" | "UTC"))
         | ("Number" | "parseFloat" | "parseInt", None)
         | ("Number", Some("parseFloat" | "parseInt")) => Some("number"),
+        ("Promise", Some("all" | "allSettled" | "any" | "race" | "reject" | "resolve")) => {
+            Some("promise")
+        }
         ("BigInt", None | Some("asIntN" | "asUintN")) => Some("bigint"),
         ("Boolean" | "isFinite" | "isNaN", None)
         | ("Number", Some("isFinite" | "isSafeInteger" | "isNaN" | "isInteger"))
@@ -125,7 +130,11 @@ impl Term {
         }
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
         match e.without_parentheses() {
-            Expression::Identifier(_) => {
+            Expression::AwaitExpression(a) => Self::Await(Box::new(sub(&a.argument))),
+            Expression::Identifier(id) => {
+                if let Some((kind, span)) = super::super::super::guards::primitive(sem, id) {
+                    return Self::Guard(span, kind);
+                }
                 read(sem.scoping(), e).map_or(Self::Value(UNKNOWN), Self::Reference)
             }
             Expression::NewExpression(n) => {
@@ -253,6 +262,41 @@ pub(super) fn block(
                     return Some(true);
                 }
             }
+            Statement::TryStatement(t) if t.finalizer.is_none() => {
+                let normal = block(sem, &t.block.body, exits, depth + 1, budget)?;
+                let caught = block(
+                    sem,
+                    &t.handler.as_ref()?.body.body,
+                    exits,
+                    depth + 1,
+                    budget,
+                )?;
+                if normal && caught {
+                    return Some(true);
+                }
+            }
+            Statement::SwitchStatement(sw) => {
+                for case in &sw.cases {
+                    *budget = budget.checked_sub(1)?;
+                    block(sem, &case.consequent, exits, depth + 1, budget)?;
+                }
+            }
+            Statement::ForStatement(_)
+            | Statement::ForOfStatement(_)
+            | Statement::ForInStatement(_)
+            | Statement::WhileStatement(_)
+            | Statement::DoWhileStatement(_) => {
+                let body = match stmt {
+                    Statement::ForStatement(s) => &s.body,
+                    Statement::ForOfStatement(s) => &s.body,
+                    Statement::ForInStatement(s) => &s.body,
+                    Statement::WhileStatement(s) => &s.body,
+                    Statement::DoWhileStatement(s) => &s.body,
+                    _ => return None,
+                };
+                block(sem, std::slice::from_ref(body), exits, depth + 1, budget)?;
+            }
+            Statement::BreakStatement(_) | Statement::ContinueStatement(_) => return Some(false),
             Statement::VariableDeclaration(_)
             | Statement::ExpressionStatement(_)
             | Statement::FunctionDeclaration(_)

@@ -4,6 +4,22 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Control flow and startup coverage in v6
+
+Both releases processed the same web app and workspace packages, with identical source and compiler output hashes. We started with React events, standard globals, standard collections, browser globals, closed JSX and required initialization. Each subsequent row adds one [host or collection assumption](../docs/application-contracts.md#separate-host-initialization-from-application-code). Compare the two initial rows to isolate the engine change. The harness above exercises the four v6 policies as its final four cases.
+
+| Cumulative policy          |   Median |          Range | Checked sites | Open sites | Local startup | Closed startup |
+| -------------------------- | -------: | -------------: | ------------: | ---------: | ------------: | -------------: |
+| v5 at `ac5e6c3`            | 4,690 ms | 4,566–5,730 ms |        22,078 |      1,583 |         2,196 |            970 |
+| v6, same options           | 4,763 ms | 4,339–4,870 ms |        22,149 |      1,512 |         2,203 |            973 |
+| Add `--closed-collections` | 5,382 ms | 4,989–5,715 ms |        22,178 |      1,483 |         2,203 |            973 |
+| Add `--framework-startup`  | 5,033 ms | 4,510–6,678 ms |        22,178 |      1,483 |         2,203 |          1,144 |
+| Add `--deferred-loaders`   | 4,561 ms | 4,432–6,080 ms |        22,178 |      1,483 |         2,370 |          1,299 |
+
+All profiles retained one state-kind violation in the SVG editor and an overall `VIOLATED` verdict. The same 23,662 sites appeared across all five runs. At unchanged settings, 53 more hook states, 16 mutable bindings and two call patterns passed. The closed collection assumption added 29 hook states. The last two policies affected only initialization. The last two columns count modules out of 2,745 emitted modules. The separate scalar verifier still accepted one of 2,753 source files. These measurements do not establish whole-application correctness.
+
+Each sample used a fresh release process including TypeScript emission, analysis and JSON output. We rotated the order over three rounds on a shared Linux x86-64 Intel Xeon Platinum 8573C host with a four-CPU quota, Rust 1.100.1, TypeScript 7.0.2 and Z3 5.5.0. Filesystem caches could be warm. Lean checking was excluded from these samples. The ranges are too wide to infer a speedup.
+
 ### State, JSX and startup coverage in v5
 
 The [application checker](../docs/application-contracts.md#check-startup-across-imports) and the previous release at `7c02901` processed the same app, packages and emitted bytes. Three fresh processes per profile ran in rotating order on Linux x86-64, Intel Xeon Platinum 8573C, a four-CPU quota, Rust 1.100.1 release, TypeScript 7.0.2 and Z3 5.5.0. Wall time includes compilation and JSON output. Filesystem caches could be warm. These small samples do not establish a speedup. No reducer specification or Lean invocation was timed.

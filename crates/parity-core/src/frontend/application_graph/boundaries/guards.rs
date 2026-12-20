@@ -65,7 +65,11 @@ fn prior<'a>(body: &'a [Statement<'a>], pos: Span) -> Option<&'a Expression<'a>>
     (branch.alternate.is_none() && exits(&branch.consequent)).then_some(&branch.test)
 }
 
-pub(super) fn nonnull(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Option<[u32; 2]> {
+fn guarded<T>(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+    mut check: impl FnMut(&Expression<'_>, bool, u32) -> Option<T>,
+) -> Option<(T, [u32; 2])> {
     let scope = sem.scoping();
     let reference = scope.get_reference(id.reference_id.get()?);
     let symbol = reference.symbol_id()?;
@@ -115,9 +119,52 @@ pub(super) fn nonnull(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Optio
             }
             _ => continue,
         };
-        if establishes(sem, test, positive, slot, 0) {
-            return Some([test.span().start, test.span().end]);
+        if let Some(value) = check(test, positive, slot) {
+            return Some((value, [test.span().start, test.span().end]));
         }
     }
     None
+}
+
+pub(super) fn nonnull(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Option<[u32; 2]> {
+    guarded(sem, id, |test, positive, slot| {
+        establishes(sem, test, positive, slot, 0).then_some(())
+    })
+    .map(|((), span)| span)
+}
+
+pub(super) fn primitive(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+) -> Option<(&'static str, [u32; 2])> {
+    guarded(sem, id, |test, positive, slot| {
+        let Expression::BinaryExpression(c) = test.without_parentheses() else {
+            return None;
+        };
+        if !matches!(
+            (c.operator.as_str(), positive),
+            ("===", true) | ("!==", false)
+        ) {
+            return None;
+        }
+        let pair = |a: &Expression<'_>, b: &Expression<'_>| {
+            let Expression::UnaryExpression(u) = a.without_parentheses() else {
+                return None;
+            };
+            let Expression::StringLiteral(t) = b.without_parentheses() else {
+                return None;
+            };
+            if u.operator.as_str() != "typeof" || read(sem.scoping(), &u.argument) != Some(slot) {
+                return None;
+            }
+            match t.value.as_str()? {
+                "string" => Some("string"),
+                "number" => Some("number"),
+                "boolean" => Some("boolean"),
+                "bigint" => Some("bigint"),
+                _ => None,
+            }
+        };
+        pair(&c.left, &c.right).or_else(|| pair(&c.right, &c.left))
+    })
 }

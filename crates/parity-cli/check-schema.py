@@ -477,7 +477,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v5":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v6":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -492,8 +492,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v5 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v5"
+        raise RuntimeError("v6 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v6"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -594,3 +594,77 @@ for statement in [
                             text=True, capture_output=True, timeout=30)
     if output.returncode == 0 or "decide" not in output.stdout:
         raise RuntimeError((statement, output.stdout, output.stderr))
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1","next":"16.5.0"}}')
+    (root / "panel.tsx").write_text("export default function Panel(){return <span/>}")
+    (root / "lazy.ts").write_text("import dynamic from 'next/dynamic';export const P=dynamic(()=>import('./panel'))")
+    (root / "data.ts").write_text("export const entries=['a','b'];")
+    helpers = """
+        function keys(o){return Object.keys(o).filter(k=>o[k])}
+        function pick(send,items){const hit=items.find(item=>item.match);if(hit)send(hit.value)}
+        function guarded(x){if(typeof x!=='number')throw 1;return x}
+        async function later(flag){try{if(flag)throw 1;return 'ok'}catch(e){return 'fallback'}}
+    """
+    forms = ["[0,-0,NaN]", "['first','second']", "[true,false]", "[1n,2n]", "entries", "keys({a:1,b:2})"]
+    functions = ["import {useState} from 'react';import {entries} from './data';", helpers]
+    program = [helpers, "const entries=['a','b'];const results=[];"]
+    for i, (source, field) in enumerate((s, f) for s in forms for f in ["v", "i", "typeof v"]):
+        expr = f"{source}.map((v,i)=>({{value:{field},match:i===1}}))"
+        functions.append(f"function f{i}(){{const [,set]=useState(0);pick(set,{expr})}}")
+        program.append(f"pick(value=>results.push(typeof value),{expr})")
+    functions.append("function final(x){const [,set]=useState(0);set(guarded(x));const [,b]=useState('');async function run(){b(await later(x))}}")
+    program.append("results.push(typeof guarded(1));later(true).then(v=>console.log(JSON.stringify([...results,typeof v])))")
+    (root / "calls.ts").write_text("\n".join(functions))
+    command = [cli, "verify", "--root", root, "--application", "--standard-globals", "--standard-collections",
+               "--closed-collections", "--framework-startup", "--deferred-loaders", "--require-initialization"]
+    out = subprocess.run(command, capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    modules = report["project"]["modules"]
+    hooks = sorted((c for c in modules["calls.js"]["checks"] if c["kind"] == "hook_state"), key=lambda c: c["span"])
+    outputs = [c["state"]["transitions"][0]["output"] for c in hooks]
+    for engine in ("node", "bun"):
+        actual = json.loads(subprocess.run([engine, "-e", "\n".join(program)], capture_output=True, timeout=10, check=True).stdout)
+        if actual != outputs or out.returncode != 1:
+            raise RuntimeError((engine, actual, outputs))
+    if modules["lazy.js"]["initialization"]["closure"] != "MODEL_CHECKED":
+        raise RuntimeError("missing deferred registration")
+    for flag in ("standard_globals", "standard_collections", "closed_collections", "framework_startup", "deferred_loaders"):
+        report["policy"][flag] = False
+        if combined.is_valid(report):
+            raise RuntimeError(f"unlicensed mapping or host evidence for {flag}")
+        report["policy"][flag] = True
+    report["semantic_model"] = "compiled-application-contracts-v5"
+    if combined.is_valid(report):
+        raise RuntimeError("accepted new evidence under an old model")
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    for name, contents in {
+        "first": "throw 0", "second": "import 'external'",
+        "a": "import './first'", "b": "import './first'",
+        "diamond": "import './a'; import './b'",
+        "both": "import './b'; import './second'",
+        "cycle": "import './cycle'; import './first'",
+        "child": "import './cycle'",
+        "lazy": "export const f=()=>import('./first')",
+    }.items():
+        (root / f"{name}.ts").write_text(contents)
+    result = subprocess.run([cli, "verify", "--root", root, "--application", "--require-initialization"],
+                            capture_output=True, timeout=30)
+    if result.returncode != 2:
+        raise RuntimeError(result.stdout[:300])
+    path = root / "report.json"
+    path.write_bytes(result.stdout)
+    analysis = json.loads(subprocess.check_output(
+        ["python3", directory / "benchmarks/startup.py", path], timeout=30))
+    if ([(r["module"], r["only_blocker_for"]) for r in analysis["blockers"]]
+            != [("first.js", 4), ("second.js", 1)]
+            or analysis["multiple_blockers"] != 1
+            or analysis["cycles_or_dependents"] != ["child.js", "cycle.js"]):
+        raise RuntimeError(analysis)
