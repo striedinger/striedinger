@@ -1,7 +1,7 @@
 mod boundaries;
 pub use boundaries::{
-    CompiledProject, check_application, check_application_options, check_application_profile,
-    check_boundaries,
+    ApplicationOptions, CompiledProject, check_application, check_application_options,
+    check_application_profile, check_application_with, check_boundaries,
 };
 mod consumption;
 mod discarded;

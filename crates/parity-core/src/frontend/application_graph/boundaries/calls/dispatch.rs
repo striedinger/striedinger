@@ -63,7 +63,7 @@ pub(super) struct Effects {
     facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
     iterations: collection::Iterations,
     arrays: BTreeMap<Range, BTreeMap<Input, collection::Rows>>,
-    arguments: BTreeSet<u32>,
+    pub(super) arguments: BTreeSet<u32>,
     pub(super) dynamic: bool,
     react_events: bool,
 }

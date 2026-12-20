@@ -22,7 +22,7 @@ impl Data {
     pub fn props(sem: &Semantic<'_>, expr: &Expression<'_>, flow: bool) -> Self {
         let data = Self::input(sem, expr, 0, flow);
         if flow
-            && matches!(data, Self::Unknown)
+            && matches!(data, Self::Unknown | Self::NonNull)
             && let Expression::ObjectExpression(o) = expr.without_parentheses()
             && o.properties.len() <= 64
             && o.properties
@@ -88,7 +88,19 @@ impl Data {
             Expression::ArrayExpression(_) => Self::Array,
             Expression::ObjectExpression(obj) if obj.properties.len() <= 64 => {
                 let Some(map) = fields(obj).filter(|m| m.len() == obj.properties.len()) else {
-                    return Self::Unknown;
+                    return if flow
+                        && obj.properties.iter().all(|p| match p {
+                            ObjectPropertyKind::SpreadProperty(_) => true,
+                            ObjectPropertyKind::ObjectProperty(p) => name(&p.key).is_some(),
+                            ObjectPropertyKind::MethodProperty(m) => {
+                                m.kind == oxc_ast::ast::ObjectMethodKind::Method
+                                    && name(&m.key).is_some()
+                            }
+                        }) {
+                        Self::NonNull
+                    } else {
+                        Self::Unknown
+                    };
                 };
                 Self::Object(
                     map.into_iter()
@@ -112,20 +124,8 @@ impl Data {
         }
     }
 
-    pub fn host(&self, tag: &str) -> Check {
-        let ok = Check::new("jsx_host", "MODEL_CHECKED", "host_content");
-        let fail = |reason| Check::new("jsx_host", "VIOLATED", reason);
-        let unknown = Check::new("jsx_host", "UNSUPPORTED", "unknown_host_content");
-        let Self::Object(props) = self else {
-            return unknown;
-        };
-        let html = props
-            .get("dangerouslySetInnerHTML")
-            .unwrap_or(&Self::Missing);
-        let children = props.get("children").unwrap_or(&Self::Missing);
-        let raw = html.nullish();
-        let empty = children.nullish();
-        if matches!(
+    pub fn void_element(tag: &str) -> bool {
+        matches!(
             tag,
             "area"
                 | "base"
@@ -142,7 +142,22 @@ impl Data {
                 | "source"
                 | "track"
                 | "wbr"
-        ) {
+        )
+    }
+    pub fn host(&self, tag: &str) -> Check {
+        let ok = Check::new("jsx_host", "MODEL_CHECKED", "host_content");
+        let fail = |reason| Check::new("jsx_host", "VIOLATED", reason);
+        let unknown = Check::new("jsx_host", "UNSUPPORTED", "unknown_host_content");
+        let Self::Object(props) = self else {
+            return unknown;
+        };
+        let html = props
+            .get("dangerouslySetInnerHTML")
+            .unwrap_or(&Self::Missing);
+        let children = props.get("children").unwrap_or(&Self::Missing);
+        let raw = html.nullish();
+        let empty = children.nullish();
+        if Self::void_element(tag) {
             return match (raw, empty) {
                 (Some(false), _) | (_, Some(false)) => fail("void_element_content"),
                 (Some(true), Some(true)) => ok,

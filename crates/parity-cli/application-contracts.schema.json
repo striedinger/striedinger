@@ -26,7 +26,8 @@
         "compiled-application-contracts-v1",
         "compiled-application-contracts-v2",
         "compiled-application-contracts-v3",
-        "compiled-application-contracts-v4"
+        "compiled-application-contracts-v4",
+        "compiled-application-contracts-v5"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -39,7 +40,11 @@
       "required": ["framework", "state", "contracts_required", "finite_number_required"],
       "properties": {
         "react_events": { "type": "boolean" },
-        "standard_globals": { "type": "boolean" }
+        "standard_globals": { "type": "boolean" },
+        "standard_collections": { "type": "boolean" },
+        "closed_jsx": { "type": "boolean" },
+        "browser_globals": { "type": "boolean" },
+        "require_initialization": { "type": "boolean" }
       }
     },
     "snapshot": { "$ref": "#/$defs/manifest" },
@@ -55,7 +60,8 @@
       "properties": {
         "exports": { "$ref": "#/$defs/solver" },
         "sites": { "$ref": "#/$defs/model" },
-        "reducers": { "$ref": "#/$defs/model" }
+        "reducers": { "$ref": "#/$defs/model" },
+        "initialization": { "$ref": "#/$defs/startupStatus" }
       }
     },
     "files": {
@@ -102,6 +108,14 @@
             "unit": { "const": "boundary_obligations" },
             "by_kind": { "type": "object", "additionalProperties": { "$ref": "#/$defs/counts" } }
           }
+        },
+        "initialization": {
+          "type": "object",
+          "required": ["closure", "local"],
+          "properties": {
+            "local": { "$ref": "#/$defs/counts" },
+            "closure": { "$ref": "#/$defs/counts" }
+          }
         }
       }
     },
@@ -126,9 +140,41 @@
             ],
             "properties": {
               "sha256": { "$ref": "#/$defs/hash" },
-              "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } }
+              "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } },
+              "initialization": { "$ref": "#/$defs/startup" }
             }
           }
+        }
+      }
+    },
+    "proof_artifacts": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "binding",
+          "sha256",
+          "axioms",
+          "theorems",
+          "scope",
+          "state_sites",
+          "distinct_cells",
+          "modules",
+          "edges"
+        ],
+        "properties": {
+          "binding": { "$ref": "#/$defs/hash" },
+          "sha256": { "$ref": "#/$defs/hash" },
+          "axioms": { "const": [] },
+          "theorems": { "enum": [1, 2] },
+          "scope": { "type": "string" },
+          "path": { "type": "string" },
+          "state_sites": { "$ref": "#/$defs/count" },
+          "distinct_cells": { "$ref": "#/$defs/count" },
+          "modules": { "$ref": "#/$defs/count" },
+          "edges": { "$ref": "#/$defs/count" }
         }
       }
     }
@@ -234,7 +280,8 @@
             "enum": [
               "compiled-application-contracts-v2",
               "compiled-application-contracts-v3",
-              "compiled-application-contracts-v4"
+              "compiled-application-contracts-v4",
+              "compiled-application-contracts-v5"
             ]
           }
         }
@@ -313,7 +360,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v3", "compiled-application-contracts-v4"]
+            "enum": [
+              "compiled-application-contracts-v3",
+              "compiled-application-contracts-v4",
+              "compiled-application-contracts-v5"
+            ]
           }
         }
       },
@@ -349,7 +400,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v4" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v4", "compiled-application-contracts-v5"]
+          }
+        }
       },
       "then": {
         "required": ["resource_budget"],
@@ -444,6 +499,335 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": { "semantic_model": { "const": "compiled-application-contracts-v5" } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": { "additionalProperties": { "required": ["initialization"] } }
+            }
+          },
+          "policy": {
+            "required": [
+              "standard_collections",
+              "closed_jsx",
+              "browser_globals",
+              "require_initialization"
+            ]
+          },
+          "resource_budget": {
+            "required": [
+              "startup_nodes",
+              "startup_depth",
+              "startup_calls",
+              "jsx_callers",
+              "heap_fields",
+              "heap_references"
+            ],
+            "properties": {
+              "startup_nodes": { "const": 8192 },
+              "startup_depth": { "const": 24 },
+              "startup_calls": { "const": 64 },
+              "jsx_callers": { "const": 128 },
+              "heap_fields": { "const": 64 },
+              "heap_references": { "const": 64 }
+            }
+          },
+          "coverage": { "required": ["initialization"] }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "callers": false,
+                          "sources": {
+                            "items": {
+                              "properties": {
+                                "rule": {
+                                  "not": {
+                                    "enum": ["allocation", "field", "browser", "collection"]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "rule": {
+                                      "not": {
+                                        "enum": ["allocation", "field", "browser", "collection"]
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "invariant": {
+                                "not": {
+                                  "enum": [
+                                    "typed_array",
+                                    "set",
+                                    "map",
+                                    "weak_set",
+                                    "weak_map",
+                                    "date",
+                                    "regexp",
+                                    "promise",
+                                    "array_buffer",
+                                    "blob",
+                                    "worker",
+                                    "url"
+                                  ]
+                                }
+                              },
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "output": {
+                                      "not": {
+                                        "enum": [
+                                          "typed_array",
+                                          "set",
+                                          "map",
+                                          "weak_set",
+                                          "weak_map",
+                                          "date",
+                                          "regexp",
+                                          "promise",
+                                          "array_buffer",
+                                          "blob",
+                                          "worker",
+                                          "url"
+                                        ]
+                                      }
+                                    },
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "output": {
+                                            "not": {
+                                              "enum": [
+                                                "typed_array",
+                                                "set",
+                                                "map",
+                                                "weak_set",
+                                                "weak_map",
+                                                "date",
+                                                "regexp",
+                                                "promise",
+                                                "array_buffer",
+                                                "blob",
+                                                "worker",
+                                                "url"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "initialization": false
+                  }
+                }
+              }
+            }
+          },
+          "policy": {
+            "properties": {
+              "standard_collections": false,
+              "closed_jsx": false,
+              "browser_globals": false,
+              "require_initialization": false
+            }
+          },
+          "coverage": { "properties": { "initialization": false } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy": {
+            "required": ["require_initialization"],
+            "properties": { "require_initialization": { "const": true } }
+          }
+        }
+      },
+      "then": { "properties": { "phases": { "required": ["initialization"] } } },
+      "else": { "properties": { "phases": { "properties": { "initialization": false } } } }
+    },
+    {
+      "if": {
+        "allOf": [
+          {
+            "properties": {
+              "policy": {
+                "required": ["require_initialization"],
+                "properties": { "require_initialization": { "const": true } }
+              }
+            }
+          },
+          { "properties": { "status": { "const": "MODEL_CHECKED" } } }
+        ]
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "initialization": { "properties": { "closure": { "const": "MODEL_CHECKED" } } }
+                  }
+                }
+              }
+            }
+          },
+          "phases": { "properties": { "initialization": { "const": "MODEL_CHECKED" } } },
+          "coverage": {
+            "properties": {
+              "initialization": {
+                "properties": {
+                  "local": { "$ref": "#/$defs/complete" },
+                  "closure": { "$ref": "#/$defs/complete" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "policy": { "properties": { "closed_jsx": { "const": false } } } } },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": { "checks": { "items": { "properties": { "callers": false } } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "standard_globals": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": { "initialization": { "properties": { "intrinsics": false } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "browser_globals": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "sources": {
+                            "items": {
+                              "properties": { "rule": { "not": { "enum": ["browser"] } } }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": { "rule": { "not": { "enum": ["browser"] } } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "standard_collections": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "sources": {
+                            "items": {
+                              "properties": { "rule": { "not": { "enum": ["collection"] } } }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": { "rule": { "not": { "enum": ["collection"] } } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -512,7 +896,27 @@
           "required": ["invariant", "initial_boolean", "transitions"],
           "properties": {
             "invariant": {
-              "enum": ["number", "string", "boolean", "record", "array", "unknown", "bigint"]
+              "enum": [
+                "number",
+                "string",
+                "boolean",
+                "record",
+                "array",
+                "unknown",
+                "bigint",
+                "typed_array",
+                "set",
+                "map",
+                "weak_set",
+                "weak_map",
+                "date",
+                "regexp",
+                "promise",
+                "array_buffer",
+                "blob",
+                "worker",
+                "url"
+              ]
             },
             "initial_boolean": { "type": ["null", "boolean"] },
             "transitions": {
@@ -532,7 +936,19 @@
                       "unknown",
                       "record",
                       "array",
-                      "bigint"
+                      "bigint",
+                      "typed_array",
+                      "set",
+                      "map",
+                      "weak_set",
+                      "weak_map",
+                      "date",
+                      "regexp",
+                      "promise",
+                      "array_buffer",
+                      "blob",
+                      "worker",
+                      "url"
                     ]
                   },
                   "boolean_successors": {
@@ -554,7 +970,13 @@
             "sources": { "$ref": "#/$defs/sources" }
           }
         },
-        "sources": { "$ref": "#/$defs/sources" }
+        "sources": { "$ref": "#/$defs/sources" },
+        "callers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/provider" }
+        }
       },
       "allOf": [
         {
@@ -608,6 +1030,17 @@
               }
             }
           }
+        },
+        {
+          "if": { "properties": { "reason": { "const": "forwarded_host_content" } } },
+          "then": {
+            "required": ["callers", "span"],
+            "properties": {
+              "status": { "const": "MODEL_CHECKED" },
+              "kind": { "const": "jsx_host" }
+            }
+          },
+          "else": { "properties": { "callers": false } }
         }
       ]
     },
@@ -667,7 +1100,19 @@
             "unknown",
             "record",
             "array",
-            "bigint"
+            "bigint",
+            "typed_array",
+            "set",
+            "map",
+            "weak_set",
+            "weak_map",
+            "date",
+            "regexp",
+            "promise",
+            "array_buffer",
+            "blob",
+            "worker",
+            "url"
           ]
         },
         "via": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/hop" } },
@@ -769,9 +1214,103 @@
         "properties": {
           "module": { "type": "string", "minLength": 1 },
           "span": { "$ref": "#/$defs/span" },
-          "rule": { "enum": ["binding", "return", "global", "state", "argument"] }
+          "rule": {
+            "enum": [
+              "binding",
+              "return",
+              "global",
+              "state",
+              "argument",
+              "allocation",
+              "field",
+              "browser",
+              "collection"
+            ]
+          }
         }
       }
+    },
+    "startupStatus": { "enum": ["MODEL_CHECKED", "UNSUPPORTED"] },
+    "startup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["local", "closure", "reason", "allocations", "statements", "properties"],
+      "properties": {
+        "local": { "$ref": "#/$defs/startupStatus" },
+        "closure": { "$ref": "#/$defs/startupStatus" },
+        "order": { "$ref": "#/$defs/count" },
+        "reason": {
+          "enum": [
+            "closed_initialization",
+            "unsupported_top_level",
+            "unverified_initializer_call",
+            "dependency_or_cycle",
+            "unverified_static_link"
+          ]
+        },
+        "allocations": { "$ref": "#/$defs/count" },
+        "statements": { "$ref": "#/$defs/count" },
+        "properties": { "$ref": "#/$defs/count" },
+        "span": { "$ref": "#/$defs/span" },
+        "blocked_request": { "$ref": "#/$defs/count" },
+        "intrinsics": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/span" }
+        },
+        "identities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [
+              { "$ref": "#/$defs/span" },
+              { "type": "string" },
+              { "$ref": "#/$defs/span" }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "closure": { "const": "MODEL_CHECKED" } } },
+          "then": {
+            "required": ["order"],
+            "properties": {
+              "local": { "const": "MODEL_CHECKED" },
+              "reason": { "const": "closed_initialization" },
+              "blocked_request": false
+            }
+          },
+          "else": {
+            "properties": {
+              "order": false,
+              "reason": { "not": { "enum": ["closed_initialization"] } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "local": { "const": "UNSUPPORTED" } } },
+          "then": {
+            "required": ["span"],
+            "properties": {
+              "reason": { "enum": ["unsupported_top_level", "unverified_initializer_call"] }
+            }
+          },
+          "else": {
+            "properties": {
+              "span": false,
+              "reason": {
+                "not": { "enum": ["unsupported_top_level", "unverified_initializer_call"] }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

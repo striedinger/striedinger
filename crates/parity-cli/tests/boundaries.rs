@@ -1459,3 +1459,362 @@ fn evaluation_can_replace_a_remote_loader_or_return_provider() {
         assert_eq!(checks(&r, kind)[0]["status"], "UNSUPPORTED");
     }
 }
+
+#[test]
+fn startup_checks_order_identity_and_transitive_dependencies() {
+    let dir = tree(&[
+        ("app/helper.ts", "export function id(x){return x}"),
+        ("app/barrel.ts", "export {id as alias} from './helper'"),
+        (
+            "app/start.ts",
+            "import {alias} from './barrel'; export const data=alias([{x:1}]);",
+        ),
+        ("app/a.ts", "import './b'; export const a=0;"),
+        ("app/b.ts", "import './a'; export const b=1;"),
+        (
+            "app/missing.ts",
+            "import {absent} from './helper'; export default absent;",
+        ),
+        ("app/external.ts", "import 'unknown';"),
+        ("app/tdz.ts", "const a=b; const b=0;"),
+        (
+            "app/deferred.ts",
+            "export function lazy(){return import('./tdz')}",
+        ),
+        ("app/throw.ts", "throw 4;"),
+        ("app/eager.ts", "await 0;"),
+        ("app/blocked.ts", "import './throw';"),
+        ("app/self.ts", "const a=a;"),
+        ("app/intrinsic.ts", "export const keys=new Set(['k']);"),
+        (
+            "app/shadow.ts",
+            "function Set(x){ throw x } export const keys=new Set([]);",
+        ),
+        (
+            "app/async.ts",
+            "async function id(x){return x} export const y=id(1);",
+        ),
+    ]);
+    let base = run(dir.path(), &["--application"], 2);
+    assert!(base["phases"].get("initialization").is_none());
+    assert_eq!(
+        base["project"]["modules"]["intrinsic.js"]["initialization"]["local"],
+        "UNSUPPORTED"
+    );
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--require-initialization",
+    ];
+    let result = run(dir.path(), &args, 2);
+    assert_eq!(result["phases"]["initialization"], "UNSUPPORTED");
+    let modules = &result["project"]["modules"];
+    let row = |p: &str| &modules[format!("{p}.js")]["initialization"];
+    for key in ["start", "helper", "barrel", "deferred", "intrinsic"] {
+        assert_eq!(row(key)["closure"], "MODEL_CHECKED", "{key} {}", row(key));
+    }
+    assert_eq!(row("start")["identities"][0][1], "helper.js");
+    assert!(row("start")["order"].as_u64() > row("barrel")["order"].as_u64());
+    assert_eq!(row("start")["allocations"], 2);
+    for key in ["a", "b", "missing", "external", "blocked"] {
+        assert_eq!(row(key)["local"], "MODEL_CHECKED", "{key}");
+        assert_eq!(row(key)["closure"], "UNSUPPORTED", "{key}");
+        assert!(row(key).get("order").is_none());
+    }
+    for key in ["throw", "eager", "tdz", "self", "shadow", "async"] {
+        assert_eq!(row(key)["local"], "UNSUPPORTED", "{key}");
+        assert!(row(key)["span"].is_array());
+    }
+    fs::write(
+        dir.path().join("app/helper.ts"),
+        "export function id(x){log(x);return x}",
+    )
+    .unwrap();
+    let after = run(dir.path(), &args, 2);
+    assert_eq!(
+        after["project"]["modules"]["start.js"]["initialization"]["reason"],
+        "unverified_initializer_call"
+    );
+}
+
+#[test]
+fn heap_reads_require_stable_own_data_through_every_alias() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        const obj={x:1}; const alias=obj; const {x:n}=alias; const list=[1];
+        export function F(){
+            const [,a]=useState(0); a(n);
+            const [,b]=useState(0); b(list[0]);
+            const [,d]=useState(0); d(alias['x']);
+            const [,c]=useState(''); c(obj.x);
+        }",
+        1,
+    );
+    let rows = checks(&r, "hook_state");
+    assert_eq!(rows.len(), 4);
+    for row in &rows[..3] {
+        assert_eq!(row["status"], "MODEL_CHECKED", "{row}");
+        assert!(
+            row["state"]["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["rule"] == "field")
+        );
+    }
+    assert_eq!(rows[3]["status"], "VIOLATED");
+    let mut src = String::from("import {useState} from 'react';");
+    for (i, body) in [
+        "const o={x:1};const copy=o;copy.x='';",
+        "const o={x:1};delete o.x;",
+        "const o={x:1};escape(o);",
+        "const o={x:1};const a=o;leak(a);",
+        "const o={x:1};const z=o.missing;",
+        "const o={x:1};const {missing}=o;",
+        "const o={x:1,m(){this.x=false}};o.m();",
+        "const o={get x(){return 1}};",
+        "const o={x:1,x:2};",
+        "const o={x:1,__proto__:null};",
+    ]
+    .iter()
+    .enumerate()
+    {
+        use std::fmt::Write;
+        let _ = write!(
+            src,
+            "function f{i}(){{{body} const [,set]=useState(0);set(o.x)}}"
+        );
+    }
+    src.push_str(
+        "export const external={x:1};function last(){const [,set]=useState(0);set(external.x)}",
+    );
+    let r = application(&src, 2);
+    let rows = checks(&r, "hook_state");
+    assert_eq!(rows.len(), 11);
+    for row in rows {
+        assert_eq!(row["status"], "UNSUPPORTED", "{row}");
+    }
+}
+
+#[test]
+fn heap_and_platform_rules_are_independently_gated() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/lib.ts", "export const data=Object.freeze({value:1});"),
+        (
+            "app/entry.tsx",
+            r"
+    import {useState} from 'react'; import {data} from './lib';
+    export function F(){
+        const [,a]=useState(0);a(data.value);
+        const [list,b]=useState([]);b(list.map(x=>x));b(p=>p.slice(1));
+        const [,c]=useState(0);c(window.setTimeout(handler));
+        const [,d]=useState(new Map());d(new Map());
+    }
+    function G(window, Object, Map){
+        const v=Object.freeze({x:1});
+        const [,a]=useState(0);a(v.x);
+        const [,b]=useState(0);b(window.setTimeout(handler));
+        const [,c]=useState(new Map());c(new Map());
+    }",
+        ),
+    ]);
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--standard-collections",
+        "--browser-globals",
+    ];
+    for n in 1..=4 {
+        let report = run(dir.path(), &args[..n], 2);
+        let rows = checks(&report, "hook_state");
+        assert_eq!(rows.len(), 7);
+        for (r, threshold) in rows.iter().zip([2, 3, 4, 2, 5, 5, 5]) {
+            assert_eq!(
+                r["status"],
+                if n >= threshold {
+                    "MODEL_CHECKED"
+                } else {
+                    "UNSUPPORTED"
+                },
+                "{n} {r}"
+            );
+        }
+    }
+    let bad = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/bad.ts",
+            "import {useState} from 'react'; function f(){ const [xs,set]=useState([]); set(xs.join()); const [,map]=useState(new Map());map(new Set()) }",
+        ),
+    ]);
+    let r = run(bad.path(), &args, 1);
+    assert_eq!(r["coverage"]["sites"]["violated"], 2);
+}
+
+#[test]
+fn jsx_forwarding_requires_known_consumers_and_no_escape() {
+    let component = "export function Box(props){return <div {...props}/>}";
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/box.tsx", component),
+        (
+            "app/main.tsx",
+            "import {Box} from './box'; export const view=<Box/>;export const second=<Box title='a'/>;",
+        ),
+    ]);
+    let args = ["--application", "--closed-jsx"];
+    let before = run(dir.path(), &args[..1], 2);
+    assert_eq!(checks(&before, "jsx_host")[0]["status"], "UNSUPPORTED");
+    let r = run(dir.path(), &args, 2);
+    let host = checks(&r, "jsx_host")[0];
+    assert_eq!(host["reason"], "forwarded_host_content");
+    assert_eq!(host["callers"].as_array().unwrap().len(), 2);
+    for other in [
+        "<Box {...props}/>",
+        "<Box dangerouslySetInnerHTML={html}/>",
+        "<Box is='x'/>",
+        "send(Box)",
+        "import('./box')",
+        "import * as ns from './box'; send(ns)",
+    ] {
+        fs::write(
+            dir.path().join("app/main.tsx"),
+            format!("import {{Box}} from './box'; const first=<Box/>;{other};"),
+        )
+        .unwrap();
+        let r = run(dir.path(), &args, 2);
+        assert_eq!(
+            checks(&r, "jsx_host")[0]["status"],
+            "UNSUPPORTED",
+            "{other}"
+        );
+    }
+    fs::write(
+        dir.path().join("app/main.tsx"),
+        "import {Box} from './box'; const first=<Box/>;",
+    )
+    .unwrap();
+    for source in [
+        "arguments[0].dangerouslySetInnerHTML=html;return <div {...props}/>",
+        "return <input {...props}/>",
+        "escape(props);return <div {...props}/>",
+    ] {
+        fs::write(
+            dir.path().join("app/box.tsx"),
+            format!("export function Box(props){{{source}}}"),
+        )
+        .unwrap();
+        let r = run(dir.path(), &args, 2);
+        assert_ne!(
+            checks(&r, "jsx_host")[0]["reason"],
+            "forwarded_host_content",
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn application_proof_is_bound_to_policy_and_source_without_upgrading_status() {
+    let dir = tree(&[
+        ("app/id.ts", "export function id(x){return x}"),
+        (
+            "app/main.ts",
+            "import {id} from './id'; export const data=id(1); let x=1; function step(){x=2}",
+        ),
+    ]);
+    let args = [
+        "--application",
+        "--require-initialization",
+        "--check-lean",
+        "proof.lean",
+    ];
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--require-initialization",
+            "--emit-lean",
+            "proof.lean",
+        ],
+        2,
+    );
+    assert_eq!(r["status"], "UNSUPPORTED", "{r}");
+    let proof = &r["proof_artifacts"][0];
+    assert_eq!(proof["edges"], 1);
+    assert_eq!(proof["state_sites"], 1);
+    assert_eq!(proof["theorems"], 2);
+    assert_eq!(proof["axioms"], serde_json::json!([]));
+    let replay = run(dir.path(), &args, 2);
+    assert_eq!(r["proof_artifacts"], replay["proof_artifacts"]);
+    let drift = run(
+        dir.path(),
+        &["--application", "--check-lean", "proof.lean"],
+        2,
+    );
+    assert_eq!(drift["status"], "INCONCLUSIVE");
+    let path = dir.path().join("proof.lean");
+    let original = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{original}\n#eval IO.println 0")).unwrap();
+    let changed = run(dir.path(), &args, 2);
+    assert!(
+        changed["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("regenerated")
+    );
+    fs::write(&path, original).unwrap();
+    fs::write(
+        dir.path().join("app/id.ts"),
+        "export function id(y){return y}",
+    )
+    .unwrap();
+    assert_eq!(run(dir.path(), &args, 2)["status"], "INCONCLUSIVE");
+}
+
+#[test]
+fn direct_object_spreads_establish_only_the_outer_binding() {
+    let r = application(
+        r"
+        function direct({x}){return x}
+        function nested({x:{y}}){return y}
+        function run(input){
+            direct({...input});
+            nested({...input});
+            direct({get x(){throw 1}});
+            direct({__proto__:input});
+            direct({[input]:1});
+        }",
+        2,
+    );
+    let rows = checks(&r, "call_pattern");
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows[0]["status"], "MODEL_CHECKED");
+    for row in &rows[1..] {
+        assert_eq!(row["status"], "UNSUPPORTED", "{row}");
+    }
+}
+
+#[test]
+fn requested_application_proof_gates_success_and_rejects_empty_tables() {
+    let dir = tree(&[("app/id.ts", "export function id(x){return x}")]);
+    let args = [
+        "--application",
+        "--require-initialization",
+        "--emit-lean",
+        "proof.lean",
+    ];
+    assert_eq!(run(dir.path(), &args[..2], 0)["status"], "MODEL_CHECKED");
+    assert_eq!(run(dir.path(), &args, 2)["status"], "INCONCLUSIVE");
+    assert!(!dir.path().join("proof.lean").exists());
+    fs::write(
+        dir.path().join("app/use.ts"),
+        "import {id} from './id';export function copy(x){return id(x)}",
+    )
+    .unwrap();
+    let r = run(dir.path(), &args, 0);
+    assert_eq!(r["proof_artifacts"][0]["theorems"], 1);
+    assert_eq!(r["phases"]["initialization"], "MODEL_CHECKED");
+    assert_eq!(run(dir.path(), &args, 2)["status"], "INCONCLUSIVE");
+}

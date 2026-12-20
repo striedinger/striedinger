@@ -4,6 +4,23 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### State, JSX and startup coverage in v5
+
+The [application checker](../docs/application-contracts.md#check-startup-across-imports) and the previous release at `7c02901` processed the same app, packages and emitted bytes. Three fresh processes per profile ran in rotating order on Linux x86-64, Intel Xeon Platinum 8573C, a four-CPU quota, Rust 1.100.1 release, TypeScript 7.0.2 and Z3 5.5.0. Wall time includes compilation and JSON output. Filesystem caches could be warm. These small samples do not establish a speedup. No reducer specification or Lean invocation was timed.
+
+| Cumulative policy                         |   Median |          Range | Checked sites | Violations |  Open |
+| ----------------------------------------- | -------: | -------------: | ------------: | ---------: | ----: |
+| v4 React events and standard globals      | 4,246 ms | 3,815–4,300 ms |        21,889 |          1 | 1,772 |
+| v5 default                                | 3,768 ms | 3,716–3,885 ms |        21,144 |          1 | 2,517 |
+| v5 React events and standard globals      | 3,894 ms | 3,728–4,051 ms |        21,923 |          1 | 1,738 |
+| Add standard collections                  | 4,035 ms | 3,966–4,540 ms |        21,965 |          1 | 1,696 |
+| Add browser globals                       | 3,833 ms | 3,663–4,338 ms |        21,996 |          1 | 1,665 |
+| Add closed JSX and require initialization | 3,883 ms | 3,777–4,260 ms |        22,078 |          1 | 1,583 |
+
+All 23,662 sites matched by module, kind, emitted range and request. All previously passing checks still passed at the same settings. Of the 189 additional sites in the last row, 34 required no new assumptions. The remaining gains were 42 from standard collections, 31 from browser globals and 82 from closed JSX. The separate scalar check still accepted just one of 2,753 files.
+
+Of 2,745 emitted modules, 2,196 passed local startup and 970 passed transitive startup. External or unverified links blocked 1,118, unsupported top-level constructs blocked 335, unverified initializer calls blocked 214 and blocked dependencies or cycles accounted for 108. Replacing a shared identity helper with a throw in a disposable checkout removed exactly 80 approvals. Restoring it recovered all 80. Lean separately checked 29 distinct rows representing 1,883 accepted state sites and 328 static dependency edges.
+
 ### Compiled application contracts
 
 The same harness also runs `verify --root apps/web --application --packages packages`. On the December 19 snapshot `95e65eadc4b2ef846a60de412c5bcc1460d7dfd02db319dda382e9fc150b1185` three fresh release processes per case gave the following median times. The shared Linux x86-64 host used AMD EPYC 9V74, four CPU equivalents, Rust 1.100.1, Node 26.13.1, TypeScript 7.0.2 and Z3 5.5.0. Filesystem pages could be warm. No user reducer specification was selected.

@@ -3,7 +3,7 @@ use oxc_ast::ast::CallExpression;
 
 #[derive(Clone)]
 pub(in crate::frontend::application_graph::boundaries) struct Query {
-    pub(super) previous: Option<u32>,
+    pub(in crate::frontend::application_graph::boundaries) previous: Option<u32>,
     pub(super) op: Kind,
     pub(super) term: Term,
 }
@@ -12,10 +12,20 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     Reference(u32),
+    Read(u32, String),
     Initializer(u32),
     Call(u32, Vec<Self>),
     Operator(Kind, Box<(Self, Self)>),
     Global(Range, Kind),
+    Browser(Range, Kind),
+    Method(Box<Method>),
+}
+
+#[derive(Clone)]
+pub(super) struct Method {
+    pub(super) span: Range,
+    pub(super) receiver: Term,
+    pub(super) name: String,
 }
 
 impl Query {
@@ -118,7 +128,13 @@ impl Term {
             Expression::Identifier(_) => {
                 read(sem.scoping(), e).map_or(Self::Value(UNKNOWN), Self::Reference)
             }
+            Expression::NewExpression(n) => {
+                super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
+            }
             Expression::CallExpression(c) if !c.optional => {
+                if let Some(browser) = super::operations::browser(sem, c) {
+                    return browser;
+                }
                 if let Some(ty) = global(sem, c) {
                     return Self::Global(bytes(c.span), ty);
                 }
@@ -134,17 +150,13 @@ impl Term {
                 }
                 if let Expression::StaticMemberExpression(m) = c.callee.without_parentheses()
                     && !m.optional
+                    && m.property.name.len() <= 32
                 {
-                    let op = match m.property.name.as_str() {
-                        "toString" => "stringify",
-                        "charAt" | "concat" | "normalize" | "padEnd" | "padStart" | "repeat"
-                        | "slice" | "substring" | "toLowerCase" | "toUpperCase" | "trim"
-                        | "trimEnd" | "trimStart" => "string_result",
-                        "charCodeAt" | "indexOf" | "lastIndexOf" => "number_result",
-                        "includes" | "endsWith" | "startsWith" => "boolean_result",
-                        _ => return Self::Value(UNKNOWN),
-                    };
-                    return Self::Operator(op, Box::new((sub(&m.object), Self::Value(UNKNOWN))));
+                    return Self::Method(Box::new(Method {
+                        span: bytes(c.span),
+                        receiver: sub(&m.object),
+                        name: m.property.name.to_string(),
+                    }));
                 }
                 Self::Value(UNKNOWN)
             }
@@ -168,34 +180,25 @@ impl Term {
                     Box::new((sub(&u.argument), Self::Value(UNKNOWN))),
                 )
             }
+            Expression::ComputedMemberExpression(m) if !m.optional => {
+                if let Some(slot) = read(sem.scoping(), &m.object)
+                    && let Some(k) = super::heap::key(&m.expression)
+                {
+                    Self::Read(slot, k)
+                } else {
+                    Self::Value(UNKNOWN)
+                }
+            }
             Expression::StaticMemberExpression(m) if !m.optional && m.property.name == "length" => {
                 Self::Operator("length", Box::new((sub(&m.object), Self::Value(UNKNOWN))))
             }
             Expression::StaticMemberExpression(m) if !m.optional => {
-                if let Expression::Identifier(id) = m.object.without_parentheses()
-                    && id
-                        .reference_id
-                        .get()
-                        .is_some_and(|r| sem.scoping().get_reference(r).symbol_id().is_none())
-                    && matches!(
-                        (id.name.as_str(), m.property.name.as_str()),
-                        (
-                            "Number",
-                            "EPSILON"
-                                | "MAX_VALUE"
-                                | "MIN_VALUE"
-                                | "MAX_SAFE_INTEGER"
-                                | "MIN_SAFE_INTEGER"
-                                | "NaN"
-                                | "POSITIVE_INFINITY"
-                                | "NEGATIVE_INFINITY"
-                        ) | (
-                            "Math",
-                            "E" | "LN10" | "LN2" | "LOG10E" | "LOG2E" | "PI" | "SQRT1_2" | "SQRT2"
-                        )
-                    )
+                if let Some(constant) = super::operations::constant(sem, m) {
+                    constant
+                } else if let Some(slot) = read(sem.scoping(), &m.object)
+                    && m.property.name.len() <= 256
                 {
-                    Self::Global(bytes(m.span), "number")
+                    Self::Read(slot, m.property.name.to_string())
                 } else {
                     Self::Value(UNKNOWN)
                 }

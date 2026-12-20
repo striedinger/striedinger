@@ -57,6 +57,12 @@ sample("boundaries", ["--boundaries"])
 sample("workspace", ["--boundaries", "--packages", "packages"])
 sample("application", ["--application", "--packages", "packages"])
 sample("react_events", ["--application", "--packages", "packages", "--react-events"])
-sample("standard_globals", ["--application", "--packages", "packages", "--react-events", "--standard-globals"])
+linked = ["--application", "--packages", "packages", "--react-events", "--standard-globals"]
+sample("standard_globals", linked)
+collections_policy = [*linked, "--standard-collections"]
+sample("standard_collections", collections_policy)
+browser = [*collections_policy, "--browser-globals"]
+sample("browser_globals", browser)
+sample("closed_jsx", [*browser, "--closed-jsx", "--require-initialization"])
 summary["snapshot"] = snapshot
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

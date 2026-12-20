@@ -17,6 +17,45 @@ jq '.project.modules | to_entries[] | .key as $module |
     {module: $module, kind, reason, span, provider, state}' report.json
 ```
 
+## Check startup across imports
+
+```sh
+parity verify --root apps/web --application --packages packages --require-initialization > startup.json
+jq '.coverage.initialization, .project.modules["messages/video/en.js"].initialization' startup.json
+```
+
+Consider `import { id } from "./util"` followed by `export const config = id({ active: true })`. A declaration `export function id(x) { return x }` in the provider lets Parity check this call. Changing the helper to throw blocks the importer. Adding a separate top-level effect in the provider leaves the call recognizable but blocks the dependency chain.
+
+Read the two results in each emitted module's `initialization` entry separately.
+
+- **Local** checks the [top-level evaluation plan](../../parity-core/src/frontend/application_graph/boundaries/calls/startup.rs) with already initialized imports. Supported forms include function declarations, simple bindings with available inputs, function values, literals, dense arrays, plain data records, selected unary operators and calls to stable synchronous unary identity functions. Function bodies are deferred. The checker follows re-exports and checks the identity declaration, including its parameters. With `--standard-globals`, it also accepts empty Map, Set, WeakMap and WeakSet construction and Set from a fresh dense array. This assumes standard iteration and insertion. The plan permits fresh allocations and binding initialization. It rejects unknown eager calls, top-level await, effect statements and potentially premature reads.
+- **Closure** requires local success and the same property for every static dependency. A worklist starts with dependency-free modules and admits each importer only when its last provider passes. Missing links, externals including framework imports, cycles and paths to blocked modules stay open. This sufficient condition rejects some legal [ECMAScript module graphs](https://tc39.es/ecma262/#sec-cyclic-module-records). A dynamic request inside a deferred body or a module URL is outside this graph. The separate site policy still checks those requests.
+
+Use `span` to find a blocked local statement or initializer, `blocked_request` to index the module's `requests`, and `identities` to inspect each call range, provider path and declaration range. `intrinsics` lists assumed constructor sites. The `order` of a closed module is higher than each provider's rank. It witnesses acyclicity and need not be the engine's execution order. A local plan allows 8,192 expression nodes, depth 24, 64 identity calls and 64 intrinsic constructions. Counters on a blocked plan may describe a prefix.
+
+Every application report includes these counts when analysis completes. Add `--require-initialization` to gate the verdict on full static closure. This gate does not turn a JSX site check into a rendering guarantee or a module initialization result into a proof of its exported functions.
+
+## Check the accepted tables in Lean
+
+Use a fresh directory outside both input trees. Keep the input roots, policy flags, compiler and source files identical for replay. The web example exits 1 on the existing state violation even when the proof checks.
+
+```sh
+out=$(mktemp -d)
+parity verify --root apps/web --application --packages packages --require-initialization --emit-lean "$out/app.lean" > "$out/first.json"
+parity verify --root apps/web --application --packages packages --require-initialization --check-lean "$out/app.lean" > "$out/replay.json"
+jq '{status, phases, proof_artifacts}' "$out/replay.json"
+lean "$out/app.lean"
+```
+
+The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover two finite tables. Only nonempty tables generate theorems.
+
+- `preservation` covers all finite sequences of recorded writes to an accepted cell. A row consists of a payload kind, optional empty kind, initial kind and set of possible completed writes including dispatched writes. Zero means unknown, one means undefined and two means null. Distinct payloads have distinct codes above two. Identical rows share a proof. `state_sites` counts covered sites before deduplication.
+- `initialization` proves that no nonempty path in the accepted static edge table returns to its starting rank. Isolated modules contribute no edges. This theorem alone says nothing about whether evaluating an initializer will throw.
+
+The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 1,024 edges and 1 MiB of script. An empty pair of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
+
+A certificate can accompany an incomplete or violated report. It excludes unresolved and violated sites, source translation, extraction of the tables, scalar obligations, reducer graphs and the completeness of the inventory. Those remain separate responsibilities. CI must check the intended policy and the overall exit code even when an artifact exists.
+
 ## Require a property that spans multiple calls
 
 In a Git worktree, save this reducer in `sample/step.ts`.
@@ -131,7 +170,22 @@ Under that assumption, both normal returns produce a number. Changing **both** e
 - **Definitions and calls.** The compiler records stable symbols, links named bindings through ESM exports, substitutes the actual arguments of direct synchronous calls and joins all modeled normal exits. Omitted arguments are undefined. Branches can return or throw. Implicit fallthrough, generators, async helpers, try/finally and unknown return kinds block that return summary. Directly invoked private function declarations can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
 - **State dependencies.** Zero-argument inline initializers with a single return and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. Each round can read only earlier facts. A cycle without independent evidence stays open. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
 - **Host assumptions.** The existing standard-prototype contract covers selected operations on established primitive receivers, such as string trimming. The separate `--standard-globals` contract assumes the [recognized unshadowed bindings and members](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lower.rs) have their standard meaning, including [Math](https://tc39.es/ecma262/#sec-math-object), [Number](https://tc39.es/ecma262/#sec-number-objects), BigInt, Date, Array and Object operations. Do not enable it in a host that intercepts or replaces these operations. The checker uses the normal result kind only. For example, this says nothing about when a BigInt conversion throws, whether a number is finite or whether two calls to `Date.now` agree.
-- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state` or `global`. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
+- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state` `global`, `collection`, `browser`, `allocation` or `field`. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
+
+### Follow records, arrays and forwarded props
+
+For `const a = { count: 1 }; const b = a; const { count } = b; setCount(count)`, the checker follows both aliases back to one allocation. It needs a constant binding, an own data field and a complete inventory of read-only uses. Passing the object to unknown code, reading an inherited property, mutating through a second alias or exporting the object blocks that fact. Dense arrays support literal indices. This analysis inspects up to 64 references and 64 fields. Under `--standard-globals`, a direct `Object.freeze` on a fresh eligible literal can supply an exported field. Only the outer object is frozen. An object with spreads can still be non-null for flat destructuring without establishing any field value.
+
+Additional assumptions are independent. Enable only contracts that hold across the selected app and workspace packages.
+
+| Option                   | What the check may use                                                                                                                                                              | What would invalidate it                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `--standard-globals`     | Standard constructor results such as Map, Set, typed arrays, dates, promises, buffers and regular expressions, plus selected constants and shallow freezing                         | Replaced global bindings, intercepted operations or modified intrinsic behavior            |
+| `--standard-collections` | [Selected array method results](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/operations.rs) on established arrays, including an updater's previous state | Own method overrides, exotic species or callbacks changing these assumptions               |
+| `--browser-globals`      | Browser result kinds including [numeric timer handles](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers), URL, Blob and Worker                            | Node timer objects, replaced or shadowed globals, host interception                        |
+| `--closed-jsx`           | Caller ranges in `callers` can justify `forwarded_host_content` on a non-void host such as `<div {...props} />`                                                                     | Any unenumerated consumer, injected or cloned props, or changes to props before the spread |
+
+For the last rule, Parity requires a synchronous function declaration with one simple props parameter used only in the spread, at least one direct caller and at most 128. Each caller must supply a plain configuration. A raw HTML or `is` key, unknown spread, visible escape or dynamic access blocks credit. Consumers outside the analyzed graph remain a closed-world assumption. This contract covers only host content conflicts. It cannot establish that the component renders successfully.
 
 ### How collection reads are checked
 
@@ -178,7 +232,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the approved values of `policy.react_events` and `policy.standard_globals` and semantic model `compiled-application-contracts-v4` in CI. The schema also reads v1 through v3 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including all six Boolean host and startup switches, and semantic model `compiled-application-contracts-v5` in CI. The schema also reads v1 through v4 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 
@@ -188,8 +242,9 @@ Use the [application contract schema](../application-contracts.schema.json). Che
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `phases.exports`                      | Every file must pass all scalar solver obligations. Missing and unsupported exports block success.                      |
 | `phases.sites`                        | All recorded site contracts must pass. No recorded sites yields `NOT_APPLICABLE`.                                       |
+| `phases.initialization`               | Present when required. Every emitted module must pass startup including its static dependencies.                        |
 | `phases.reducers`                     | Every selected model must close and satisfy its requirements. Omission yields `NOT_APPLICABLE`.                         |
 | `coverage.files` and `coverage.sites` | Separate denominators. The total call inventory also includes calls outside the selected site policy.                   |
 | `status`                              | Exit 0 requires `MODEL_CHECKED` for the conjunction. Exit 1 means a violation. Exit 2 means verification is incomplete. |
 
-A passing report trusts compilation, binding resolution, abstract state and shape rules, solver results, graph construction and replay. It does not establish a Lean source theorem or general application correctness. Missing guarantees include module startup, framework transformations, arbitrary effects, heap aliases and requirements that no one specified.
+A passing report trusts compilation, binding resolution, abstract state and shape rules, solver results, graph construction and replay. It does not establish a Lean source theorem or general application correctness. Missing guarantees include arbitrary module effects, framework transformations, arbitrary effects, heap aliases and requirements that no one specified.
