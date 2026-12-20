@@ -27,7 +27,8 @@
         "compiled-application-contracts-v2",
         "compiled-application-contracts-v3",
         "compiled-application-contracts-v4",
-        "compiled-application-contracts-v5"
+        "compiled-application-contracts-v5",
+        "compiled-application-contracts-v6"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -44,7 +45,10 @@
         "standard_collections": { "type": "boolean" },
         "closed_jsx": { "type": "boolean" },
         "browser_globals": { "type": "boolean" },
-        "require_initialization": { "type": "boolean" }
+        "require_initialization": { "type": "boolean" },
+        "closed_collections": { "type": "boolean" },
+        "framework_startup": { "type": "boolean" },
+        "deferred_loaders": { "type": "boolean" }
       }
     },
     "snapshot": { "$ref": "#/$defs/manifest" },
@@ -174,7 +178,8 @@
           "state_sites": { "$ref": "#/$defs/count" },
           "distinct_cells": { "$ref": "#/$defs/count" },
           "modules": { "$ref": "#/$defs/count" },
-          "edges": { "$ref": "#/$defs/count" }
+          "edges": { "$ref": "#/$defs/count" },
+          "host_edges": { "$ref": "#/$defs/count" }
         }
       }
     }
@@ -281,7 +286,8 @@
               "compiled-application-contracts-v2",
               "compiled-application-contracts-v3",
               "compiled-application-contracts-v4",
-              "compiled-application-contracts-v5"
+              "compiled-application-contracts-v5",
+              "compiled-application-contracts-v6"
             ]
           }
         }
@@ -363,7 +369,8 @@
             "enum": [
               "compiled-application-contracts-v3",
               "compiled-application-contracts-v4",
-              "compiled-application-contracts-v5"
+              "compiled-application-contracts-v5",
+              "compiled-application-contracts-v6"
             ]
           }
         }
@@ -402,7 +409,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v4", "compiled-application-contracts-v5"]
+            "enum": [
+              "compiled-application-contracts-v4",
+              "compiled-application-contracts-v5",
+              "compiled-application-contracts-v6"
+            ]
           }
         }
       },
@@ -502,7 +513,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v5" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v5", "compiled-application-contracts-v6"]
+          }
+        }
       },
       "then": {
         "properties": {
@@ -814,6 +829,263 @@
                               "sources": {
                                 "items": {
                                   "properties": { "rule": { "not": { "enum": ["collection"] } } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "semantic_model": { "const": "compiled-application-contracts-v6" } }
+      },
+      "then": {
+        "properties": {
+          "policy": { "required": ["closed_collections", "framework_startup", "deferred_loaders"] },
+          "proof_artifacts": { "items": { "required": ["host_edges"] } }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "sources": {
+                            "items": {
+                              "properties": {
+                                "rule": { "not": { "enum": ["guard", "async_return"] } }
+                              }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "rule": { "not": { "enum": ["guard", "async_return"] } }
+                                  }
+                                }
+                              },
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "selection": { "properties": { "mapping": false } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "initialization": {
+                      "properties": { "host_requests": false, "deferred": false }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "policy": {
+            "properties": {
+              "closed_collections": false,
+              "framework_startup": false,
+              "deferred_loaders": false
+            }
+          },
+          "proof_artifacts": { "items": { "properties": { "host_edges": false } } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "framework_startup": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "initialization": {
+                      "properties": { "host_requests": false, "deferred": false }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "policy": { "properties": { "deferred_loaders": { "const": false } } },
+          "proof_artifacts": { "items": { "properties": { "host_edges": { "const": 0 } } } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "deferred_loaders": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": { "initialization": { "properties": { "deferred": false } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "standard_globals": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "selection": {
+                                            "properties": {
+                                              "mapping": {
+                                                "properties": {
+                                                  "rule": { "not": { "enum": ["object_keys"] } }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "closed_collections": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "selection": {
+                                            "properties": {
+                                              "mapping": {
+                                                "properties": {
+                                                  "rule": { "not": { "enum": ["closed_array"] } }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "policy": { "properties": { "standard_collections": { "const": false } } } }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "selection": { "properties": { "mapping": false } }
+                                        }
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -1169,15 +1441,22 @@
     },
     "selection": {
       "type": "object",
-      "required": ["input", "array", "length", "operation", "iteration", "field"],
+      "required": ["input", "array", "operation", "iteration", "field"],
       "properties": {
         "input": { "$ref": "#/$defs/input" },
         "array": { "$ref": "#/$defs/span" },
         "length": { "type": "integer", "minimum": 1, "maximum": 64 },
         "operation": { "enum": ["map", "find", "findIndex"] },
         "iteration": { "$ref": "#/$defs/span" },
-        "field": { "type": "string", "minLength": 1, "maxLength": 256 }
-      }
+        "field": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "mapping": { "$ref": "#/$defs/mapping" }
+      },
+      "if": {
+        "required": ["mapping"],
+        "properties": { "mapping": { "properties": { "rule": { "const": "object_keys" } } } }
+      },
+      "then": { "properties": { "length": false } },
+      "else": { "required": ["length"] }
     },
     "legacyState": {
       "properties": {
@@ -1224,7 +1503,9 @@
               "allocation",
               "field",
               "browser",
-              "collection"
+              "collection",
+              "guard",
+              "async_return"
             ]
           }
         }
@@ -1260,6 +1541,27 @@
           "items": { "$ref": "#/$defs/span" }
         },
         "identities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [
+              { "$ref": "#/$defs/span" },
+              { "type": "string" },
+              { "$ref": "#/$defs/span" }
+            ]
+          }
+        },
+        "host_requests": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/count" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "deferred": {
           "type": "array",
           "minItems": 1,
           "maxItems": 64,
@@ -1309,6 +1611,27 @@
               }
             }
           }
+        }
+      ]
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "rule", "callback"],
+      "properties": {
+        "source": { "$ref": "#/$defs/span" },
+        "rule": { "enum": ["object_keys", "literal", "closed_array"] },
+        "callback": { "$ref": "#/$defs/span" },
+        "provider": { "$ref": "#/$defs/provider" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rule": { "const": "closed_array" } } },
+          "then": { "required": ["provider"] }
+        },
+        {
+          "if": { "properties": { "rule": { "const": "literal" } } },
+          "then": { "properties": { "provider": false } }
         }
       ]
     }

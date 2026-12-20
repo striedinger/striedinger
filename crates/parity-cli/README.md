@@ -18,6 +18,8 @@ Run `parity verify --root apps/web --boundaries --packages packages` to check lo
 
 To [check module startup](docs/application-contracts.md#check-startup-across-imports), add `--require-initialization`. Inspect `coverage.initialization.local` for individual modules and `coverage.initialization.closure` for complete static dependency chains. Append `--emit-lean /tmp/app.lean` with an unused path to certify accepted state and dependency tables. Replay with `--check-lean /tmp/app.lean`. An artifact can cover part of a failing report. Always inspect the overall verdict.
 
+For components that pass setters through helpers, [trace a mapped choice](docs/application-contracts.md#trace-a-mapped-choice-into-a-setter) to its array literal or key producer. To investigate unresolved framework imports, [separate the host from application startup](docs/application-contracts.md#separate-host-initialization-from-application-code). These optional assumptions need independent justification in your deployment.
+
 See [how Parity follows values across modules](docs/application-contracts.md#follow-a-value-across-modules) for a React example and the optional `--standard-globals` assumption. Check the individual site verdicts and their source ranges even when the application verdict blocks approval.
 
 See [how to check state that starts empty](docs/application-contracts.md#check-state-that-starts-empty) for an example with a list selection and a reset. See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.

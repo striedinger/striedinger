@@ -1,3 +1,4 @@
+use super::kinds::{Query, Source};
 use super::{BTreeMap, Call, Index, Sites, Target, bytes, read, stable, state};
 use crate::frontend::emitted_jsx::{fields, name};
 use oxc_ast::{
@@ -9,8 +10,10 @@ use oxc_span::{GetSpan, Span};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+mod closed;
 mod collection;
 mod host;
+mod mapped;
 
 type Range = [u32; 2];
 
@@ -60,12 +63,20 @@ pub(super) struct Effects {
     inputs: BTreeMap<u32, BTreeMap<Input, Vec<Range>>>,
     uses: BTreeMap<Range, Use>,
     formals: BTreeMap<u32, (Range, Input)>,
+    expressions: BTreeMap<Range, Query>,
     facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
     iterations: collection::Iterations,
     arrays: BTreeMap<Range, BTreeMap<Input, collection::Rows>>,
     pub(super) arguments: BTreeSet<u32>,
     pub(super) dynamic: bool,
     react_events: bool,
+    pub(super) exports: BTreeSet<u32>,
+    closed: bool,
+    unsafe_imports: BTreeSet<u32>,
+    dense: BTreeMap<u32, closed::Dense>,
+    collections: bool,
+    globals: bool,
+    key_results: BTreeSet<u32>,
 }
 
 fn references(sem: &Semantic<'_>, id: &BindingIdentifier<'_>) -> Option<Vec<Range>> {
@@ -89,8 +100,11 @@ fn references(sem: &Semantic<'_>, id: &BindingIdentifier<'_>) -> Option<Vec<Rang
 }
 
 impl Effects {
-    pub fn prepare(&mut self, sem: &Semantic<'_>, react_events: bool) {
-        self.react_events = react_events;
+    pub fn prepare(&mut self, sem: &Semantic<'_>, profile: super::Profile) {
+        self.react_events = profile.react_events;
+        self.collections = profile.standard_collections;
+        self.closed = profile.closed_collections;
+        self.globals = profile.standard_globals;
         for n in sem.nodes().iter() {
             if let AstKind::IdentifierReference(id) = n.kind() {
                 match id.name.as_str() {
@@ -163,15 +177,21 @@ impl Effects {
         }
     }
 
-    fn send(
+    fn send<'a>(
         &mut self,
-        sem: &Semantic<'_>,
-        expr: &Expression<'_>,
+        sem: &Semantic<'a>,
+        expr: &'a Expression<'a>,
         slot: u32,
         input: Input,
         span: Range,
     ) {
-        if let Some(rows) = collection::Rows::lower(sem, expr) {
+        if let Some(rows) = collection::Rows::lower(sem, expr).or_else(|| {
+            if self.collections {
+                mapped::Mapping::lower(sem, expr, self)
+            } else {
+                None
+            }
+        }) {
             self.arrays
                 .entry(span)
                 .or_default()
@@ -190,7 +210,7 @@ impl Effects {
         }
     }
 
-    pub fn call(&mut self, sem: &Semantic<'_>, call: &CallExpression<'_>, site: &Call) {
+    pub fn call<'a>(&mut self, sem: &Semantic<'a>, call: &'a CallExpression<'a>, site: &Call) {
         if self.dynamic || call.optional || site.args.is_none() {
             return;
         }
@@ -241,6 +261,10 @@ impl Effects {
             && let Some(expr) = arg.as_expression()
             && let Expression::Identifier(id) = call.callee.without_parentheses()
         {
+            if self.formals.contains_key(&slot) {
+                self.expressions
+                    .insert(bytes(id.span), Query::new(sem, expr, None, "="));
+            }
             if let Some(output) = state::known_kind(sem, expr) {
                 self.uses.insert(bytes(id.span), Use::Invoke(output, None));
             } else if let Some(input) = read(sem.scoping(), expr) {
@@ -267,6 +291,7 @@ struct Walk<'a> {
     writes: Vec<Write>,
     remaining: usize,
     root: &'a str,
+    trace: &'a mut Vec<Source>,
 }
 
 impl Walk<'_> {
@@ -292,6 +317,43 @@ impl Walk<'_> {
         ))
     }
 
+    fn select(
+        &mut self,
+        path: &str,
+        item: u32,
+        key: &str,
+    ) -> Result<Option<(&'static str, collection::Selection)>, String> {
+        let iterations = &self.sites.modules[path].effects.iterations;
+        let Some((mut ty, mut evidence)) = iterations
+            .source(item)
+            .and_then(|source| self.frame(path, source))
+            .and_then(|(effects, call, input)| {
+                iterations.select(item, key, input, effects.arrays.get(&call)?.get(input)?)
+            })
+        else {
+            return Ok(None);
+        };
+        if let Some(map) = &mut evidence.mapping {
+            let caller = self
+                .via
+                .iter()
+                .rev()
+                .nth(1)
+                .map_or(self.root, |hop| hop.provider.as_str());
+            if !map.link(
+                self.sites,
+                caller,
+                self.index,
+                self.budget,
+                &mut ty,
+                &mut evidence.length,
+            )? {
+                return Ok(None);
+            }
+        }
+        Ok(Some((ty, evidence)))
+    }
+
     fn visit(&mut self, path: &str, reference: Range) -> Result<(), String> {
         if self.remaining == 0 {
             return Ok(());
@@ -311,12 +373,7 @@ impl Walk<'_> {
                 event.clone_from(host);
             }
             Some(Use::Field(item, key)) => {
-                let iterations = &self.sites.modules[path].effects.iterations;
-                if let Some(source) = iterations.source(*item)
-                    && let Some((effects, call, input)) = self.frame(path, source)
-                    && let Some(rows) = effects.arrays.get(&call).and_then(|m| m.get(input))
-                    && let Some((ty, evidence)) = iterations.select(*item, key, input, rows)
-                {
+                if let Some((ty, evidence)) = self.select(path, *item, key)? {
                     output = ty;
                     selection = Some(evidence);
                 }
@@ -353,6 +410,23 @@ impl Walk<'_> {
             }
             _ => (),
         }
+        if output == "unknown"
+            && !self.via.is_empty()
+            && let Some(expr) = self.sites.modules[path].effects.expressions.get(&reference)
+        {
+            let before = self.trace.len();
+            output = self.sites.evaluate_kind(
+                path,
+                expr,
+                "unknown",
+                self.index,
+                self.budget,
+                self.trace,
+            )?;
+            if output == "unknown" {
+                self.trace.truncate(before);
+            }
+        }
         let cost = self
             .via
             .iter()
@@ -380,6 +454,7 @@ impl Sites {
         reference: Range,
         index: &Index,
         budget: &mut usize,
+        trace: &mut Vec<Source>,
     ) -> Result<Vec<Write>, String> {
         let mut walk = Walk {
             sites: self,
@@ -389,6 +464,7 @@ impl Sites {
             writes: vec![],
             remaining: 64,
             root: path,
+            trace,
         };
         walk.visit(path, reference)?;
         if walk.remaining == 0 {

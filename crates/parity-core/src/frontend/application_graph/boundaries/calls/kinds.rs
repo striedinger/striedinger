@@ -31,6 +31,7 @@ pub(super) struct Definitions {
 }
 
 struct Summary {
+    asynchronous: bool,
     params: Vec<Option<u32>>,
     exits: Vec<Term>,
 }
@@ -64,7 +65,7 @@ impl Bindings {
             .collect::<std::collections::BTreeSet<_>>();
         for node in sem.nodes().iter() {
             match node.kind() {
-                AstKind::Function(f) if f.is_declaration() && !f.generator && !f.r#async => {
+                AstKind::Function(f) if f.is_declaration() && !f.generator => {
                     if let Some(id) = &f.id {
                         if !exports.contains(&id.span.start)
                             && matches!(
@@ -76,7 +77,7 @@ impl Bindings {
                         {
                             self.inputs(sem, id, &f.params);
                         }
-                        self.define(sem, id, &f.params, f.body.as_deref(), None);
+                        self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
                 AstKind::VariableDeclarator(d) => {
@@ -101,15 +102,16 @@ impl Bindings {
                         continue;
                     }
                     match expr.without_parentheses() {
-                        Expression::FunctionExpression(f) if !f.generator && !f.r#async => {
-                            self.define(sem, id, &f.params, f.body.as_deref(), None);
+                        Expression::FunctionExpression(f) if !f.generator => {
+                            self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                         }
-                        Expression::ArrowFunctionExpression(f) if !f.r#async => self.define(
+                        Expression::ArrowFunctionExpression(f) => self.define(
                             sem,
                             id,
                             &f.params,
                             f.get_function_body(),
                             f.get_expression(),
+                            f.r#async,
                         ),
                         _ => {
                             let term = Term::lower(sem, expr);
@@ -187,6 +189,7 @@ impl Bindings {
         params: &FormalParameters<'_>,
         body: Option<&FunctionBody<'_>>,
         expression: Option<&Expression<'_>>,
+        asynchronous: bool,
     ) {
         let slot = id.span.start;
         if !self.functions.contains_key(&slot) || params.items.len() > 16 {
@@ -219,7 +222,14 @@ impl Bindings {
                 stable(sem.scoping(), id)
             })
             .collect();
-        self.defs.functions.insert(slot, Summary { params, exits });
+        self.defs.functions.insert(
+            slot,
+            Summary {
+                asynchronous,
+                params,
+                exits,
+            },
+        );
     }
 }
 
@@ -318,6 +328,76 @@ impl Evaluation<'_> {
         }
     }
 
+    fn fulfilled(kind: Kind) -> Kind {
+        match kind {
+            "number" | "string" | "boolean" | "bigint" | "undefined" | "null" => kind,
+            _ => UNKNOWN,
+        }
+    }
+    fn invoke(
+        &mut self,
+        path: &str,
+        slot: u32,
+        term: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+        awaited: bool,
+    ) -> Result<Kind, String> {
+        let args = match term {
+            Term::Call(_, args) => args.as_slice(),
+            _ => &[],
+        };
+        let target = self
+            .sites
+            .locate(path, slot, self.index, self.budget)?
+            .and_then(|(provider, id)| {
+                let m = &self.sites.modules[provider];
+                Some((
+                    provider,
+                    m.functions.get(&id)?.0,
+                    m.defs.functions.get(&id)?,
+                ))
+            });
+        let Some((provider, span, summary)) = target else {
+            return if matches!(term, Term::Initializer(_)) {
+                self.reference(path, slot, frame, depth)
+            } else {
+                Ok(UNKNOWN)
+            };
+        };
+        if summary.asynchronous && !awaited {
+            return Ok(UNKNOWN);
+        }
+        if !self.record(
+            provider,
+            span,
+            if summary.asynchronous {
+                "async_return"
+            } else {
+                "return"
+            },
+        )? {
+            return Ok(UNKNOWN);
+        }
+        let mut child = Frame {
+            params: &summary.params,
+            ..Frame::default()
+        };
+        for arg in args.iter().take(summary.params.len()) {
+            child.args.push(self.eval(path, arg, frame, depth + 1)?);
+        }
+        let mut joined = None;
+        for exit in &summary.exits {
+            let next = self.eval(provider, exit, &child, depth + 1)?;
+            if next == UNKNOWN || joined.is_some_and(|ty| ty != next) {
+                return Ok(UNKNOWN);
+            }
+            joined = Some(next);
+        }
+        let ty = joined.unwrap_or(UNKNOWN);
+        Ok(if awaited { Self::fulfilled(ty) } else { ty })
+    }
+
     fn eval(
         &mut self,
         path: &str,
@@ -338,48 +418,20 @@ impl Evaluation<'_> {
             Term::Value(k) => Ok(k),
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
             Term::Reference(slot) => self.reference(path, *slot, frame, depth),
+            Term::Guard(span, kind) => Ok(if self.record(path, *span, "guard")? {
+                kind
+            } else {
+                UNKNOWN
+            }),
             Term::Call(slot, _) | Term::Initializer(slot) => {
-                let args = match term {
-                    Term::Call(_, args) => args.as_slice(),
-                    _ => &[],
-                };
-                let target = self
-                    .sites
-                    .locate(path, *slot, self.index, self.budget)?
-                    .and_then(|(provider, id)| {
-                        let m = &self.sites.modules[provider];
-                        Some((
-                            provider,
-                            m.functions.get(&id)?.0,
-                            m.defs.functions.get(&id)?,
-                        ))
-                    });
-                let Some((provider, span, summary)) = target else {
-                    return if matches!(term, Term::Initializer(_)) {
-                        self.reference(path, *slot, frame, depth)
-                    } else {
-                        Ok(UNKNOWN)
-                    };
-                };
-                if !self.record(provider, span, "return")? {
-                    return Ok(UNKNOWN);
+                self.invoke(path, *slot, term, frame, depth, false)
+            }
+            Term::Await(inner) => {
+                if let Term::Call(slot, _) = inner.as_ref() {
+                    self.invoke(path, *slot, inner, frame, depth, true)
+                } else {
+                    Ok(Self::fulfilled(self.eval(path, inner, frame, depth + 1)?))
                 }
-                let mut child = Frame {
-                    params: &summary.params,
-                    ..Frame::default()
-                };
-                for arg in args.iter().take(summary.params.len()) {
-                    child.args.push(self.eval(path, arg, frame, depth + 1)?);
-                }
-                let mut joined = None;
-                for exit in &summary.exits {
-                    let next = self.eval(provider, exit, &child, depth + 1)?;
-                    if next == UNKNOWN || joined.is_some_and(|ty| ty != next) {
-                        return Ok(UNKNOWN);
-                    }
-                    joined = Some(next);
-                }
-                Ok(joined.unwrap_or(UNKNOWN))
             }
             Term::Operator(op, pair) => {
                 let left = self.eval(path, &pair.0, frame, depth + 1)?;

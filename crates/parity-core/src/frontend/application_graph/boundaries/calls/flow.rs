@@ -46,6 +46,7 @@ impl Bindings {
         else {
             return;
         };
+        self.effects.key_result(sem, slot, output);
         let rule = if let Some(id) = read(sem.scoping(), output) {
             let Some(i) = parameters.iter().position(|&p| p == id) else {
                 return;

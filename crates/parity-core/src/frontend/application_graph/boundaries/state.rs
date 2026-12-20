@@ -308,13 +308,13 @@ impl State {
     pub(super) fn link(
         mut self,
         check: &Check,
-        mut resolve: impl FnMut([u32; 2]) -> Result<Vec<Write>, String>,
+        mut resolve: impl FnMut([u32; 2], &mut Vec<Source>) -> Result<Vec<Write>, String>,
     ) -> Result<Check, String> {
         for transition in &mut self.transitions {
             if transition.output != "unknown" {
                 continue;
             }
-            let writes = resolve(transition.span)?;
+            let writes = resolve(transition.span, &mut self.sources)?;
             if writes.is_empty() || writes.iter().all(|w| w.via.is_empty() && w.event.is_none()) {
                 continue;
             }

@@ -307,6 +307,7 @@ impl Bindings {
             self.exports
                 .insert(export.to_owned(), scope.symbol_span(symbol).start);
         }
+        self.effects.exports.extend(self.exports.values().copied());
         for node in sem.nodes().iter() {
             match node.kind() {
                 AstKind::ImportDeclaration(d) if d.phase.is_none() && d.with_clause.is_none() => {
@@ -326,6 +327,8 @@ impl Bindings {
                         if let Some(slot) = stable(scope, id) {
                             self.imports
                                 .insert(slot, (from.to_owned(), export.to_owned()));
+                        } else {
+                            self.forwarded.opaque.insert(from.to_owned());
                         }
                     }
                 }
@@ -404,7 +407,7 @@ impl Sites {
             ..Bindings::default()
         };
         if let Some(p) = profile {
-            bindings.effects.prepare(sem, p.react_events);
+            bindings.effects.prepare(sem, p);
             bindings.framework(sem, p);
             if bindings.effects.dynamic {
                 for check in &mut bindings.extra {
@@ -417,6 +420,7 @@ impl Sites {
             }
         }
         bindings.scan(sem, record);
+        bindings.collection_uses(sem);
         bindings.forwarded(sem);
         bindings.definitions(sem);
         if profile.is_some() {
@@ -625,7 +629,9 @@ impl Sites {
                     continue;
                 }
                 if check.kind == "hook_state" {
-                    *check = state.link(check, |span| self.dispatch(path, span, index, budget))?;
+                    *check = state.link(check, |span, trace| {
+                        self.dispatch(path, span, index, budget, trace)
+                    })?;
                 } else {
                     let [a, b] = check.span.ok_or("missing state range")?;
                     *check = state.check(check.kind, Span::new(a, b));

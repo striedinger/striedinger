@@ -1,12 +1,14 @@
+use super::super::StartupPolicy;
 use super::{Bindings, Index, Sites, bytes, flow, read, stable};
-use crate::frontend::emitted_jsx::fields;
+use crate::frontend::emitted_jsx::name;
 use oxc_ast::ast::{
-    BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, Statement,
-    VariableDeclaration, VariableDeclarationKind,
+    BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression, ObjectExpression,
+    ObjectPropertyKind, PropertyKey, Statement, VariableDeclaration, VariableDeclarationKind,
 };
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 type Span = [u32; 2];
@@ -34,6 +36,10 @@ pub(in crate::frontend::application_graph::boundaries) struct Startup {
     pub reason: Rule,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     intrinsics: Vec<Span>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    host_requests: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    deferred: Vec<(Span, String, Span)>,
     statements: usize,
     allocations: usize,
     properties: usize,
@@ -119,17 +125,7 @@ impl Plan {
                     self.expr(sem, v.as_expression()?, depth + 1)?;
                 }
             }
-            Expression::ObjectExpression(o) => {
-                let values = fields(o)?;
-                if values.len() != o.properties.len() {
-                    return None;
-                }
-                self.allocations += 1;
-                self.properties += values.len();
-                for value in values.values() {
-                    self.expr(sem, value, depth + 1)?;
-                }
-            }
+            Expression::ObjectExpression(o) => self.record(sem, o, depth)?,
             Expression::CallExpression(c) if !c.optional && c.arguments.len() == 1 => {
                 let slot = read(scope, &c.callee)?;
                 if !self.ready.contains(&slot) && !self.imports.contains(&slot) {
@@ -142,6 +138,30 @@ impl Plan {
                 self.calls.push((bytes(c.span), slot));
             }
             _ => return None,
+        }
+        Some(())
+    }
+
+    fn record(&mut self, sem: &Semantic<'_>, o: &ObjectExpression<'_>, depth: u8) -> Option<()> {
+        self.allocations += 1;
+        self.properties += o.properties.len();
+        let mut keys = BTreeSet::new();
+        for entry in &o.properties {
+            let ObjectPropertyKind::ObjectProperty(p) = entry else {
+                return None;
+            };
+            let key = match &p.key {
+                PropertyKey::StaticNumericLiteral(n)
+                    if n.value.fract() == 0.0 && (0.0..=4_294_967_294.0).contains(&n.value) =>
+                {
+                    Cow::Owned(n.value.to_string())
+                }
+                key => Cow::Borrowed(name(key)?),
+            };
+            if !keys.insert(key) {
+                return None;
+            }
+            self.expr(sem, &p.value, depth + 1)?;
         }
         Some(())
     }
@@ -238,6 +258,8 @@ impl Sites {
             allocations: m.plan.allocations,
             properties: m.plan.properties,
             span: m.plan.failure,
+            host_requests: vec![],
+            deferred: vec![],
             identities: vec![],
             blocked_request: None,
         };
@@ -247,6 +269,20 @@ impl Sites {
         for &(span, slot) in &m.plan.calls {
             out.span = Some(span);
             out.reason = "unverified_initializer_call";
+            if m.profile
+                .is_some_and(|p| p.startup == StartupPolicy::DeferredLoaders)
+                && let Some((_, loader)) = m.loaders.iter().find(|(s, _)| bytes(*s) == span)
+            {
+                let Some((provider, id)) = self.loaded(path, loader, index, budget)? else {
+                    return Ok(out);
+                };
+                out.deferred.push((
+                    span,
+                    provider.to_owned(),
+                    self.modules[provider].functions[&id].0,
+                ));
+                continue;
+            }
             let Some((provider, id)) = self.locate(path, slot, index, budget)? else {
                 return Ok(out);
             };
@@ -278,6 +314,7 @@ impl Sites {
         for (path, module) in index {
             let mut status = self.local(path, index, budget)?;
             if status.local == "MODEL_CHECKED" {
+                let profile = self.modules[path].profile.unwrap_or_default();
                 let mut dependencies = 0;
                 for (i, e) in module.requests.iter().enumerate() {
                     if matches!(e.kind, "dynamic" | "module_url") {
@@ -286,6 +323,11 @@ impl Sites {
                     if let Some(provider) = &e.target {
                         users.entry(provider).or_default().push(path);
                         dependencies += 1;
+                    } else if profile.startup != StartupPolicy::Closed
+                        && !e.names.is_empty()
+                        && profile.external(module, e).is_some()
+                    {
+                        status.host_requests.push(i);
                     } else {
                         status.blocked_request = Some(i);
                         break;

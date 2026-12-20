@@ -28,12 +28,37 @@ Consider `import { id } from "./util"` followed by `export const config = id({ a
 
 Read the two results in each emitted module's `initialization` entry separately.
 
-- **Local** checks the [top-level evaluation plan](../../parity-core/src/frontend/application_graph/boundaries/calls/startup.rs) with already initialized imports. Supported forms include function declarations, simple bindings with available inputs, function values, literals, dense arrays, plain data records, selected unary operators and calls to stable synchronous unary identity functions. Function bodies are deferred. The checker follows re-exports and checks the identity declaration, including its parameters. With `--standard-globals`, it also accepts empty Map, Set, WeakMap and WeakSet construction and Set from a fresh dense array. This assumes standard iteration and insertion. The plan permits fresh allocations and binding initialization. It rejects unknown eager calls, top-level await, effect statements and potentially premature reads.
+- **Local** checks the [top-level evaluation plan](../../parity-core/src/frontend/application_graph/boundaries/calls/startup.rs) with already initialized imports. Supported forms include function declarations, simple bindings with available inputs, function values, literals, dense arrays, plain data records, selected unary operators and calls to stable synchronous unary identity functions. Plain records admit static names and integral numeric literals in the array index range 0 to 4,294,967,294. The checker compares normalized property names for duplicates, visits each value in source order and rejects computed keys, accessors, spreads and `__proto__`. Function bodies are deferred. The checker follows re-exports and checks the identity declaration, including its parameters. With `--standard-globals`, it also accepts empty Map, Set, WeakMap and WeakSet construction and Set from a fresh dense array. This assumes standard iteration and insertion. The plan permits fresh allocations and binding initialization. It rejects unknown eager calls, top-level await, effect statements and potentially premature reads.
 - **Closure** requires local success and the same property for every static dependency. A worklist starts with dependency-free modules and admits each importer only when its last provider passes. Missing links, externals including framework imports, cycles and paths to blocked modules stay open. This sufficient condition rejects some legal [ECMAScript module graphs](https://tc39.es/ecma262/#sec-cyclic-module-records). A dynamic request inside a deferred body or a module URL is outside this graph. The separate site policy still checks those requests.
 
 Use `span` to find a blocked local statement or initializer, `blocked_request` to index the module's `requests`, and `identities` to inspect each call range, provider path and declaration range. `intrinsics` lists assumed constructor sites. The `order` of a closed module is higher than each provider's rank. It witnesses acyclicity and need not be the engine's execution order. A local plan allows 8,192 expression nodes, depth 24, 64 identity calls and 64 intrinsic constructions. Counters on a blocked plan may describe a prefix.
 
 Every application report includes these counts when analysis completes. Add `--require-initialization` to gate the verdict on full static closure. This gate does not turn a JSX site check into a rendering guarantee or a module initialization result into a proof of its exported functions.
+
+### Rank blocked modules by impact
+
+To prioritize work on a large graph, run `python3 crates/parity-cli/benchmarks/startup.py startup.json > ranking.json` from the repository root. The [report reader](../benchmarks/startup.py) follows static dependencies in topological order. Each module inherits no blocker, one distinct blocker or several. A diamond through two imports of the same blocked module still has one blocker.
+
+- `only_blocker_for` counts the modules that would become eligible if that module's own local and link issues were resolved with unchanged static dependencies. It includes the module itself when eligible.
+- `multiple_blockers` counts modules that require at least two fixes. `cycles_or_dependents` lists modules the worklist cannot order even if all local and link issues are resolved.
+- The ranking is a planning estimate. It cannot change the verdict or discharge a proof obligation. Recheck the program after each fix because the graph and obligations can change.
+
+### Separate host initialization from application code
+
+First run the default profile. It treats a framework import like every other external dependency for startup, even when its interface passes a site check. Inspect `initialization.blocked_request` and look up that index in the module's `requests` array.
+
+Only if you control how the runtime is loaded, select an additional contract.
+
+```sh
+parity verify --root apps/web --application --packages packages --framework-startup --require-initialization > host.json
+jq '.project.modules | to_entries[] | select(.value.initialization.host_requests) |
+    {module: .key, imports: [.value as $m | $m.initialization.host_requests[] | $m.requests[.].specifier]}' host.json
+```
+
+- `--framework-startup` requires React 19.3.1 in root dependencies. The host must initialize the selected client exports before the application and have no dependencies back into it. The checker uses the same named interfaces as the site checks, including the canonical JSX runtime. It validates React DOM and Next pins separately. External side-effect imports, unknown names and arbitrary package imports still block closure. This option alone gives no credit for calling a framework function.
+- `--framework-startup --deferred-loaders` additionally assumes recognized `lazy` and `dynamic` registrations just allocate wrappers and return normally without invoking the supplied function during startup. Each entry in `initialization.deferred` gives the call range, linked target module and function range. This requires the same loader resolution as a passing loader site. Leave this switch off for hosts that may preload, reenter the application or perform observable work at registration. Dependency pins alone cannot establish deferral.
+
+The static graph still includes every local provider. In the certificate, local ranks start at one and rank zero represents the assumed initialized host. `proof_artifacts[0].host_edges` counts edges to that terminal and is included in `edges`. No Lean theorem verifies the host implementation. Each assumption becomes part of the artifact binding.
 
 ## Check the accepted tables in Lean
 
@@ -167,10 +192,11 @@ jq '.project.modules[].checks[] | select(.state.sources) | {status, span, state}
 
 Under that assumption, both normal returns produce a number. Changing **both** exits to return strings violates the numeric slot policy. Changing just one leaves an unresolved join. The analysis does not use the parameter annotation, prove the range of the value or require either branch to be reachable.
 
-- **Definitions and calls.** The compiler records stable symbols, links named bindings through ESM exports, substitutes the actual arguments of direct synchronous calls and joins all modeled normal exits. Omitted arguments are undefined. Branches can return or throw. Implicit fallthrough, generators, async helpers, try/finally and unknown return kinds block that return summary. Directly invoked private function declarations can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
+- **Definitions and calls.** The compiler records stable symbols, links named bindings through ESM exports, substitutes the actual arguments of direct synchronous calls and joins all modeled normal exits. Omitted arguments are undefined. Branches can return or throw. The checker includes returns from loops, switch arms and try/catch blocks. It conservatively considers loop and switch fallthrough possible. Implicit function fallthrough, generators, finally clauses and unknown or conflicting return kinds block the summary.
+- **Guards and awaiting.** A strict `typeof` guard on a stable parameter or constant can establish a string, number, Boolean or BigInt on the selected branch or after an early exit. A direct awaited helper can supply a primitive when every modeled normal exit agrees. A bare async call cannot supply its fulfilled value. Object and array results remain open across await because [thenable assimilation](https://tc39.es/ecma262/#sec-await) can replace them. There is no guarantee about scheduling, rejection or progress. The same expression analysis runs inside supported setter callbacks, with evidence in the state slot's `sources`. Directly invoked private function declarations can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
 - **State dependencies.** Zero-argument inline initializers with a single return and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. Each round can read only earlier facts. A cycle without independent evidence stays open. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
 - **Host assumptions.** The existing standard-prototype contract covers selected operations on established primitive receivers, such as string trimming. The separate `--standard-globals` contract assumes the [recognized unshadowed bindings and members](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lower.rs) have their standard meaning, including [Math](https://tc39.es/ecma262/#sec-math-object), [Number](https://tc39.es/ecma262/#sec-number-objects), BigInt, Date, Array and Object operations. Do not enable it in a host that intercepts or replaces these operations. The checker uses the normal result kind only. For example, this says nothing about when a BigInt conversion throws, whether a number is finite or whether two calls to `Date.now` agree.
-- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state` `global`, `collection`, `browser`, `allocation` or `field`. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
+- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state`, `guard`, `async_return`, `global`, `collection`, `browser`, `allocation` or `field`. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
 
 ### Follow records, arrays and forwarded props
 
@@ -187,9 +213,34 @@ Additional assumptions are independent. Enable only contracts that hold across t
 
 For the last rule, Parity requires a synchronous function declaration with one simple props parameter used only in the spread, at least one direct caller and at most 128. Each caller must supply a plain configuration. A raw HTML or `is` key, unknown spread, visible escape or dynamic access blocks credit. Consumers outside the analyzed graph remain a closed-world assumption. This contract covers only host content conflicts. It cannot establish that the component renders successfully.
 
+### Trace a mapped choice into a setter
+
+```ts
+function choose(send, rows) {
+  const hit = rows.find((row) => row.available);
+  if (hit) send(hit.id);
+}
+
+function change(send) {
+  const keys = ["small", "large"];
+  choose(
+    send,
+    keys.map((key) => ({ id: key, available: true })),
+  );
+}
+```
+
+For a setter passed to `change`, Parity follows the argument to `choose`, the selected row and the expression that created its `id`. Under `--standard-collections` this write has kind string. Replacing `key` in the returned field with the map index changes that kind to number. Mixing strings and numbers in the source leaves the element kind unresolved.
+
+The [mapping analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/mapped.rs) accepts fresh dense literals of up to 64 elements or eligible single-use constant bindings. With `--standard-globals`, [Object.keys](https://tc39.es/ecma262/#sec-object.keys) supplies strings even when the keys are unknown. Supported helpers can return those keys directly or after an inline filter. Callbacks have at most two simple parameters, no rest, defaults or `arguments` access. Map must directly return a fresh record. Reads through the consumer still have to meet the collection rules below.
+
+Adding `--closed-collections` after `--closed-jsx` (or after the other selected collection and browser options) requires `--standard-collections`. It attests that every consumer of the selected arrays is in the emitted graph. The [cross-module use check](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/closed.rs) follows named imports and re-exports of homogeneous primitive array literals. It permits up to 64 uses per binding through selected standard observers. A write in another module, alias, unsupported use, namespace access, unindexed request or dynamic import can revoke the inference. External code must have no hidden access to these arrays. A TypeScript `readonly` annotation cannot justify this assumption.
+
+Follow `state.transitions[].dispatch[].selection.mapping` in the report. Its `source` and `callback` ranges are in the caller that supplied the array. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
+
 ### How collection reads are checked
 
-The caller must supply a fresh dense array literal of 1 to 64 fresh record literals with up to 16 plain fields each. Each field read must be an own data property of every row. All values of the selected field must share a known kind. Parity uses the standard [ECMAScript array operations](https://tc39.es/ecma262/#sec-array.prototype.map) under the reported unmodified-prototype assumption. It inspects all uses of the collection and element bindings, including captures. Supported uses include read-only length, inline single-parameter callbacks to `map`, `find` and `findIndex`, and a stable local holding the result of `find`. A missing match may throw on an unguarded access. The state check only concerns completed writes.
+For the direct literal rule the caller must supply a fresh dense array literal of 1 to 64 fresh record literals with up to 16 plain fields each. Each field read must be an own data property of every row. All values of the selected field must share a known kind. Parity uses the standard [ECMAScript array operations](https://tc39.es/ecma262/#sec-array.prototype.map) under the reported unmodified-prototype assumption. It inspects all uses of the collection and element bindings, including captures. Supported uses include read-only length, inline single-parameter callbacks to `map`, `find` and `findIndex`, and a stable local holding the result of `find`. A missing match may throw on an unguarded access. The state check only concerns completed writes.
 
 The checker allows up to 16 uses of the collection and 64 references per element binding. Holes, spreads in the input, getters, reassignment, leaking a row, exposing the callback's array argument and unsupported references prevent selection credit. In `state.transitions[].dispatch[].selection`, `array` marks the caller's literal, `iteration` marks the provider's operation, and `input`, `field` and `length` identify the data source. The React event contract is required for JSX props.
 
@@ -232,7 +283,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including all six Boolean host and startup switches, and semantic model `compiled-application-contracts-v5` in CI. The schema also reads v1 through v4 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v6` in CI. The schema also reads v1 through v5 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 

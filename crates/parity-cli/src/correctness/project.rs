@@ -93,7 +93,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             compiled::policy(report, o);
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(&tree, &emitted, report, options.map(|o| o.host))?;
+        let project = compiled::analyze(&tree, &emitted, report, options)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {

@@ -62,12 +62,13 @@ Use the following order. Omit any optional switch whose assumptions cannot be es
 ```text
 parity verify --root DIR --application [--packages DIR]
   [--react-events] [--standard-globals] [--standard-collections]
-  [--browser-globals] [--closed-jsx] [--require-initialization]
+  [--browser-globals] [--closed-jsx] [--closed-collections]
+  [--framework-startup [--deferred-loaders]] [--require-initialization]
   [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
   [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
 ```
 
-See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v5`. In v5, `project.modules[path].initialization` carries local and transitive results. The optional initialization phase gates transitive success. A requested [Lean certificate](application-contracts.md#check-the-accepted-tables-in-lean) requires successful regeneration and kernel checking. Compare `proof_artifacts[0].binding` and `sha256` on replay. A partial certificate never makes a blocked phase pass.
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v6`. The [closed collection policy](application-contracts.md#trace-a-mapped-choice-into-a-setter) requires standard collections. The [framework startup profile](application-contracts.md#separate-host-initialization-from-application-code) records each assumed import and deferred registration. In v6, `project.modules[path].initialization` carries local and transitive results. The optional initialization phase gates transitive success. A requested [Lean certificate](application-contracts.md#check-the-accepted-tables-in-lean) requires successful regeneration and kernel checking. Compare `proof_artifacts[0].binding` and `sha256` on replay. A partial certificate never makes a blocked phase pass.
 
 ## Gate every emitted module
 

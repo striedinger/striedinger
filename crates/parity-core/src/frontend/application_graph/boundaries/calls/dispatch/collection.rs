@@ -8,9 +8,10 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 
 pub(super) struct Rows {
-    span: Range,
-    size: usize,
-    fields: BTreeMap<String, &'static str>,
+    pub(super) span: Range,
+    pub(super) size: Option<usize>,
+    pub(super) mapping: Option<super::mapped::Mapping>,
+    pub(super) fields: BTreeMap<String, &'static str>,
 }
 
 impl Rows {
@@ -55,7 +56,8 @@ impl Rows {
         }
         Some(Self {
             span: bytes(array.span),
-            size: array.elements.len(),
+            size: Some(array.elements.len()),
+            mapping: None,
             fields: common,
         })
     }
@@ -65,7 +67,10 @@ impl Rows {
 pub(super) struct Selection {
     input: Input,
     array: Range,
-    length: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) length: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) mapping: Option<super::mapped::Mapping>,
     operation: &'static str,
     iteration: Range,
     field: String,
@@ -267,6 +272,7 @@ impl Iterations {
                 input: input.clone(),
                 array: rows.span,
                 length: rows.size,
+                mapping: rows.mapping.clone(),
                 operation: element.operation,
                 iteration: element.iteration,
                 field: field.to_owned(),
