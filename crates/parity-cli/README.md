@@ -16,6 +16,8 @@ Run `parity verify --root apps/web --application --packages packages` for a comb
 
 Run `parity verify --root apps/web --boundaries --packages packages` to check local imports, JSX content and destructuring inputs across the app and its workspace packages. Run `parity verify --root apps/web --compiler` for scalar contracts against emitted JavaScript. The [application walkthrough](docs/boundaries.md) explains which obligations each command can discharge and how to reproduce a failing component input.
 
+To [check module startup](docs/application-contracts.md#check-startup-across-imports), add `--require-initialization`. Inspect `coverage.initialization.local` for individual modules and `coverage.initialization.closure` for complete static dependency chains. Append `--emit-lean /tmp/app.lean` with an unused path to certify accepted state and dependency tables. Replay with `--check-lean /tmp/app.lean`. An artifact can cover part of a failing report. Always inspect the overall verdict.
+
 See [how Parity follows values across modules](docs/application-contracts.md#follow-a-value-across-modules) for a React example and the optional `--standard-globals` assumption. Check the individual site verdicts and their source ranges even when the application verdict blocks approval.
 
 See [how to check state that starts empty](docs/application-contracts.md#check-state-that-starts-empty) for an example with a list selection and a reset. See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.

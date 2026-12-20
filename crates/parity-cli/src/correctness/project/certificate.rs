@@ -1,0 +1,192 @@
+use crate::{Json, json, proof, sha256, write_new};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+
+const PRELUDE: &str = include_str!("../../../../parity-core/proofs/ApplicationSafety.lean");
+const LIMIT: usize = 1024 * 1024;
+
+pub(super) fn options<'a>(combined: bool, rest: &mut &'a [String]) -> Option<(&'a str, bool)> {
+    if combined
+        && let [flag, path, tail @ ..] = *rest
+        && matches!(flag.as_str(), "--emit-lean" | "--check-lean")
+        && !path.is_empty()
+        && !path.starts_with("--")
+    {
+        *rest = tail;
+        return Some((path, flag == "--check-lean"));
+    }
+    None
+}
+
+fn tag(value: &Json) -> Result<usize, String> {
+    [
+        "unknown",
+        "undefined",
+        "null",
+        "number",
+        "string",
+        "boolean",
+        "array",
+        "record",
+        "bigint",
+        "typed_array",
+        "set",
+        "map",
+        "date",
+        "promise",
+        "blob",
+        "array_buffer",
+        "url",
+        "regexp",
+        "worker",
+        "weak_set",
+        "weak_map",
+    ]
+    .iter()
+    .position(|t| value == *t)
+    .ok_or_else(|| "unsupported certificate tag".into())
+}
+
+#[derive(Default)]
+struct Tables {
+    sites: usize,
+    cells: BTreeSet<(usize, usize, Vec<usize>)>,
+    modules: usize,
+    edges: Vec<(u64, u64)>,
+}
+
+impl Tables {
+    fn state(&mut self, s: &Json) -> Result<(), String> {
+        let inv = tag(&s["invariant"])?;
+        let empty = s.get("initial_empty").map(tag).transpose()?.unwrap_or(0);
+        let mut writes = BTreeSet::new();
+        for t in s["transitions"].as_array().ok_or("missing transitions")? {
+            writes.insert(tag(&t["output"])?);
+            if let Some(entries) = t.get("dispatch") {
+                for w in entries.as_array().ok_or("invalid dispatch")? {
+                    writes.insert(tag(&w["output"])?);
+                }
+            }
+        }
+        self.sites += 1;
+        self.cells
+            .insert((inv, empty, writes.into_iter().collect()));
+        Ok(())
+    }
+
+    fn extract(report: &Json) -> Result<Self, String> {
+        let mut tables = Self::default();
+        let modules = report["project"]["modules"]
+            .as_object()
+            .ok_or("missing project")?;
+        let mut ranks = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        for (name, m) in modules {
+            let startup = &m["initialization"];
+            if startup["closure"] == "MODEL_CHECKED" {
+                let order = startup["order"]
+                    .as_u64()
+                    .ok_or("missing initialization rank")?;
+                if !seen.insert(order) {
+                    return Err("duplicate initialization rank".into());
+                }
+                ranks.insert(name.as_str(), order);
+            }
+            for c in m["checks"].as_array().ok_or("missing checks")? {
+                if c["status"] == "MODEL_CHECKED"
+                    && let Some(state) = c.get("state")
+                {
+                    tables.state(state)?;
+                }
+            }
+        }
+        tables.modules = ranks.len();
+        for (&name, &i) in &ranks {
+            for r in modules[name]["requests"]
+                .as_array()
+                .ok_or("missing requests")?
+            {
+                if matches!(r["kind"].as_str(), Some("dynamic" | "module_url")) {
+                    continue;
+                }
+                let target = r["target"].as_str().ok_or("unresolved dependency")?;
+                tables
+                    .edges
+                    .push((i, *ranks.get(target).ok_or("uncertified provider")?));
+            }
+        }
+        if tables.edges.len() > 1024 || tables.cells.len() > 1024 {
+            return Err("application certificate table limit exceeded".into());
+        }
+        Ok(tables)
+    }
+
+    fn script(&self, digest: &str) -> (String, String) {
+        let mut script = format!(
+            "{PRELUDE}\nopen ParityApplication\ndef sourceDigest : String := \"{digest}\"\n"
+        );
+        let mut expected = String::new();
+        if !self.cells.is_empty() {
+            let cells = self
+                .cells
+                .iter()
+                .map(|(inv, empty, writes)| {
+                    let initial = if *empty == 0 { *inv } else { *empty };
+                    format!("⟨{inv},{empty},{initial},{writes:?}⟩")
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            let _ = writeln!(script, "def slots : List Cell := [{cells}]");
+            script.push_str("theorem preservation : ∀ s ∈ slots, ∀ x, Reached s x → s.accepts x = true := invariant slots (by decide)\n#print axioms preservation\n");
+            expected.push_str("'preservation' does not depend on any axioms\n");
+        }
+        if !self.edges.is_empty() {
+            let _ = writeln!(script, "def links : List Edge := {:?}", self.edges);
+            script.push_str("theorem initialization : ∀ i, ¬ Path links i i := acyclic links (by decide)\n#print axioms initialization\n");
+            expected.push_str("'initialization' does not depend on any axioms\n");
+        }
+        (script, expected)
+    }
+}
+
+pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), String> {
+    let status = report["status"].take();
+    report["status"] = if status == "VIOLATED" {
+        json!("VIOLATED")
+    } else {
+        json!("INCONCLUSIVE")
+    };
+    let tables = Tables::extract(report)?;
+    let binding = [
+        "semantic_model",
+        "policy",
+        "assumptions",
+        "snapshot",
+        "packages",
+        "emitted_snapshot",
+        "compiler",
+        "project",
+    ]
+    .map(|key| &report[key]);
+    let digest = sha256(&serde_json::to_vec(&binding).map_err(|e| e.to_string())?);
+    let (script, expected) = tables.script(&digest);
+    if script.len() > LIMIT || expected.is_empty() {
+        return Err("empty or oversized application proof".into());
+    }
+    if recheck && proof::read_bounded(path, LIMIT as u64)? != script {
+        return Err("artifact does not match regenerated project, policy and tables".into());
+    }
+    let version = proof::pinned_lean()?;
+    let output = proof::run_lean(&script)?;
+    if output.status.code() == Some(124) && status != "VIOLATED" {
+        report["status"] = json!("TIMEOUT");
+    }
+    proof::audit(&output, &expected)?;
+    if !recheck {
+        write_new(path, script.as_bytes())?;
+    }
+    report["status"] = status;
+    report["tool_versions"]["lean"] = json!(version);
+    report["proof_artifacts"] = json!([{"path":path,"sha256":sha256(script.as_bytes()),"binding":digest,"axioms":[],"theorems":expected.lines().count(),"state_sites":tables.sites,"distinct_cells":tables.cells.len(),"modules":tables.modules,"edges":tables.edges.len(),"scope":"Kind preservation and acyclic static edges for nonempty accepted tables only. Source translation, table extraction and completeness remain trusted."}]);
+    Ok(())
+}

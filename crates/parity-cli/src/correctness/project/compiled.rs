@@ -1,6 +1,6 @@
 use super::{Json, Snapshot, identity, json};
 use crate::app::emission::compiler;
-use parity_core::{CompiledProject, ProjectFile, check_boundaries};
+use parity_core::{ApplicationOptions, CompiledProject, ProjectFile, check_boundaries};
 use std::collections::BTreeMap;
 
 pub(super) fn emit(tree: &Snapshot, report: &mut Json) -> Result<Snapshot, String> {
@@ -33,7 +33,7 @@ pub(super) fn analyze<'a>(
     tree: &'a Snapshot,
     emitted: &'a Snapshot,
     report: &mut Json,
-    options: Option<(bool, bool)>,
+    options: Option<ApplicationOptions>,
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -54,14 +54,13 @@ pub(super) fn analyze<'a>(
     } else {
         BTreeMap::new()
     };
-    let result = if let Some((events, globals)) = options {
-        parity_core::check_application_options(
+    let result = if let Some(host) = options {
+        parity_core::check_application_with(
             tree.config()?,
             &files,
             &manifests,
             tree.root_manifest(),
-            events,
-            globals,
+            host,
         )?
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
@@ -161,10 +160,56 @@ fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
     report["project"] = json!(result);
 }
 
-pub(super) fn policy(report: &mut Json, events: bool, globals: bool) {
+#[derive(Clone, Copy)]
+pub(super) struct Options {
+    pub host: ApplicationOptions,
+    require_initialization: bool,
+}
+
+pub(super) fn options(rest: &mut &[String]) -> Options {
+    let mut flag = |name| super::take_flag(rest, name);
+    Options {
+        host: ApplicationOptions {
+            react_events: flag("--react-events"),
+            standard_globals: flag("--standard-globals"),
+            standard_collections: flag("--standard-collections"),
+            browser_globals: flag("--browser-globals"),
+            closed_jsx: flag("--closed-jsx"),
+        },
+        require_initialization: flag("--require-initialization"),
+    }
+}
+
+pub(super) fn policy(report: &mut Json, options: Options) {
+    let ApplicationOptions {
+        react_events: events,
+        standard_globals: globals,
+        standard_collections,
+        browser_globals,
+        closed_jsx,
+    } = options.host;
+    report["policy"]["require_initialization"] = json!(options.require_initialization);
+    report["policy"]["standard_collections"] = json!(standard_collections);
+    report["policy"]["browser_globals"] = json!(browser_globals);
+    report["policy"]["closed_jsx"] = json!(closed_jsx);
+    report["resource_budget"]["jsx_callers"] = json!(128);
+    if closed_jsx {
+        report["assumptions"].as_array_mut().expect("array").push(json!("For forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
+    }
+    if browser_globals {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
+    }
+    if standard_collections {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration and species. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
+    }
+    report["resource_budget"]["startup_nodes"] = json!(8192);
+    report["resource_budget"]["startup_depth"] = json!(24);
+    report["resource_budget"]["startup_calls"] = json!(64);
+    report["resource_budget"]["heap_references"] = json!(64);
+    report["resource_budget"]["heap_fields"] = json!(64);
     report["policy"]["standard_globals"] = json!(globals);
     if globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("State analysis assumes unshadowed ECMAScript global functions, constructors and their recognized static members are standard, unmodified and free of interception. No assumption about numeric accuracy beyond the normal result kind."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members are standard, unmodified and free of interception, including Set.prototype.add. No assumption about numeric accuracy beyond the normal result kind."));
     }
     report["resource_budget"]["value_steps"] = json!(256);
     report["resource_budget"]["value_depth"] = json!(24);
@@ -184,9 +229,9 @@ pub(super) fn policy(report: &mut Json, events: bool, globals: bool) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v4");
+    report["semantic_model"] = json!("compiled-application-contracts-v5");
     report["scope"] = json!(
-        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it."
+        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
     report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","react-dom":"19.3.1","next":"16.5.0"},"surface":"selected client React, React DOM and Next navigation exports and default Next dynamic, link, form and image exports","jsx_runtime":"react/jsx-runtime"});
     report["policy"]["state"] = json!(
@@ -197,8 +242,8 @@ pub(super) fn policy(report: &mut Json, events: bool, globals: bool) {
         json!("Standard, unmodified intrinsic prototypes (including Array.prototype.map, find and findIndex), array iterators and promises. Dynamic imports fulfill with non-thenable module namespaces and selected functions have no then or default overrides. Wrappers pass through props."),
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
-    report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No proof of field contents, element types, nonempty state before reads, startup, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return and closed-input summaries, ECMAScript result-kind rules, transition abstraction, collection access and callback use analysis and coverage aggregation"));
+    report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No general proof of field contents, element types, nonempty state before reads, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, return and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, collection access and callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }
@@ -220,7 +265,20 @@ pub(super) fn combine(project: &CompiledProject<'_>, report: &mut Json) {
     } else {
         super::aggregate(reducers, "MODEL_CHECKED")
     };
-    let phases = json!({"exports":exports,"sites":sites,"reducers":state});
+    let mut local = Counts::default();
+    let mut closure = Counts::default();
+    for module in project.modules().values() {
+        let (l, c) = module
+            .initialization()
+            .unwrap_or(("UNSUPPORTED", "UNSUPPORTED"));
+        local.add(l);
+        closure.add(c);
+    }
+    report["coverage"]["initialization"] = json!({"local":local.json(),"closure":closure.json()});
+    let mut phases = json!({"exports":exports,"sites":sites,"reducers":state});
+    if report["policy"]["require_initialization"] == true {
+        phases["initialization"] = json!(closure.status());
+    }
     let results = phases.as_object().expect("phases");
     let blocked = ["VIOLATED", "TIMEOUT", "INCONCLUSIVE", "UNSUPPORTED"]
         .into_iter()

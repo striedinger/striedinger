@@ -26,6 +26,8 @@ pub struct CompiledProject<'a> {
 
 #[derive(Serialize)]
 pub struct BoundaryModule {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initialization: Option<calls::startup::Startup>,
     source: String,
     sha256: String,
     requests: Vec<super::Edge>,
@@ -57,6 +59,8 @@ pub struct Check {
     state: Option<state::State>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     returns: Vec<(String, [u32; 2])>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    callers: Vec<(String, [u32; 2])>,
 }
 
 impl Check {
@@ -79,7 +83,15 @@ impl Check {
             sources: vec![],
             state: None,
             returns: Vec::new(),
+            callers: Vec::new(),
         }
+    }
+}
+
+impl BoundaryModule {
+    #[must_use]
+    pub fn initialization(&self) -> Option<(&'static str, &'static str)> {
+        self.initialization.as_ref().map(|s| (s.local, s.closure))
     }
 }
 
@@ -215,6 +227,7 @@ fn collect(
         }
     }
     BoundaryModule {
+        initialization: None,
         source: source.to_owned(),
         sha256: module.sha256,
         requests: module.requests,
@@ -268,6 +281,44 @@ pub fn check_application_options<'a>(
     react_events: bool,
     standard_globals: bool,
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_with(
+        config,
+        files,
+        manifests,
+        root,
+        ApplicationOptions {
+            react_events,
+            standard_globals,
+            ..ApplicationOptions::default()
+        },
+    )
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct ApplicationOptions {
+    pub react_events: bool,
+    pub standard_globals: bool,
+    pub browser_globals: bool,
+    pub closed_jsx: bool,
+    pub standard_collections: bool,
+}
+
+#[doc = "# Errors
+Checks emitted ESM using explicitly selected runtime contracts. Rejects inconsistent manifests, unsupported aliases, missing event pins or exhausted graph budgets."]
+pub fn check_application_with<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    options: ApplicationOptions,
+) -> Result<CompiledProject<'a>, String> {
+    let ApplicationOptions {
+        react_events,
+        standard_globals,
+        browser_globals,
+        closed_jsx,
+        standard_collections,
+    } = options;
     if !manifests.is_empty() && manifests.get("").copied() != root {
         return Err("root manifest mismatch".into());
     }
@@ -277,6 +328,9 @@ pub fn check_application_options<'a>(
     }
     profile.react_events = react_events;
     profile.standard_globals = standard_globals;
+    profile.browser_globals = browser_globals;
+    profile.closed_jsx = closed_jsx;
+    profile.standard_collections = standard_collections;
     analyze(config, files, manifests, Some(profile))
 }
 
@@ -333,6 +387,10 @@ fn analyze<'a>(
                     } else {
                         framework::Profile {
                             standard_globals: application.is_some_and(|a| a.standard_globals),
+                            browser_globals: application.is_some_and(|a| a.browser_globals),
+                            closed_jsx: application.is_some_and(|a| a.closed_jsx),
+                            standard_collections: application
+                                .is_some_and(|a| a.standard_collections),
                             ..framework::Profile::default()
                         }
                     }
@@ -356,17 +414,24 @@ fn analyze<'a>(
                 )?;
                 let mut budget = 1_000_000;
                 sites.establish(&index, &mut budget)?;
+                sites.connect_props(&index, &mut budget)?;
+                let mut startup = if application.is_some() {
+                    sites.startup(&index, &mut budget)?
+                } else {
+                    BTreeMap::new()
+                };
                 let mut checks = BTreeMap::new();
                 for path in index.keys() {
                     checks.insert(path.clone(), sites.check(path, &index, &mut budget)?);
                 }
                 for (path, module) in index {
-                    let row = collect(
+                    let mut row = collect(
                         module,
                         files[&path].path,
                         checks.remove(&path).ok_or("missing boundary checks")?,
                         profile(&path),
                     );
+                    row.initialization = startup.remove(&path);
                     result.modules.insert(path, row);
                 }
                 Ok(result)

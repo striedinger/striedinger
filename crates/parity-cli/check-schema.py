@@ -477,7 +477,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v4":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v5":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -492,8 +492,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v4 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v4"
+        raise RuntimeError("v5 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v5"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -542,3 +542,55 @@ with tempfile.TemporaryDirectory() as temp:
     del checks[0]["state"]["sources"][0]["span"]
     if combined.is_valid(report):
         raise RuntimeError("missing value origin accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    (root / "identity.ts").write_text("export function id(x){return x}")
+    (root / "boot.ts").write_text("import {id} from './identity'; export const labels=id(new Set(['ok']));")
+    functions = ["import {useState} from 'react';",
+                 "function Wrapper(props){return <div {...props}/>};const view=<Wrapper title='x'/>;"]
+    oracle = ["const results=[]; function tag(v){return v===null?'null':Array.isArray(v)?'array':typeof v}"]
+    for i, expr in enumerate(["0", "NaN", "-0", "1n", "'x'", "false", "null", "void 0", "[]",
+                              "[1].map(x=>x)", "['x'].join()", "Math.PI", "String(1).padStart(4)"]):
+        body = f"const box={{data:{expr}}};const other=box;const {{data:x}}=other;const list=[x];"
+        functions.append(f"function f{i}(){{{body}const [,send]=useState(0);send(list[0])}}")
+        oracle.append(f"{{{body}results.push(tag(list[0]))}}")
+    functions.append("function timer(){const [,send]=useState(0);send(window.setTimeout(handler))}")
+    oracle.append("console.log(JSON.stringify(results))")
+    expected = json.loads(subprocess.run(["node", "-e", "\n".join(oracle)], check=True, capture_output=True, timeout=10).stdout)
+    (root / "consumer.tsx").write_text("\n".join(functions))
+    command = [cli, "verify", "--root", root, "--application", "--standard-globals",
+               "--standard-collections", "--browser-globals", "--closed-jsx", "--require-initialization"]
+    out = subprocess.run(command, capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    modules = report["project"]["modules"]
+    sites = modules["consumer.js"]["checks"]
+    hooks = sorted((c for c in sites if c["kind"] == "hook_state"), key=lambda c: c["span"])
+    actual = [c["state"]["transitions"][0]["output"] for c in hooks]
+    if actual != expected + ["number"] or out.returncode != 1:
+        raise RuntimeError((actual, expected))
+    for flag in ["standard_globals", "browser_globals", "standard_collections", "closed_jsx"]:
+        report["policy"][flag] = False
+        if combined.is_valid(report):
+            raise RuntimeError(f"accepted evidence with {flag} off")
+        report["policy"][flag] = True
+    startup = modules["boot.js"]["initialization"]
+    if startup["closure"] != "MODEL_CHECKED" or not startup["identities"]:
+        raise RuntimeError(startup)
+    del startup["order"]
+    if combined.is_valid(report):
+        raise RuntimeError("accepted closure without a topological rank")
+
+prelude = (core / "proofs/ApplicationSafety.lean").read_text()
+for statement in [
+    "example : checked Cell.valid [⟨3,0,3,[3,4]⟩] = true := by decide",
+    "example : checked Cell.valid [⟨3,1,2,[]⟩] = true := by decide",
+    "example : checked descends [(1,0),(0,1)] = true := by decide",
+]:
+    output = subprocess.run(["lean", "--stdin"], input=prelude + "\nopen ParityApplication\n" + statement,
+                            text=True, capture_output=True, timeout=30)
+    if output.returncode == 0 or "decide" not in output.stdout:
+        raise RuntimeError((statement, output.stdout, output.stderr))

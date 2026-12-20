@@ -1,6 +1,8 @@
 pub(super) mod dispatch;
 mod flow;
+mod forwarded;
 pub(super) mod kinds;
+pub(super) mod startup;
 use super::super::{Index, links};
 use super::{
     BTreeMap, Check,
@@ -31,6 +33,9 @@ pub(super) struct Sites {
 struct Bindings {
     effects: dispatch::Effects,
     defs: kinds::Definitions,
+    plan: startup::Plan,
+    forwarded: forwarded::Forwarded,
+    statements: usize,
     profile: Option<Profile>,
     extra: Vec<Check>,
     imports_returned: BTreeMap<u32, String>,
@@ -412,7 +417,11 @@ impl Sites {
             }
         }
         bindings.scan(sem, record);
+        bindings.forwarded(sem);
         bindings.definitions(sem);
+        if profile.is_some() {
+            bindings.plan(sem);
+        }
         self.count += bindings.calls.len();
         if self.count > 250_000 {
             return Err("over 250000 direct calls and JSX factories".into());
@@ -512,7 +521,7 @@ impl Sites {
             Target::Host(tag) => {
                 return Ok(Some(site.args.as_ref().map_or_else(
                     || Check::new("jsx_host", "UNSUPPORTED", "factory_signature"),
-                    |a| a[0].host(tag),
+                    |a| self.modules[path].host(tag, &a[0], site.span),
                 )));
             }
             Target::Fragment => {

@@ -465,7 +465,7 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
                 let result =
                     action.map(|(e, prev)| outcome(sem, e, prev, model.invariant, 0, &mut 128));
                 if result.is_none_or(|(ty, _)| ty == "unknown") {
-                    query = action.map(|(e, prev)| Query::new(sem, e, prev, "="));
+                    query = action.map(|(e, prev)| Query::new(sem, e, prev.or(model.symbol), "="));
                 }
                 result
             }

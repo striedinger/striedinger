@@ -15,6 +15,9 @@ pub(super) struct Profile {
     pub react: bool,
     pub react_events: bool,
     pub standard_globals: bool,
+    pub browser_globals: bool,
+    pub closed_jsx: bool,
+    pub standard_collections: bool,
     pub next: bool,
     pub react_dom: bool,
 }
@@ -28,6 +31,9 @@ impl Profile {
             react,
             react_events: false,
             standard_globals: false,
+            browser_globals: false,
+            closed_jsx: false,
+            standard_collections: false,
             react_dom: react && deps["react-dom"] == "19.3.1" && package["name"] != "react-dom",
             next: react && deps["next"] == "16.5.0" && package["name"] != "next",
         })

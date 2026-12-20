@@ -10,7 +10,9 @@ use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
 
+mod heap;
 mod lower;
+mod operations;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use lower::Query;
@@ -20,6 +22,8 @@ const UNKNOWN: Kind = "unknown";
 
 #[derive(Default)]
 pub(super) struct Definitions {
+    aliases: BTreeMap<u32, u32>,
+    allocations: BTreeMap<u32, heap::Allocation>,
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
     established: BTreeMap<u32, (Range, Kind)>,
@@ -76,6 +80,12 @@ impl Bindings {
                     }
                 }
                 AstKind::VariableDeclarator(d) => {
+                    self.defs.allocation(
+                        sem,
+                        d,
+                        &exports,
+                        self.profile.is_some_and(|p| p.standard_globals),
+                    );
                     let BindingPattern::BindingIdentifier(id) = &d.id else {
                         continue;
                     };
@@ -326,6 +336,7 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
             Term::Reference(slot) => self.reference(path, *slot, frame, depth),
             Term::Call(slot, _) | Term::Initializer(slot) => {
                 let args = match term {
@@ -379,12 +390,6 @@ impl Evaluation<'_> {
                 Ok(match *op {
                     "??" if matches!(left, "null" | "undefined") => right,
                     "join" if left == right => left,
-                    "stringify" if matches!(left, "string" | "number" | "bigint" | "boolean") => {
-                        "string"
-                    }
-                    "string_result" if left == "string" => "string",
-                    "number_result" if left == "string" => "number",
-                    "boolean_result" if left == "string" => "boolean",
                     "numeric" if left == "bigint" => "bigint",
                     "length" if matches!(left, "string" | "array") => "number",
                     "numeric"
@@ -397,6 +402,16 @@ impl Evaluation<'_> {
                     }
                     _ => state::binary(op, left, right),
                 })
+            }
+            Term::Method(m) => self.method(path, m, frame, depth),
+            Term::Browser(span, output) => {
+                if module.profile.is_some_and(|p| p.browser_globals)
+                    && self.record(path, *span, "browser")?
+                {
+                    Ok(output)
+                } else {
+                    Ok(UNKNOWN)
+                }
             }
             Term::Global(span, output) => {
                 if module.profile.is_some_and(|p| p.standard_globals)
@@ -501,7 +516,7 @@ impl Sites {
         };
         let rhs = engine.eval(path, &query.term, &frame, 0)?;
         Ok(match query.op {
-            "=" => rhs,
+            "=" | "??" | "||" | "&&" => rhs,
             "increment" if prior == "bigint" => "bigint",
             "increment" if matches!(prior, "number" | "string" | "boolean") => "number",
             op => state::binary(op, prior, rhs),

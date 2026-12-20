@@ -1,0 +1,262 @@
+use super::{
+    AstKind, BTreeMap, Bindings, CallExpression, Check, Data, Expression, GetSpan, Index, Semantic,
+    Sites, Target, bytes, imported, read, stable,
+};
+use crate::frontend::emitted_jsx::name;
+use oxc_ast::ast::{BindingPattern, ObjectPropertyKind};
+use std::collections::BTreeSet;
+
+type Range = [u32; 2];
+
+#[derive(Default)]
+pub(super) struct Forwarded {
+    opaque: BTreeSet<String>,
+    uses: BTreeMap<Range, u32>,
+    escapes: BTreeSet<u32>,
+    inputs: BTreeMap<u32, Inputs>,
+}
+
+#[derive(Default)]
+struct Inputs {
+    callers: Vec<(String, Range)>,
+    blocked: bool,
+}
+
+fn factory(sem: &Semantic<'_>, call: &CallExpression<'_>) -> bool {
+    matches!(
+        imported(sem, &call.callee),
+        Some(("react/jsx-runtime", "jsx" | "jsxs"))
+    )
+}
+
+fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
+    let first = call.arguments.first()?.as_expression()?;
+    let Expression::StringLiteral(tag) = first.without_parentheses() else {
+        return None;
+    };
+    if Data::void_element(tag.value.as_str()?)
+        || !factory(sem, call)
+        || call.optional
+        || !matches!(call.arguments.len(), 2 | 3)
+        || call.arguments.iter().any(|a| a.as_expression().is_none())
+    {
+        return None;
+    }
+    let Expression::ObjectExpression(config) =
+        call.arguments[1].as_expression()?.without_parentheses()
+    else {
+        return None;
+    };
+    if config.properties.len() > 64 {
+        return None;
+    }
+    let mut from = None;
+    for p in &config.properties {
+        match p {
+            ObjectPropertyKind::ObjectProperty(p)
+                if !matches!(name(&p.key)?, "dangerouslySetInnerHTML" | "is") => {}
+            ObjectPropertyKind::SpreadProperty(s) if from.is_none() => {
+                from = Some(read(sem.scoping(), &s.argument)?);
+            }
+            _ => return None,
+        }
+    }
+    let AstKind::Function(f) = sem
+        .nodes()
+        .ancestor_kinds(call.node_id.get())
+        .take(16)
+        .find(|n| {
+            matches!(
+                n,
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) | AstKind::Class(_)
+            )
+        })?
+    else {
+        return None;
+    };
+    if !f.is_declaration() || f.generator || f.r#async || f.params.rest.is_some() {
+        return None;
+    }
+    let [p] = f.params.items.as_slice() else {
+        return None;
+    };
+    let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+        return None;
+    };
+    if p.initializer.is_some()
+        || from? != stable(sem.scoping(), id)?
+        || sem
+            .scoping()
+            .get_resolved_references(id.symbol_id.get()?)
+            .count()
+            != 1
+    {
+        return None;
+    }
+    stable(sem.scoping(), f.id.as_ref()?)
+}
+
+impl Bindings {
+    pub(super) fn forwarded(&mut self, sem: &Semantic<'_>) {
+        if !self.profile.is_some_and(|p| p.closed_jsx) {
+            return;
+        }
+        for n in sem.nodes().iter() {
+            match n.kind() {
+                AstKind::ImportDeclaration(d)
+                    if d.specifiers.iter().flatten().any(|s| {
+                        matches!(
+                            s,
+                            oxc_ast::ast::ImportDeclarationSpecifier::ImportNamespaceSpecifier(_)
+                        )
+                    }) =>
+                {
+                    if let Some(source) = d.source.value.as_str() {
+                        self.forwarded.opaque.insert(source.to_owned());
+                    }
+                }
+                AstKind::CallExpression(c)
+                    if !self.effects.dynamic && self.effects.arguments.is_empty() =>
+                {
+                    if let Some(slot) = spread(sem, c) {
+                        self.forwarded.uses.insert(bytes(c.span), slot);
+                    }
+                }
+                AstKind::IdentifierReference(id) => {
+                    let Some(r) = id.reference_id.get() else {
+                        continue;
+                    };
+                    let Some(sym) = sem.scoping().get_reference(r).symbol_id() else {
+                        continue;
+                    };
+                    let slot = sem.scoping().symbol_span(sym).start;
+                    if !self.imports.contains_key(&slot) && !self.functions.contains_key(&slot) {
+                        continue;
+                    }
+                    if !self.effects.dynamic
+                        && let AstKind::CallExpression(c) = sem.nodes().parent_kind(n.id())
+                        && c.arguments.first().is_some_and(|a| a.span() == id.span)
+                        && factory(sem, c)
+                    {
+                        continue;
+                    }
+                    self.forwarded.escapes.insert(slot);
+                }
+                _ => (),
+            }
+        }
+    }
+
+    pub(super) fn host(&self, tag: &str, config: &Data, span: Range) -> Check {
+        let mut check = config.host(tag);
+        if check.status == "UNSUPPORTED"
+            && let Some(slot) = self.forwarded.uses.get(&span)
+            && let Some(inputs) = self.forwarded.inputs.get(slot)
+            && !inputs.blocked
+            && !inputs.callers.is_empty()
+        {
+            check.status = "MODEL_CHECKED";
+            check.reason = "forwarded_host_content";
+            check.callers.clone_from(&inputs.callers);
+        }
+        check
+    }
+}
+
+impl Sites {
+    fn opaque_modules<'a>(&self, index: &'a Index) -> BTreeSet<&'a str> {
+        let mut todo = Vec::new();
+        for (path, m) in index {
+            let opaque = &self.modules[path].forwarded.opaque;
+            for e in &m.requests {
+                if (e.kind == "dynamic" || opaque.contains(&e.specifier))
+                    && let Some(target) = e.target.as_deref()
+                {
+                    todo.push(target);
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        while let Some(path) = todo.pop() {
+            if seen.insert(path)
+                && let Some(m) = index.get(path)
+            {
+                todo.extend(
+                    m.requests
+                        .iter()
+                        .filter(|r| matches!(r.kind, "star" | "reexport"))
+                        .filter_map(|r| r.target.as_deref()),
+                );
+            }
+        }
+        seen
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn connect_props(
+        &mut self,
+        index: &Index,
+        budget: &mut usize,
+    ) -> Result<(), String> {
+        let mut table = BTreeMap::<(&str, u32), Inputs>::new();
+        for (path, m) in &self.modules {
+            for &slot in m.forwarded.uses.values() {
+                table.entry((path, slot)).or_default();
+            }
+        }
+        if table.is_empty() {
+            return Ok(());
+        }
+        let opaque = self.opaque_modules(index);
+        for (path, m) in &self.modules {
+            if opaque.contains(path.as_str()) {
+                for &slot in m.exports.values() {
+                    if let Some(pair) = self.locate(path, slot, index, budget)?
+                        && let Some(inputs) = table.get_mut(&pair)
+                    {
+                        inputs.blocked = true;
+                    }
+                }
+            }
+            for &slot in &m.forwarded.escapes {
+                if let Some(pair) = self.locate(path, slot, index, budget)?
+                    && let Some(inputs) = table.get_mut(&pair)
+                {
+                    inputs.blocked = true;
+                }
+            }
+            for site in &m.calls {
+                let Target::Slot(slot) = site.target else {
+                    continue;
+                };
+                if !site.jsx {
+                    continue;
+                }
+                let Some(pair) = self.locate(path, slot, index, budget)? else {
+                    continue;
+                };
+                let Some(inputs) = table.get_mut(&pair) else {
+                    continue;
+                };
+                if inputs.callers.len() >= 128
+                    || !matches!(site.args.as_deref(),Some([Data::Object(fields)]) if !fields.contains_key("dangerouslySetInnerHTML") && !fields.contains_key("is"))
+                {
+                    inputs.blocked = true;
+                } else {
+                    *budget = budget
+                        .checked_sub(1 + path.len() / 32)
+                        .ok_or("JSX caller budget exceeded")?;
+                    inputs.callers.push((path.clone(), site.span));
+                }
+            }
+        }
+        let rows: Vec<_> = table
+            .into_iter()
+            .map(|((p, s), inputs)| (p.to_owned(), s, inputs))
+            .collect();
+        for (path, slot, inputs) in rows {
+            let m = self.modules.get_mut(&path).ok_or("missing JSX provider")?;
+            m.forwarded.inputs.insert(slot, inputs);
+        }
+        Ok(())
+    }
+}

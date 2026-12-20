@@ -1,3 +1,4 @@
+mod certificate;
 mod compiled;
 use super::{Json, MODELED_INPUTS, Request, aggregate, json, parse_flags};
 use crate::app::{identity, snapshot::Snapshot};
@@ -41,8 +42,8 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if boundaries {
         return compiled::boundaries(&tree, rest, report);
     }
-    let events = combined && take_flag(&mut rest, "--react-events");
-    let globals = combined && take_flag(&mut rest, "--standard-globals");
+    let options = combined.then(|| compiled::options(&mut rest));
+    let certificate = certificate::options(combined, &mut rest);
     let mut reducers = std::collections::BTreeMap::new();
     while combined
         && let [flag, path, spec, remaining @ ..] = rest
@@ -88,21 +89,19 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         nullable: None,
     };
     if compile {
-        if combined {
-            compiled::policy(report, events, globals);
+        if let Some(o) = options {
+            compiled::policy(report, o);
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(
-            &tree,
-            &emitted,
-            report,
-            combined.then_some((events, globals)),
-        )?;
+        let project = compiled::analyze(&tree, &emitted, report, options.map(|o| o.host))?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {
             compiled::reducers(&tree, &emitted, &reducers, request.flags.intrinsics, report);
             compiled::combine(&project, report);
+            if let Some((path, check)) = certificate {
+                certificate::audit(path, check, report)?;
+            }
         }
         return result;
     }

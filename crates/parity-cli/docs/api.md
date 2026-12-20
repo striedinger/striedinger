@@ -6,27 +6,27 @@ The command line is the integration interface for scripts, CI and coding agents.
 
 ## Choose a command
 
-| Invocation                                                                               | Question                                                                                               | Report schema                                                      |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `verify file.ts [--spec spec.ts] [--finite] [--nullable-field key]`                      | Do supported calls return normally and satisfy the selected requirements?                              | [Correctness](correctness.md)                                      |
-| `verify --root directory [--spec spec.ts] [--finite]`                                    | Which linked worktree modules meet the selected requirements?                                          | [Correctness](correctness.md#scan-a-git-worktree)                  |
-| `verify --root DIR --compiler [--packages DIR] [--spec spec.ts]`                         | Which emitted modules meet the selected scalar contract?                                               | [Compiler checks](boundaries.md)                                   |
-| `verify --root DIR --application [--packages DIR] [--react-events] [--standard-globals]` | Do exports, framework sites, state updates and selected reducers meet their contracts?                 | [Application contracts and options](application-contracts.md)      |
-| `verify --root DIR --boundaries [--packages DIR]`                                        | Which local requests, JSX descriptors and selected parameter patterns meet their site contracts?       | [Boundary schema](../boundaries.schema.json)                       |
-| `refine old.ts new.ts --spec spec.ts`                                                    | Does the change satisfy the requirement and preserve protected inputs?                                 | [Correctness](correctness.md#check-a-repair)                       |
-| `model step.ts --spec spec.ts --boolean-actions [--infer] [--tasks]`                     | Does every reachable state satisfy the invariant and every stream reach the goal?                      | [Correctness](correctness.md#check-a-state-machine)                |
-| `compare old.ts new.js`                                                                  | Does the primitive result agree? With multiple public functions, how does each matched export compare? | [Scalar](../result.schema.json) or [module](../module.schema.json) |
-| `jsx old.tsx new.tsx`                                                                    | Do supported element descriptors and modeled interactions agree?                                       | [JSX](../jsx.schema.json)                                          |
-| `check src dist`                                                                         | Does each supported module match its emitted counterpart?                                              | [Build](../build.schema.json)                                      |
-| `app before after`                                                                       | Do exports agree when local dependencies are followed across directories?                              | [Application](../application.schema.json)                          |
-| `check --against REV --root path`                                                        | What happens across the Git application snapshots?                                                     | [Application](../application.schema.json)                          |
-| `project before after`                                                                   | How do local resolution, project graph and reachable modules affect that comparison?                   | [Application](../application.schema.json)                          |
-| `changes before after`                                                                   | Which source edits can the supported change rules discharge?                                           | [Changes](../changes.schema.json)                                  |
-| `emission --application before after`                                                    | Can all paths compose under the [fixed ESM host](../../parity-core/docs/application-graph.md)?         | [Application graph](../application-graph.schema.json)              |
-| `emission before after`                                                                  | Which differences survive the pinned TypeScript compiler profile?                                      | [Emission](../emission.schema.json)                                |
-| `emission --runtime before after`                                                        | Which emitted changes preserve the modeled runtime observations?                                       | [Runtime](../runtime.schema.json)                                  |
-| `verify-proof certificate.json`                                                          | Does the approved proof check again?                                                                   | [Result](../result.schema.json)                                    |
-| `verify-batch --bind-sources a.json b.json`                                              | Can the certificates be rechecked together against their files?                                        | [Batch](../batch.schema.json)                                      |
+| Invocation                                                           | Question                                                                                               | Report schema                                                      |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `verify file.ts [--spec spec.ts] [--finite] [--nullable-field key]`  | Do supported calls return normally and satisfy the selected requirements?                              | [Correctness](correctness.md)                                      |
+| `verify --root directory [--spec spec.ts] [--finite]`                | Which linked worktree modules meet the selected requirements?                                          | [Correctness](correctness.md#scan-a-git-worktree)                  |
+| `verify --root DIR --compiler [--packages DIR] [--spec spec.ts]`     | Which emitted modules meet the selected scalar contract?                                               | [Compiler checks](boundaries.md)                                   |
+| `verify --root DIR --application [--packages DIR] [options]`         | Do exports, framework sites, state updates and selected reducers meet their contracts?                 | [Application contracts and options](application-contracts.md)      |
+| `verify --root DIR --boundaries [--packages DIR]`                    | Which local requests, JSX descriptors and selected parameter patterns meet their site contracts?       | [Boundary schema](../boundaries.schema.json)                       |
+| `refine old.ts new.ts --spec spec.ts`                                | Does the change satisfy the requirement and preserve protected inputs?                                 | [Correctness](correctness.md#check-a-repair)                       |
+| `model step.ts --spec spec.ts --boolean-actions [--infer] [--tasks]` | Does every reachable state satisfy the invariant and every stream reach the goal?                      | [Correctness](correctness.md#check-a-state-machine)                |
+| `compare old.ts new.js`                                              | Does the primitive result agree? With multiple public functions, how does each matched export compare? | [Scalar](../result.schema.json) or [module](../module.schema.json) |
+| `jsx old.tsx new.tsx`                                                | Do supported element descriptors and modeled interactions agree?                                       | [JSX](../jsx.schema.json)                                          |
+| `check src dist`                                                     | Does each supported module match its emitted counterpart?                                              | [Build](../build.schema.json)                                      |
+| `app before after`                                                   | Do exports agree when local dependencies are followed across directories?                              | [Application](../application.schema.json)                          |
+| `check --against REV --root path`                                    | What happens across the Git application snapshots?                                                     | [Application](../application.schema.json)                          |
+| `project before after`                                               | How do local resolution, project graph and reachable modules affect that comparison?                   | [Application](../application.schema.json)                          |
+| `changes before after`                                               | Which source edits can the supported change rules discharge?                                           | [Changes](../changes.schema.json)                                  |
+| `emission --application before after`                                | Can all paths compose under the [fixed ESM host](../../parity-core/docs/application-graph.md)?         | [Application graph](../application-graph.schema.json)              |
+| `emission before after`                                              | Which differences survive the pinned TypeScript compiler profile?                                      | [Emission](../emission.schema.json)                                |
+| `emission --runtime before after`                                    | Which emitted changes preserve the modeled runtime observations?                                       | [Runtime](../runtime.schema.json)                                  |
+| `verify-proof certificate.json`                                      | Does the approved proof check again?                                                                   | [Result](../result.schema.json)                                    |
+| `verify-batch --bind-sources a.json b.json`                          | Can the certificates be rechecked together against their files?                                        | [Batch](../batch.schema.json)                                      |
 
 `project`, `changes`, `emission` and the `prove-*` commands also accept `--against REV [--candidate REV] [--root path]` in place of the two directories. The candidate defaults to the working tree. In CI pin both revisions, the root, the verifier revision and the approved arguments outside the candidate. A candidate-controlled baseline or assumption flag changes the question.
 
@@ -54,6 +54,20 @@ Use `prove-NAME --emit-lean fresh.lean before after` to generate and check a sco
 | Component inputs and UI decisions | [prove-props](../prop-proof.schema.json), [prove-choices](../choice-proof.schema.json), [prove-forms](../form-proof.schema.json), [prove-controls](../control-proof.schema.json), [prove-interactions](../interaction-proof.schema.json) |
 | Rendering and server output       | [prove-hosts](../host-proof.schema.json), [prove-pages](../page-proof.schema.json), [prove-scripts](../script-proof.schema.json), [prove-stderr](../stderr-proof.schema.json)                                                            |
 | Loading and registration          | [prove-loaders](../loader-proof.schema.json), [prove-registrations](../registration-proof.schema.json)                                                                                                                                   |
+
+## Application contract options
+
+Use the following order. Omit any optional switch whose assumptions cannot be established.
+
+```text
+parity verify --root DIR --application [--packages DIR]
+  [--react-events] [--standard-globals] [--standard-collections]
+  [--browser-globals] [--closed-jsx] [--require-initialization]
+  [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
+  [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
+```
+
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v5`. In v5, `project.modules[path].initialization` carries local and transitive results. The optional initialization phase gates transitive success. A requested [Lean certificate](application-contracts.md#check-the-accepted-tables-in-lean) requires successful regeneration and kernel checking. Compare `proof_artifacts[0].binding` and `sha256` on replay. A partial certificate never makes a blocked phase pass.
 
 ## Gate every emitted module
 
