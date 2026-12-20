@@ -139,7 +139,7 @@ export class SkidMarks {
 
   constructor(scene: SceneTarget, capacity: number) {
     this.capacity = capacity;
-    const geometry = new PlaneGeometry(0.45, 1);
+    const geometry = new PlaneGeometry(0.28, 1);
     geometry.rotateX(-Math.PI / 2);
     this.mesh = new InstancedMesh(
       geometry,

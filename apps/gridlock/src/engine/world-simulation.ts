@@ -478,19 +478,19 @@ export class WorldSimulation {
     if ((body.drifting || sliding) && body.grounded) {
       for (const side of [-1, 1]) {
         this.skids.add(
-          body.x - forwardX * 1.15 + rightX * side * 1.3,
-          body.z - forwardZ * 1.15 + rightZ * side * 1.3,
+          body.x - forwardX * 0.65 + rightX * side * 0.62,
+          body.z - forwardZ * 0.65 + rightZ * side * 0.62,
           Math.atan2(body.velocityX, body.velocityZ),
           Math.hypot(body.velocityX, body.velocityZ) / 60,
         );
       }
       if (Math.random() < 0.5) {
         this.particles.emit({
-          x: body.x - forwardX * 1.8,
-          y: 0.4,
-          z: body.z - forwardZ * 1.8,
+          x: body.x - forwardX * 1.0,
+          y: 0.25,
+          z: body.z - forwardZ * 1.0,
           color: 0xdddddd,
-          size: 1.1,
+          size: 0.7,
           life: 0.7,
           velocityY: 1.4,
           growth: 2.4,
@@ -502,11 +502,11 @@ export class WorldSimulation {
     if (body.drifting && body.driftCharge >= 0.8) {
       for (const side of [-1, 1]) {
         this.particles.emit({
-          x: body.x - forwardX * 1.5 + rightX * side * 1.25,
-          y: 0.35,
-          z: body.z - forwardZ * 1.5 + rightZ * side * 1.25,
+          x: body.x - forwardX * 0.85 + rightX * side * 0.7,
+          y: 0.2,
+          z: body.z - forwardZ * 0.85 + rightZ * side * 0.7,
           color: tier,
-          size: 0.55,
+          size: 0.35,
           life: 0.28,
           velocityX: (Math.random() - 0.5) * 5 - forwardX * 4,
           velocityY: 2 + Math.random() * 4,
@@ -519,11 +519,11 @@ export class WorldSimulation {
     }
     if (body.boostTime > 0) {
       this.particles.emit({
-        x: body.x - forwardX * 2.8,
-        y: 0.85,
-        z: body.z - forwardZ * 2.8,
+        x: body.x - forwardX * 1.6,
+        y: 0.5,
+        z: body.z - forwardZ * 1.6,
         color: body.starTime > 0 ? sparkColors.gold : 0xff8a2a,
-        size: 0.9,
+        size: 0.55,
         life: 0.22,
         velocityX: -forwardX * 10,
         velocityY: 0.6,
@@ -534,10 +534,10 @@ export class WorldSimulation {
     if (body.spinTime > 0 && Math.random() < 0.35) {
       this.particles.emit({
         x: body.x,
-        y: 1.6,
+        y: 1.0,
         z: body.z,
         color: 0xffffff,
-        size: 1.3,
+        size: 0.8,
         life: 0.6,
         velocityY: 2,
         opacity: 0.5,
@@ -571,7 +571,7 @@ export class WorldSimulation {
       if (projectile.body.kind === "pizza") continue;
       for (const [otherId, other] of this.projectiles) {
         if (other.body.kind !== "pizza" || otherId === id) continue;
-        if (Math.hypot(other.body.x - projectile.body.x, other.body.z - projectile.body.z) < 2.2) {
+        if (Math.hypot(other.body.x - projectile.body.x, other.body.z - projectile.body.z) < 1.4) {
           this.removeProjectile(otherId);
           this.removeProjectile(id);
           break;
@@ -778,10 +778,10 @@ export class WorldSimulation {
         }
       }
       for (const box of this.boxes.available) {
-        if (Math.hypot(box.x - kart.x, box.z - kart.z) > 2.9) continue;
+        if (Math.hypot(box.x - kart.x, box.z - kart.z) > 2.1) continue;
         if (!this.boxes.take(box.slot, box.generation)) continue;
         this.hooks.take({ slot: box.slot, generation: box.generation });
-        this.burst(box.x, 1.7, box.z, 0xff4a4a, 8);
+        this.burst(box.x, 1.1, box.z, 0xff4a4a, 8);
         if (kart.startRoll() && kart.isPlayer) this.hooks.sound("pickup");
       }
     }

@@ -81,7 +81,7 @@ export class ProjectileBody {
     this.targetId = launch.targetId;
     this.x = launch.x;
     this.z = launch.z;
-    this.y = launch.kind === "pigeon" ? 3.4 : launch.kind === "hubcap" ? 0.7 : 0.25;
+    this.y = launch.kind === "pigeon" ? 2.4 : launch.kind === "hubcap" ? 0.45 : 0.15;
     this.directionX = launch.directionX;
     this.directionZ = launch.directionZ;
     this.speed = launch.speed;
@@ -89,7 +89,7 @@ export class ProjectileBody {
   }
 
   get hitRadius(): number {
-    return this.kind === "pizza" ? 2.6 : 2.9;
+    return this.kind === "pizza" ? 1.7 : 1.9;
   }
 
   step(deltaTime: number, target: ProjectileTarget | null, map: CityMap): boolean {
@@ -107,13 +107,13 @@ export class ProjectileBody {
       this.directionX = Math.sin(next);
       this.directionZ = Math.cos(next);
       const distance = Math.hypot(target.x - this.x, target.z - this.z);
-      const height = distance < 16 ? 1.2 : 4;
+      const height = distance < 12 ? 0.8 : 3;
       this.y += (height - this.y) * Math.min(1, deltaTime * 3);
     }
     this.x += this.directionX * this.speed * deltaTime;
     this.z += this.directionZ * this.speed * deltaTime;
     if (this.kind !== "hubcap") return false;
-    const [contact] = map.contacts(this.x, this.z, 0.9);
+    const [contact] = map.contacts(this.x, this.z, 0.55);
     if (contact === undefined) return false;
     this.x += contact.normalX * contact.depth;
     this.z += contact.normalZ * contact.depth;

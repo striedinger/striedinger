@@ -1,5 +1,6 @@
 import { decodeCityMap, type CityMapData, type MapBounds, type RoadKind } from "./map-format";
 import { SpatialGrid, type GridEntry } from "./spatial-grid";
+import { planStreetFurniture, type StreetFurniture } from "./street-furniture";
 
 export type Surface = "road" | "sidewalk" | "grass";
 
@@ -53,6 +54,7 @@ export interface RoadSpot {
 const wallCellSize = 16;
 const roadCellSize = 24;
 const parkCellSize = 40;
+const postCellSize = 12;
 
 function closestOnSegment(
   x: number,
@@ -154,6 +156,8 @@ export class CityMap {
   private readonly roadGrid: SpatialGrid;
   private readonly parkGrid: SpatialGrid;
   private readonly edgeTotals: readonly number[];
+  readonly furniture: StreetFurniture;
+  private readonly postGrid: SpatialGrid;
 
   constructor(data: CityMapData) {
     this.data = data;
@@ -196,9 +200,82 @@ export class CityMap {
       total += edge.length;
       return total;
     });
+    this.furniture = planStreetFurniture(this);
+    this.postGrid = new SpatialGrid(
+      data.bounds,
+      postCellSize,
+      this.furniture.posts.map(function postEntry(post): GridEntry {
+        return {
+          minimumX: post.x - post.radius,
+          minimumZ: post.z - post.radius,
+          maximumX: post.x + post.radius,
+          maximumZ: post.z + post.radius,
+        };
+      }),
+    );
+  }
+
+  touchesWall(x: number, z: number, radius: number): boolean {
+    return this.wallContacts(x, z, radius).length > 0;
   }
 
   contacts(x: number, z: number, radius: number): WallContact[] {
+    const found = this.wallContacts(x, z, radius);
+    const { posts } = this.furniture;
+    this.postGrid.near(x, z, radius, function touchPost(index) {
+      const post = posts[index];
+      if (post === undefined) return;
+      const awayX = x - post.x;
+      const awayZ = z - post.z;
+      const distance = Math.hypot(awayX, awayZ);
+      const reach = radius + post.radius;
+      if (distance >= reach || distance < 1e-6) return;
+      const normalX = awayX / distance;
+      const normalZ = awayZ / distance;
+      found.push({
+        normalX,
+        normalZ,
+        depth: reach - distance,
+        pointX: post.x + normalX * post.radius,
+        pointZ: post.z + normalZ * post.radius,
+      });
+    });
+    return found;
+  }
+
+  obstacleRaycast(
+    x: number,
+    z: number,
+    directionX: number,
+    directionZ: number,
+    maximum: number,
+  ): number {
+    let nearest = this.raycast(x, z, directionX, directionZ, maximum);
+    const { posts } = this.furniture;
+    const candidates = new Set<number>();
+    function collect(post: number): void {
+      candidates.add(post);
+    }
+    const step = postCellSize / 2;
+    for (let travelled = 0; travelled < nearest + step; travelled += step) {
+      this.postGrid.near(x + directionX * travelled, z + directionZ * travelled, step, collect);
+    }
+    for (const index of candidates) {
+      const post = posts[index];
+      if (post === undefined) continue;
+      const relativeX = post.x - x;
+      const relativeZ = post.z - z;
+      const along = relativeX * directionX + relativeZ * directionZ;
+      if (along <= 0) continue;
+      const across = Math.abs(relativeX * directionZ - relativeZ * directionX);
+      if (across > post.radius) continue;
+      const hit = along - Math.sqrt(post.radius * post.radius - across * across);
+      if (hit >= 0 && hit < nearest) nearest = hit;
+    }
+    return nearest;
+  }
+
+  private wallContacts(x: number, z: number, radius: number): WallContact[] {
     const found: WallContact[] = [];
     const walls = this.walls;
     this.wallGrid.near(x, z, radius, (wall) => {

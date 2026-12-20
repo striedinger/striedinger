@@ -47,6 +47,33 @@ function slamIntoNearestWall(): {
   return { strongest, wrecked, deepestPenetration };
 }
 
+function ramStreetLight(): { readonly strongest: number; readonly closest: number } {
+  const target = map.furniture.lights.find(function clearRunUp(light) {
+    const startX = light.x + light.armX * 9;
+    const startZ = light.z + light.armZ * 9;
+    const reach = map.obstacleRaycast(startX, startZ, -light.armX, -light.armZ, 12);
+    return Math.abs(reach - (9 - 0.28)) < 0.2 && map.contacts(startX, startZ, 1).length === 0;
+  });
+  if (target === undefined) throw new Error("No street light with a clear run-up");
+  const heading = Math.atan2(-target.armX, -target.armZ);
+  const kart = new KartBody(
+    racerAt(0),
+    target.x + target.armX * 9,
+    target.z + target.armZ * 9,
+    heading,
+  );
+  kart.velocityX = Math.sin(heading) * 35;
+  kart.velocityZ = Math.cos(heading) * 35;
+  let strongest = 0;
+  let closest = Infinity;
+  for (let tick = 0; tick < 120; tick += 1) {
+    const { crash } = kart.step(fullThrottle, step, map);
+    strongest = Math.max(strongest, crash?.impact ?? 0);
+    closest = Math.min(closest, Math.hypot(kart.x - target.x, kart.z - target.z));
+  }
+  return { strongest, closest };
+}
+
 function roamWithBot(
   seed: number,
   seconds: number,
@@ -111,6 +138,12 @@ describe("kart physics", function () {
     expect(result.deepestPenetration).toBe(0);
     expect(result.strongest).toBeGreaterThan(30);
     expect(result.wrecked).toBe(true);
+  });
+
+  it("crashes into a street light instead of driving through it", () => {
+    const { strongest, closest } = ramStreetLight();
+    expect(strongest).toBeGreaterThan(16);
+    expect(closest).toBeGreaterThan(0.95);
   });
 
   it("lets a computer driver roam Midtown's streets", function () {

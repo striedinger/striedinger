@@ -5,6 +5,8 @@ export type Point2 = readonly [number, number];
 export interface UvScale {
   readonly horizontal: number;
   readonly vertical: number;
+  readonly snap?: number;
+  readonly offset?: number;
 }
 
 const roofUv: Point2 = [0.02, 0.98];
@@ -56,10 +58,18 @@ export class GeometryBuilder {
       const length = Math.hypot(edgeX, edgeZ);
       if (length < 0.01) continue;
       const normal: [number, number, number] = [-edgeZ / length, 0, edgeX / length];
-      const u0 = along / scale.horizontal;
-      const u1 = (along + length) / scale.horizontal;
-      const v0 = bottom / scale.vertical;
-      const v1 = top / scale.vertical;
+      let u0 = along / scale.horizontal;
+      let u1 = (along + length) / scale.horizontal;
+      let v0 = bottom / scale.vertical;
+      let v1 = top / scale.vertical;
+      if (scale.snap !== undefined) {
+        const cells = Math.round(length / (scale.horizontal / scale.snap));
+        const firstCell = (scale.offset ?? 0) + Math.round(along);
+        u0 = (firstCell + (cells === 0 ? 0.05 : 0)) / scale.snap;
+        u1 = (firstCell + (cells === 0 ? 0.05 : cells)) / scale.snap;
+        v0 = 0;
+        v1 = Math.max(1, Math.round((top - bottom) / (scale.vertical / scale.snap))) / scale.snap;
+      }
       this.addQuad(
         [
           [start[0], bottom, start[1]],

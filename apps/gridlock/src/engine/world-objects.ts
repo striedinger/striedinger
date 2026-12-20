@@ -225,6 +225,7 @@ export function createProjectileModel(kind: ProjectileKind): Group {
     }
   }
   for (const child of group.children) child.castShadow = true;
+  group.scale.setScalar(0.62);
   return group;
 }
 

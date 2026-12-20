@@ -6,23 +6,24 @@ import {
   CylinderGeometry,
   IcosahedronGeometry,
   InstancedMesh,
-  Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
   PlaneGeometry,
   SphereGeometry,
+  TorusGeometry,
   type BufferGeometry,
   type Material,
 } from "three";
 
 import type { ReadonlyValue } from "../lib/values";
-import type { CityMap, RoadSample } from "../map/city-map";
+import type { CityMap } from "../map/city-map";
 import type { SceneTarget } from "./scene-target";
 
 import { groundLevels } from "./city-ground";
 import { createGlowTexture, createStripeTexture } from "./city-textures";
 import { createSeededRandom, randomBetween, type RandomSource } from "./seeded-random";
+import { PartList } from "./toon-parts";
 
 export interface RooftopSpot {
   readonly x: number;
@@ -43,6 +44,8 @@ interface Placement {
 }
 
 const propChunkSize = 800;
+const ironGreen = 0x2f3d34;
+const lampGlow = new MeshBasicMaterial({ color: 0xffe6b8, toneMapped: false });
 
 function addInstances<Geometry extends BufferGeometry, Surface extends Material>(
   scene: SceneTarget,
@@ -51,6 +54,7 @@ function addInstances<Geometry extends BufferGeometry, Surface extends Material>
   placements: readonly Placement[],
   shadows: boolean,
 ): void {
+  if (placements.length === 0) return;
   const chunks = new Map<string, Placement[]>();
   for (const placement of placements) {
     const key = `${String(Math.floor(placement.x / propChunkSize))}:${String(Math.floor(placement.z / propChunkSize))}`;
@@ -77,61 +81,43 @@ function addInstances<Geometry extends BufferGeometry, Surface extends Material>
   }
 }
 
-interface SidewalkSpot extends RoadSample {
-  readonly inwardX: number;
-  readonly inwardZ: number;
-  readonly kind: string;
+function bakeProp(build: (parts: Readonly<PartList>) => void): BufferGeometry {
+  const parts = new PartList();
+  build(parts);
+  return parts.build().surface;
 }
 
-function alongSidewalks(map: CityMap, spacing: number, visit: (spot: SidewalkSpot) => void): void {
-  for (const edge of map.edges) {
-    if (edge.kind === "plaza" || edge.kind === "ramp" || edge.length < spacing * 0.6) continue;
-    const count = Math.max(1, Math.floor(edge.length / spacing));
-    for (let index = 0; index < count; index += 1) {
-      const side = (index + edge.index) % 2 === 0 ? 1 : -1;
-      const sample = map.sampleEdge(edge.index, ((index + 0.5) / count) * edge.length, true);
-      const outwardX = -sample.directionZ * side;
-      const outwardZ = sample.directionX * side;
-      const x = sample.x + outwardX * (edge.halfWidth + 1.3);
-      const z = sample.z + outwardZ * (edge.halfWidth + 1.3);
-      if (map.surfaceAt(x, z) === "road" || map.contacts(x, z, 0.9).length > 0) continue;
-      visit({ ...sample, x, z, inwardX: -outwardX, inwardZ: -outwardZ, kind: edge.kind });
-    }
-  }
-}
+const propMaterial = new MeshLambertMaterial({ vertexColors: true });
 
-function addStreetLights(scene: SceneTarget, map: CityMap): void {
+function addStreetLights(scene: SceneTarget, map: CityMap, shadows: boolean): void {
   const poles: Placement[] = [];
-  const arms: Placement[] = [];
-  const heads: Placement[] = [];
+  const lenses: Placement[] = [];
   const pools: Placement[] = [];
-  function light(x: number, z: number, armX: number, armZ: number): void {
-    const rotationY = Math.atan2(armX, armZ);
-    poles.push({ x, y: 4.5, z });
-    arms.push({ x: x + armX * 1.6, y: 8.85, z: z + armZ * 1.6, rotationY });
-    heads.push({ x: x + armX * 3.2, y: 8.55, z: z + armZ * 3.2, rotationY });
+  for (const light of map.furniture.lights) {
+    const rotationY = Math.atan2(light.armX, light.armZ);
+    poles.push({ x: light.x, y: 0, z: light.z, rotationY });
+    lenses.push({ x: light.x, y: 0, z: light.z, rotationY });
     pools.push({
-      x: x + armX * 3.6,
+      x: light.x + light.armX * 3.1,
       y: groundLevels.marking + 0.02,
-      z: z + armZ * 3.6,
-      scaleX: 15,
-      scaleY: 15,
+      z: light.z + light.armZ * 3.1,
+      scaleX: 13,
+      scaleY: 13,
       scaleZ: 1,
     });
   }
-  alongSidewalks(map, 58, function placeLight(spot) {
-    light(spot.x, spot.z, spot.inwardX, spot.inwardZ);
+  const pole = bakeProp(function buildPole(parts) {
+    parts.add(new CylinderGeometry(0.24, 0.3, 1.0, 8), ironGreen, [0, 0.5, 0]);
+    parts.add(new CylinderGeometry(0.27, 0.27, 0.12, 8), 0x4a5a50, [0, 1.02, 0]);
+    parts.add(new CylinderGeometry(0.09, 0.15, 7.6, 8), 0x55606a, [0, 4.8, 0]);
+    parts.addLimb([0, 8.4, 0], [0, 8.85, 0.9], 0.07, 0x55606a);
+    parts.addLimb([0, 8.85, 0.9], [0, 8.95, 2.9], 0.06, 0x55606a);
+    parts.add(new SphereGeometry(0.5, 12, 8), 0x6b7580, [0, 8.92, 3.15], [0, 0, 0], [0.62, 0.3, 1]);
   });
-  const steel = new MeshLambertMaterial({ color: 0x3c4148 });
-  addInstances(scene, new CylinderGeometry(0.16, 0.22, 9, 5), steel, poles, false);
-  addInstances(scene, new BoxGeometry(0.18, 0.18, 3.3), steel, arms, false);
-  addInstances(
-    scene,
-    new BoxGeometry(1.2, 0.35, 0.7),
-    new MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false }),
-    heads,
-    false,
-  );
+  addInstances(scene, pole, propMaterial, poles, shadows);
+  const lens = new BoxGeometry(0.5, 0.05, 0.7);
+  lens.translate(0, 8.78, 3.2);
+  addInstances(scene, lens, lampGlow, lenses, false);
   const pool = new PlaneGeometry(1, 1);
   pool.rotateX(-Math.PI / 2);
   addInstances(
@@ -141,27 +127,13 @@ function addStreetLights(scene: SceneTarget, map: CityMap): void {
       map: createGlowTexture(),
       color: 0xffb35c,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.32,
       blending: AdditiveBlending,
       depthWrite: false,
     }),
     pools,
     false,
   );
-}
-
-function cornerNear(map: CityMap, x: number, z: number): readonly [number, number] | null {
-  for (let distance = 4; distance <= 18; distance += 2) {
-    for (let step = 0; step < 8; step += 1) {
-      const angle = ((step + 0.5) / 8) * Math.PI * 2;
-      const cornerX = x + Math.cos(angle) * distance;
-      const cornerZ = z + Math.sin(angle) * distance;
-      if (map.surfaceAt(cornerX, cornerZ) === "road") continue;
-      if (map.contacts(cornerX, cornerZ, 0.8).length > 0) continue;
-      return [cornerX, cornerZ];
-    }
-  }
-  return null;
 }
 
 function addTrafficSignals(
@@ -171,105 +143,117 @@ function addTrafficSignals(
   shadows: boolean,
 ): void {
   const poles: Placement[] = [];
-  const housings: Placement[] = [];
-  const red: Placement[] = [];
-  const green: Placement[] = [];
-  for (const point of map.data.points) {
-    if (point.kind !== "signal") continue;
-    const corner = cornerNear(map, point.x, point.z);
-    if (corner === null) continue;
-    const [x, z] = corner;
-    poles.push({ x, y: 3.5, z });
-    housings.push({ x, y: 6.6, z });
-    const lamp = random() < 0.5 ? red : green;
-    lamp.push({ x: x - 0.55, y: random() < 0.5 ? 7.3 : 6.1, z }, { x, y: 6.7, z: z - 0.55 });
+  const lamps: Placement[][] = [[], [], []];
+  for (const signal of map.furniture.signals) {
+    const placement = { x: signal.x, y: 0, z: signal.z, rotationY: signal.heading };
+    poles.push(placement);
+    const phase = Math.floor(random() * 3);
+    lamps[phase]?.push(placement);
   }
+  const pole = bakeProp(function buildSignal(parts) {
+    parts.add(new CylinderGeometry(0.2, 0.26, 0.6, 8), 0x3a3f44, [0, 0.3, 0]);
+    parts.add(new CylinderGeometry(0.1, 0.12, 6.4, 8), 0x4b5157, [0, 3.5, 0]);
+    parts.add(new BoxGeometry(0.42, 1.3, 0.36), 0xc9a227, [0, 4.6, 0.3]);
+    parts.add(new BoxGeometry(0.5, 1.38, 0.05), 0x1d1d1f, [0, 4.6, 0.5]);
+    for (const y of [5.02, 4.6, 4.18]) {
+      parts.add(new BoxGeometry(0.32, 0.07, 0.18), 0x1d1d1f, [0, y + 0.16, 0.58]);
+    }
+    parts.add(new BoxGeometry(0.4, 0.4, 0.3), 0x1d1d1f, [0, 2.9, 0.24]);
+    parts.add(new BoxGeometry(1.4, 0.26, 0.04), 0x1f6b3a, [0.55, 6.55, 0], [0, 0, 0]);
+    parts.add(new BoxGeometry(0.04, 0.26, 1.4), 0x1f6b3a, [0, 6.25, 0.55]);
+  });
+  addInstances(scene, pole, propMaterial, poles, shadows);
+  const lampStates = [
+    { color: 0xff3b2f, height: 5.02 },
+    { color: 0xffb21f, height: 4.6 },
+    { color: 0x3dff8b, height: 4.18 },
+  ] as const;
+  for (const [phase, state] of lampStates.entries()) {
+    const lamp = new SphereGeometry(0.13, 10, 8);
+    lamp.scale(1, 1, 0.4);
+    lamp.translate(0, state.height, 0.53);
+    addInstances(
+      scene,
+      lamp,
+      new MeshBasicMaterial({ color: state.color, toneMapped: false }),
+      lamps[phase] ?? [],
+      false,
+    );
+  }
+  const walk = new BoxGeometry(0.3, 0.3, 0.02);
+  walk.translate(0, 2.9, 0.4);
   addInstances(
     scene,
-    new CylinderGeometry(0.14, 0.18, 7, 6),
-    new MeshLambertMaterial({ color: 0x2c4a2c }),
+    walk,
+    new MeshBasicMaterial({ color: 0xff7a2f, toneMapped: false }),
     poles,
-    shadows,
-  );
-  addInstances(
-    scene,
-    new BoxGeometry(1, 2.4, 1),
-    new MeshLambertMaterial({ color: 0xd8b41a }),
-    housings,
-    shadows,
-  );
-  const lampGeometry = new SphereGeometry(0.32, 8, 6);
-  addInstances(
-    scene,
-    lampGeometry,
-    new MeshBasicMaterial({ color: 0xff3b2f, toneMapped: false }),
-    red,
-    false,
-  );
-  addInstances(
-    scene,
-    lampGeometry,
-    new MeshBasicMaterial({ color: 0x3dff8b, toneMapped: false }),
-    green,
     false,
   );
 }
 
+const crownOffsets = [
+  [0, 0, 0, 1],
+  [0.55, -0.25, 0.3, 0.72],
+  [-0.45, -0.15, -0.4, 0.78],
+] as const;
+
 function addTrees(scene: SceneTarget, map: CityMap, random: RandomSource, shadows: boolean): void {
   const crowns: Placement[] = [];
   const trunks: Placement[] = [];
-  function tree(x: number, z: number, size: number): void {
-    crowns.push({
-      x,
-      y: size * 1.7 + 0.2,
-      z,
-      scaleX: size,
-      scaleY: size * 1.1,
-      scaleZ: size,
-      rotationY: random() * 6,
-      hsl: [
-        randomBetween(random, 0.22, 0.33),
-        randomBetween(random, 0.4, 0.6),
-        randomBetween(random, 0.28, 0.42),
-      ],
+  const pits: Placement[] = [];
+  for (const tree of map.furniture.trees) {
+    const { size } = tree;
+    const hue = randomBetween(random, 0.25, 0.36);
+    const saturation = randomBetween(random, 0.38, 0.58);
+    const lightness = randomBetween(random, 0.26, 0.38);
+    const turn = random() * Math.PI * 2;
+    for (const [offsetX, offsetY, offsetZ, scale] of crownOffsets) {
+      const radius = size * scale;
+      crowns.push({
+        x: tree.x + (Math.cos(turn) * offsetX - Math.sin(turn) * offsetZ) * size,
+        y: size * 1.9 + offsetY * size,
+        z: tree.z + (Math.sin(turn) * offsetX + Math.cos(turn) * offsetZ) * size,
+        scaleX: radius,
+        scaleY: radius * 0.92,
+        scaleZ: radius,
+        rotationY: random() * 6,
+        hsl: [hue, saturation, lightness + (scale - 0.8) * 0.12],
+      });
+    }
+    trunks.push({
+      x: tree.x,
+      y: 0,
+      z: tree.z,
+      scaleX: size / 2.4,
+      scaleY: size,
+      scaleZ: size / 2.4,
     });
-    trunks.push({ x, y: size * 0.55, z, scaleY: size });
+    if (!tree.park) pits.push({ x: tree.x, y: 0, z: tree.z, rotationY: turn });
   }
-  for (const point of map.data.points) {
-    if (point.kind === "tree") tree(point.x, point.z, randomBetween(random, 1.9, 2.8));
-  }
-  let planted = 0;
-  for (const area of map.data.areas) {
-    if (area.kind !== "park") continue;
-    const { outline } = area;
-    let minimumX = Infinity;
-    let maximumX = -Infinity;
-    let minimumZ = Infinity;
-    let maximumZ = -Infinity;
-    for (let index = 0; index < outline.length; index += 2) {
-      minimumX = Math.min(minimumX, outline[index] ?? 0);
-      maximumX = Math.max(maximumX, outline[index] ?? 0);
-      minimumZ = Math.min(minimumZ, outline[index + 1] ?? 0);
-      maximumZ = Math.max(maximumZ, outline[index + 1] ?? 0);
-    }
-    const attempts = Math.min(400, ((maximumX - minimumX) * (maximumZ - minimumZ)) / 260);
-    for (let attempt = 0; attempt < attempts && planted < 3200; attempt += 1) {
-      const x = randomBetween(random, minimumX, maximumX);
-      const z = randomBetween(random, minimumZ, maximumZ);
-      if (map.surfaceAt(x, z) !== "grass") continue;
-      tree(x, z, randomBetween(random, 2.8, 5.2));
-      planted += 1;
-    }
-  }
-  const crownMaterial = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  addInstances(scene, new IcosahedronGeometry(1, 0), crownMaterial, crowns, shadows);
   addInstances(
     scene,
-    new CylinderGeometry(0.3, 0.42, 1.1, 6),
-    new MeshLambertMaterial({ color: 0x5b4030 }),
-    trunks,
+    new IcosahedronGeometry(1, 1),
+    new MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+    crowns,
     shadows,
   );
+  const trunk = bakeProp(function buildTrunk(parts) {
+    parts.add(new CylinderGeometry(0.11, 0.16, 1.5, 7), 0x5b4433, [0, 0.75, 0]);
+    parts.addLimb([0, 1.3, 0], [0.32, 1.85, 0.1], 0.06, 0x5b4433);
+    parts.addLimb([0, 1.2, 0], [-0.28, 1.75, -0.15], 0.06, 0x5b4433);
+  });
+  addInstances(scene, trunk, propMaterial, trunks, shadows);
+  const pit = bakeProp(function buildPit(parts) {
+    parts.add(new BoxGeometry(1.5, 0.06, 1.5), 0x3b2e25, [0, groundLevels.marking + 0.02, 0]);
+    for (const side of [-1, 1]) {
+      parts.add(new BoxGeometry(1.5, 0.05, 0.05), 0x232628, [0, 0.42, side * 0.75]);
+      parts.add(new BoxGeometry(0.05, 0.05, 1.5), 0x232628, [side * 0.75, 0.42, 0]);
+      for (const corner of [-1, 1]) {
+        parts.add(new BoxGeometry(0.06, 0.45, 0.06), 0x232628, [side * 0.75, 0.22, corner * 0.75]);
+      }
+    }
+  });
+  addInstances(scene, pit, propMaterial, pits, false);
 }
 
 function addRooftops(
@@ -279,27 +263,16 @@ function addRooftops(
   shadows: boolean,
 ): void {
   const tanks: Placement[] = [];
-  const roofs: Placement[] = [];
-  const legs: Placement[] = [];
   const units: Placement[] = [];
   for (const spot of rooftops) {
     const x = spot.x + randomBetween(random, -4, 4);
     const z = spot.z + randomBetween(random, -4, 4);
     if (spot.waterTower) {
-      for (const [offsetX, offsetZ] of [
-        [-1.6, -1.6],
-        [1.6, -1.6],
-        [-1.6, 1.6],
-        [1.6, 1.6],
-      ] as const) {
-        legs.push({ x: x + offsetX, y: spot.height + 2.5, z: z + offsetZ });
-      }
-      tanks.push({ x, y: spot.height + 7.5, z });
-      roofs.push({ x, y: spot.height + 11.2, z });
+      tanks.push({ x, y: spot.height, z, rotationY: random() * 6 });
     } else {
       units.push({
         x,
-        y: spot.height + 1.2,
+        y: spot.height + 1.1,
         z,
         rotationY: random() * 3,
         scaleX: randomBetween(random, 2, 5),
@@ -307,22 +280,24 @@ function addRooftops(
       });
     }
   }
-  const wood = new MeshLambertMaterial({ color: 0x8a5a3c });
-  addInstances(scene, new CylinderGeometry(3, 3, 6, 12), wood, tanks, shadows);
-  addInstances(
-    scene,
-    new ConeGeometry(3.3, 2.4, 12),
-    new MeshLambertMaterial({ color: 0x4a3a32 }),
-    roofs,
-    shadows,
-  );
-  addInstances(
-    scene,
-    new CylinderGeometry(0.18, 0.18, 5, 4),
-    new MeshLambertMaterial({ color: 0x333333 }),
-    legs,
-    false,
-  );
+  const tower = bakeProp(function buildTower(parts) {
+    for (const [offsetX, offsetZ] of [
+      [-1.5, -1.5],
+      [1.5, -1.5],
+      [-1.5, 1.5],
+      [1.5, 1.5],
+    ] as const) {
+      parts.add(new CylinderGeometry(0.14, 0.14, 4.6, 5), 0x2e2a28, [offsetX, 2.3, offsetZ]);
+    }
+    parts.add(new CylinderGeometry(2.6, 2.6, 0.2, 14), 0x2e2a28, [0, 4.6, 0]);
+    parts.add(new CylinderGeometry(2.25, 2.4, 5.4, 14), 0x8f6243, [0, 7.4, 0]);
+    for (const y of [5.4, 7.0, 8.6, 9.8]) {
+      parts.add(new TorusGeometry(2.36, 0.05, 4, 20), 0x2e2a28, [0, y, 0], [Math.PI / 2, 0, 0]);
+    }
+    parts.add(new ConeGeometry(2.55, 1.9, 14), 0x4a3a32, [0, 11.05, 0]);
+    parts.add(new SphereGeometry(0.2, 8, 6), 0x2e2a28, [0, 12.05, 0]);
+  });
+  addInstances(scene, tower, propMaterial, tanks, shadows);
   addInstances(
     scene,
     new BoxGeometry(1, 2.2, 1),
@@ -334,99 +309,177 @@ function addRooftops(
 
 function addSubwayGlobes(scene: SceneTarget, map: CityMap): void {
   const posts: Placement[] = [];
-  const globes: Placement[] = [];
-  for (const point of map.data.points) {
-    if (point.kind !== "subway") continue;
-    posts.push({ x: point.x, y: 1.6, z: point.z });
-    globes.push({ x: point.x, y: 3.4, z: point.z });
-  }
+  for (const globe of map.furniture.subwayGlobes) posts.push({ x: globe.x, y: 0, z: globe.z });
+  const post = bakeProp(function buildPost(parts) {
+    parts.add(new CylinderGeometry(0.14, 0.18, 0.5, 8), 0x1d3a2a, [0, 0.25, 0]);
+    parts.add(new CylinderGeometry(0.07, 0.09, 2.6, 8), 0x1d3a2a, [0, 1.6, 0]);
+    parts.add(new CylinderGeometry(0.16, 0.12, 0.25, 8), 0x1d3a2a, [0, 2.95, 0]);
+  });
+  addInstances(scene, post, propMaterial, posts, false);
+  const globe = new SphereGeometry(0.34, 14, 10);
+  globe.translate(0, 3.35, 0);
   addInstances(
     scene,
-    new CylinderGeometry(0.1, 0.12, 3.2, 6),
-    new MeshLambertMaterial({ color: 0x1d3a2a }),
-    posts,
-    false,
-  );
-  addInstances(
-    scene,
-    new SphereGeometry(0.45, 12, 8),
+    globe,
     new MeshBasicMaterial({ color: 0x4dff88, toneMapped: false }),
-    globes,
+    posts,
     false,
   );
 }
 
-function addHydrantsAndCarts(
+function addHydrants(scene: SceneTarget, map: CityMap, shadows: boolean): void {
+  const hydrants = map.furniture.hydrants.map(function place(spot, index): Placement {
+    return { x: spot.x, y: 0, z: spot.z, rotationY: index * 1.7 };
+  });
+  const hydrant = bakeProp(function buildHydrant(parts) {
+    parts.add(new CylinderGeometry(0.22, 0.24, 0.1, 10), 0xb51f24, [0, 0.05, 0]);
+    parts.add(new CylinderGeometry(0.16, 0.17, 0.55, 10), 0xc8102e, [0, 0.37, 0]);
+    parts.add(new CylinderGeometry(0.2, 0.2, 0.07, 10), 0xb51f24, [0, 0.66, 0]);
+    parts.add(
+      new SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+      0xd8d8d8,
+      [0, 0.68, 0],
+    );
+    parts.add(new CylinderGeometry(0.03, 0.05, 0.08, 6), 0xd8d8d8, [0, 0.85, 0]);
+    for (const side of [-1, 1]) {
+      parts.add(
+        new CylinderGeometry(0.06, 0.06, 0.14, 8),
+        0xd8d8d8,
+        [side * 0.22, 0.45, 0],
+        [0, 0, Math.PI / 2],
+      );
+    }
+    parts.add(
+      new CylinderGeometry(0.08, 0.08, 0.14, 8),
+      0xd8d8d8,
+      [0, 0.42, 0.21],
+      [Math.PI / 2, 0, 0],
+    );
+  });
+  addInstances(scene, hydrant, propMaterial, hydrants, shadows);
+}
+
+function addCartsAndBenches(
   scene: SceneTarget,
   map: CityMap,
   random: RandomSource,
   shadows: boolean,
 ): void {
-  const hydrants: Placement[] = [];
   const carts: Placement[] = [];
   const umbrellas: Placement[] = [];
-  alongSidewalks(map, 70, function placeHydrant(spot) {
-    hydrants.push({ x: spot.x - spot.inwardX * 0.3, y: 0.75, z: spot.z - spot.inwardZ * 0.3 });
-    if (spot.kind !== "avenue" || random() > 0.2) return;
-    const cartX = spot.x + spot.directionX * 9 + spot.inwardX * 0.6;
-    const cartZ = spot.z + spot.directionZ * 9 + spot.inwardZ * 0.6;
-    carts.push({
-      x: cartX,
-      y: 1.1,
-      z: cartZ,
-      rotationY: Math.atan2(spot.directionX, spot.directionZ),
-    });
-    umbrellas.push({ x: cartX, y: 3.4, z: cartZ, hsl: [random(), 0.8, 0.55] });
+  for (const cart of map.furniture.carts) {
+    carts.push({ x: cart.x, y: 0, z: cart.z, rotationY: cart.heading });
+    umbrellas.push({ x: cart.x, y: 3.1, z: cart.z, hsl: [random(), 0.75, 0.55] });
+  }
+  const cart = bakeProp(function buildCart(parts) {
+    parts.add(new BoxGeometry(1.4, 1.1, 2.3), 0xc9ced6, [0, 0.95, 0]);
+    parts.add(new BoxGeometry(1.45, 0.25, 2.35), 0x2b5fa8, [0, 1.25, 0]);
+    parts.add(new BoxGeometry(0.9, 0.5, 0.05), 0xfff1c8, [0, 1.05, 1.18]);
+    parts.add(new CylinderGeometry(0.05, 0.05, 1.6, 6), 0x8c939b, [0, 2.3, 0]);
+    for (const side of [-1, 1]) {
+      parts.add(
+        new CylinderGeometry(0.28, 0.28, 0.1, 12),
+        0x202124,
+        [side * 0.75, 0.3, -0.6],
+        [0, 0, Math.PI / 2],
+      );
+    }
+    parts.add(new CylinderGeometry(0.05, 0.05, 0.4, 6), 0x8c939b, [0, 0.2, 0.9]);
   });
+  addInstances(scene, cart, propMaterial, carts, shadows);
   addInstances(
     scene,
-    new CylinderGeometry(0.28, 0.32, 1.1, 8),
-    new MeshLambertMaterial({ color: 0xd42b2b }),
-    hydrants,
-    shadows,
-  );
-  addInstances(
-    scene,
-    new BoxGeometry(1.6, 1.4, 2.6),
-    new MeshLambertMaterial({ color: 0xc9ced6 }),
-    carts,
-    shadows,
-  );
-  addInstances(
-    scene,
-    new ConeGeometry(1.8, 0.9, 10),
+    new ConeGeometry(1.5, 0.7, 12),
     new MeshLambertMaterial({ color: 0xffffff }),
     umbrellas,
     shadows,
   );
+  const benches = map.furniture.benches.map(function place(bench): Placement {
+    return { x: bench.x, y: 0, z: bench.z, rotationY: bench.heading };
+  });
+  const bench = bakeProp(function buildBench(parts) {
+    for (const slat of [-0.15, 0, 0.15]) {
+      parts.add(new BoxGeometry(0.12, 0.04, 1.8), 0x8a5a36, [slat, 0.45, 0]);
+    }
+    parts.add(new BoxGeometry(0.04, 0.32, 1.8), 0x8a5a36, [-0.26, 0.72, 0], [0, 0, 0.2]);
+    for (const end of [-0.8, 0.8]) {
+      parts.add(new BoxGeometry(0.5, 0.44, 0.06), 0x1f2326, [-0.02, 0.22, end]);
+    }
+  });
+  addInstances(scene, bench, propMaterial, benches, shadows);
 }
 
-function addSteamStacks(
+const carPaints = [
+  [0, 0, 0.08],
+  [0, 0, 0.92],
+  [0.6, 0.05, 0.62],
+  [0.6, 0.04, 0.4],
+  [0.62, 0.5, 0.25],
+  [0.99, 0.65, 0.38],
+  [0.33, 0.25, 0.25],
+  [0.08, 0.35, 0.55],
+] as const;
+
+function addParkedCars(
   scene: SceneTarget,
   map: CityMap,
   random: RandomSource,
-): (readonly [number, number])[] {
-  const vents: (readonly [number, number])[] = [];
-  const avenues = map.edges.filter(function isAvenue(edge) {
-    return edge.kind === "avenue" && edge.length > 60;
-  });
-  for (let index = 0; index < 22 && avenues.length > 0; index += 1) {
-    const edge = avenues[Math.floor(random() * avenues.length)];
-    if (edge === undefined) continue;
-    const sample = map.sampleEdge(edge.index, edge.length * randomBetween(random, 0.3, 0.7), true);
-    const across = randomBetween(random, -0.5, 0.5) * edge.halfWidth;
-    vents.push([sample.x - sample.directionZ * across, sample.z + sample.directionX * across]);
+  shadows: boolean,
+): void {
+  const bodies: Placement[] = [];
+  const fittings: Placement[] = [];
+  for (const car of map.furniture.parkedCars) {
+    const paint = carPaints[Math.floor(random() * carPaints.length)] ?? carPaints[0];
+    const length = randomBetween(random, 0.92, 1.08);
+    const height = random() < 0.3 ? 1.18 : 1;
+    const rotationY = car.heading + (random() < 0.5 ? 0 : Math.PI);
+    const placement = { x: car.x, y: 0, z: car.z, rotationY, scaleY: height, scaleZ: length };
+    bodies.push({ ...placement, hsl: [paint[0], paint[1], paint[2]] });
+    fittings.push(placement);
   }
+  const shell = bakeProp(function buildShell(parts) {
+    parts.add(new BoxGeometry(1.8, 0.62, 4.4), 0xffffff, [0, 0.62, 0]);
+    parts.add(new BoxGeometry(1.7, 0.12, 2.2), 0xffffff, [0, 1.48, -0.25]);
+    for (const side of [-1, 1]) {
+      parts.add(new BoxGeometry(0.08, 0.5, 0.1), 0xffffff, [side * 0.8, 1.2, 0.82]);
+      parts.add(new BoxGeometry(0.08, 0.5, 0.12), 0xffffff, [side * 0.8, 1.2, -1.32]);
+    }
+  });
+  addInstances(scene, shell, propMaterial, bodies, shadows);
+  const fitting = bakeProp(function buildFittings(parts) {
+    parts.add(new BoxGeometry(1.62, 0.5, 2.15), 0x1c2430, [0, 1.18, -0.25]);
+    parts.add(new BoxGeometry(1.86, 0.2, 0.16), 0x9aa0a6, [0, 0.42, 2.22]);
+    parts.add(new BoxGeometry(1.86, 0.2, 0.16), 0x9aa0a6, [0, 0.42, -2.22]);
+    for (const side of [-1, 1]) {
+      parts.add(new BoxGeometry(0.36, 0.14, 0.04), 0xfff3cf, [side * 0.62, 0.74, 2.21]);
+      parts.add(new BoxGeometry(0.34, 0.14, 0.04), 0xb3121e, [side * 0.64, 0.76, -2.21]);
+      for (const end of [-1.35, 1.35]) {
+        parts.add(
+          new CylinderGeometry(0.34, 0.34, 0.24, 12),
+          0x16171a,
+          [side * 0.84, 0.34, end],
+          [0, 0, Math.PI / 2],
+        );
+      }
+    }
+  });
+  addInstances(scene, fitting, propMaterial, fittings, shadows);
+}
+
+function addSteamStacks(scene: SceneTarget, map: CityMap): (readonly [number, number])[] {
   const texture = createStripeTexture();
   texture.repeat.set(2, 1.2);
-  const material = new MeshLambertMaterial({ map: texture });
-  for (const [x, z] of vents) {
-    const stack = new Mesh(new CylinderGeometry(0.75, 0.9, 3.2, 12, 1, true), material);
-    stack.position.set(x, 1.6, z);
-    stack.castShadow = true;
-    scene.add(stack);
-  }
-  return vents;
+  const stacks = map.furniture.steamStacks.map(function place(stack): Placement {
+    return { x: stack.x, y: 1.6, z: stack.z };
+  });
+  addInstances(
+    scene,
+    new CylinderGeometry(0.75, 0.9, 3.2, 14, 1, true),
+    new MeshLambertMaterial({ map: texture }),
+    stacks,
+    true,
+  );
+  return map.furniture.steamStacks.map((stack) => [stack.x, stack.z] as const);
 }
 
 export function addStreetProps(
@@ -436,11 +489,13 @@ export function addStreetProps(
   shadows: boolean,
 ): (readonly [number, number])[] {
   const random = createSeededRandom(4242);
-  addStreetLights(scene, map);
+  addStreetLights(scene, map, shadows);
   addTrafficSignals(scene, map, random, shadows);
   addTrees(scene, map, random, shadows);
   addRooftops(scene, rooftops, random, shadows);
   addSubwayGlobes(scene, map);
-  addHydrantsAndCarts(scene, map, random, shadows);
-  return addSteamStacks(scene, map, random);
+  addHydrants(scene, map, shadows);
+  addCartsAndBenches(scene, map, random, shadows);
+  addParkedCars(scene, map, random, shadows);
+  return addSteamStacks(scene, map);
 }

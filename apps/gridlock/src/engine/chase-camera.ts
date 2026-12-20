@@ -48,12 +48,12 @@ export class ChaseCamera {
     while (turn < -Math.PI) turn += Math.PI * 2;
     const snap = !this.initialized || Math.abs(turn) > 2.5;
     this.heading = snap ? wanted : this.heading + turn * (1 - Math.exp(-deltaTime * 5.5));
-    const distance = (input.portrait ? 12.5 : 10.5) + input.speedRatio * 2.2;
-    const height = (input.portrait ? 6.2 : 4.9) + input.speedRatio * 0.4;
+    const distance = (input.portrait ? 7.2 : 6.1) + input.speedRatio * 1.4;
+    const height = (input.portrait ? 3.4 : 2.7) + input.speedRatio * 0.25;
     const forwardX = Math.sin(this.heading);
     const forwardZ = Math.cos(this.heading);
-    const clear = this.map.raycast(pose.x, pose.z, -forwardX, -forwardZ, distance + 1.5) - 1.5;
-    const reach = Math.max(3, Math.min(distance, clear));
+    const clear = this.map.raycast(pose.x, pose.z, -forwardX, -forwardZ, distance + 0.8) - 0.8;
+    const reach = Math.max(1.8, Math.min(distance, clear));
     const backX = -forwardX * reach;
     const backZ = -forwardZ * reach;
     const goalX = pose.x + backX;
@@ -80,9 +80,9 @@ export class ChaseCamera {
       x: this.positionX + (Math.random() - 0.5) * jitter,
       y: this.positionY + (Math.random() - 0.5) * jitter,
       z: this.positionZ + (Math.random() - 0.5) * jitter,
-      targetX: pose.x + forwardX * 7,
-      targetY: pose.y + 1.6,
-      targetZ: pose.z + forwardZ * 7,
+      targetX: pose.x + forwardX * 5,
+      targetY: pose.y + 1.0,
+      targetZ: pose.z + forwardZ * 5,
       fov: this.fov,
     };
   }

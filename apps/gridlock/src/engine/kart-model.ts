@@ -176,6 +176,8 @@ function createFlames<Parent extends Group>(body: Readonly<Parent>): Mesh[] {
   });
 }
 
+export const kartModelScale = 0.55;
+
 export function createKartModel(racer: Racer): KartModel {
   const root = new Group();
   const body = new Group();
@@ -200,6 +202,7 @@ export function createKartModel(racer: Racer): KartModel {
   }
   const { driver, head } = createDriverModel(racer, material);
   driver.position.set(0, 0.95, -0.6);
+  driver.scale.setScalar(0.88);
   body.add(driver);
   return {
     root,

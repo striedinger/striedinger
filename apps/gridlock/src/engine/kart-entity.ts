@@ -7,7 +7,7 @@ import type { SceneTarget } from "./scene-target";
 import { racerAt } from "./characters";
 import { createLabelTexture } from "./city-textures";
 import { KartBrain } from "./kart-ai";
-import { createKartModel, type KartModel } from "./kart-model";
+import { createKartModel, kartModelScale, type KartModel } from "./kart-model";
 import { chargeTier, KartBody } from "./kart-physics";
 import { hasFlag, kartFlags, type KartSnapshot } from "./net-messages";
 
@@ -53,8 +53,8 @@ function createNameTag(name: string, color: string): Sprite {
       transparent: true,
     }),
   );
-  sprite.scale.set(4.6, 1.15, 1);
-  sprite.position.y = 4.1;
+  sprite.scale.set(3.4 / kartModelScale, 0.85 / kartModelScale, 1);
+  sprite.position.y = 2.5 / kartModelScale;
   return sprite;
 }
 
@@ -83,7 +83,7 @@ export class KartVisual {
     root.position.set(pose.x, pose.y + 0.09, pose.z);
     root.rotation.y = pose.heading + this.driftYaw + pose.spinAngle;
     this.scale += ((pose.shrunk ? 0.6 : 1) - this.scale) * blend;
-    root.scale.setScalar(this.scale);
+    root.scale.setScalar(this.scale * kartModelScale);
     this.wheelSpin += pose.speed * deltaTime * 1.7;
     for (const wheel of wheels) wheel.rotation.x = this.wheelSpin;
     for (const pivot of steeringPivots) pivot.rotation.y = -pose.steer * 0.42;
@@ -119,7 +119,7 @@ export class KartVisual {
     if (this.tag === null) return;
     const { position } = this.model.root;
     const distance = Math.hypot(position.x - cameraX, position.z - cameraZ);
-    this.tag.visible = distance > 16 && distance < 260;
+    this.tag.visible = distance > 10 && distance < 220;
   }
 
   dispose(scene: SceneTarget): void {

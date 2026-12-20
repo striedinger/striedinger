@@ -27,7 +27,7 @@ interface ItemBox {
 }
 
 const popSeconds = 0.4;
-const hoverHeight = 1.7;
+const hoverHeight = 1.1;
 
 function itemBoxKey(slot: number, generation: number): string {
   return `${slot}:${generation}`;
@@ -125,7 +125,7 @@ export class ItemBoxField {
       const available = !this.taken.has(itemBoxKey(box.slot, spawn.generation));
       const scale = available ? Math.min(1, box.age / popSeconds) : 0;
       box.group.visible = scale > 0 && Math.hypot(spawn.x - viewX, spawn.z - viewZ) < boxViewRange;
-      box.group.scale.setScalar(scale);
+      box.group.scale.setScalar(scale * 0.65);
       box.group.rotation.y += deltaTime * 2;
       box.group.position.set(spawn.x, hoverHeight + Math.sin(time * 3 + spawn.x) * 0.25, spawn.z);
     }

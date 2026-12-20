@@ -1,12 +1,12 @@
 import type { CityMap, Surface, WallContact } from "../map/city-map";
 import type { Racer } from "./characters";
 
-export const baseTopSpeed = 58;
-const kartHalfLength = 0.75;
-export const kartHullRadius = 1.3;
+export const baseTopSpeed = 46;
+const kartHalfLength = 0.58;
+export const kartHullRadius = 0.78;
 const gravity = 32;
 const boostFactor = 1.4;
-const wheelBase = 2.5;
+const wheelBase = 1.9;
 const inertiaFactor = 1.9;
 const turboDurations = [0, 0.5, 0.9, 1.35] as const;
 const turboThresholds = [0.8, 1.7, 2.6] as const;

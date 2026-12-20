@@ -2,7 +2,7 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from "thr
 
 import type { ReadonlyValue } from "../lib/values";
 
-import { createSeededRandom, randomItem, type RandomSource } from "./seeded-random";
+import { createSeededRandom, randomItem } from "./seeded-random";
 
 export type FacadeStyle = "brick" | "glass" | "stone";
 
@@ -35,119 +35,146 @@ function toTexture<Canvas extends HTMLCanvasElement>(
   return texture;
 }
 
-const warmLights = ["#ffd58a", "#ffe6b3", "#ffc56e", "#fff1d6", "#ffdca0"] as const;
-const coolLights = ["#cfe8ff", "#e6f3ff", "#ffe6b3"] as const;
-
-type FillRect = (color: string, x: number, y: number, width: number, height: number) => void;
-
-function paintWindow(
-  fillWall: FillRect,
-  fillGlow: FillRect,
-  random: RandomSource,
-  bounds: readonly [number, number, number, number],
-  style: FacadeStyle,
-): void {
-  const [x, y, width, height] = bounds;
-  const lit = random() < (style === "glass" ? 0.42 : 0.34);
-  const glow = randomItem(random, style === "glass" ? coolLights : warmLights);
-  if (!lit) {
-    fillWall(style === "glass" ? "#30445e" : "#2c3446", x, y, width, height);
-    fillWall("rgba(255,255,255,0.12)", x, y, width * 0.45, height);
-    return;
-  }
-  fillWall(glow, x, y, width, height);
-  fillGlow(glow, x, y, width, height);
-  if (random() < 0.5) {
-    const shade = y + height * (0.2 + random() * 0.5);
-    fillWall("rgba(60,40,30,0.55)", x, y, width, shade - y);
-    fillGlow("#000", x, y, width, shade - y);
-  }
-}
-
-export function createFacadeTextures(style: FacadeStyle, seed: number): FacadeTextures {
+export function createWallTexture(style: FacadeStyle, seed: number): CanvasTexture {
   const random = createSeededRandom(seed);
   const size = 512;
-  const cell = size / 4;
-  const wall = createCanvas(size, size);
-  const glow = createCanvas(size, size);
-  const { context } = wall;
-  const emissive = glow.context;
-  function fillWall(color: string, x: number, y: number, width: number, height: number): void {
-    context.fillStyle = color;
-    context.fillRect(x, y, width, height);
-  }
-  function fillGlow(color: string, x: number, y: number, width: number, height: number): void {
-    emissive.fillStyle = color;
-    emissive.fillRect(x, y, width, height);
-  }
+  const { canvas, context } = createCanvas(size, size);
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, size, size);
-  emissive.fillStyle = "#000000";
-  emissive.fillRect(0, 0, size, size);
-  for (let noise = 0; noise < 2600; noise += 1) {
-    context.fillStyle = `rgba(0,0,0,${(random() * 0.06).toFixed(3)})`;
-    context.fillRect(random() * size, random() * size, 2 + random() * 3, 2 + random() * 3);
-  }
-  for (let column = 0; column < 4; column += 1) {
-    for (let row = 0; row < 4; row += 1) {
-      const left = column * cell;
-      const top = row * cell;
-      if (style === "glass") {
-        context.fillStyle = "#dfe7ef";
-        context.fillRect(left, top, cell, cell);
-        paintWindow(fillWall, fillGlow, random, [left + 4, top + 10, cell - 8, cell - 22], style);
-        context.fillStyle = "#9fb0c2";
-        context.fillRect(left + cell / 2 - 2, top + 10, 4, cell - 22);
-      } else if (style === "brick") {
-        context.fillStyle = "rgba(0,0,0,0.08)";
-        for (let course = 0; course < cell; course += 8)
-          context.fillRect(left, top + course, cell, 1);
-        paintWindow(fillWall, fillGlow, random, [left + 30, top + 26, cell - 60, cell - 46], style);
-        context.fillStyle = "#e9e2d8";
-        context.fillRect(left + 24, top + cell - 22, cell - 48, 6);
-        context.fillStyle = "#3b2f2a";
-        context.fillRect(left + 22, top + 20, cell - 44, 6);
-      } else {
-        paintWindow(fillWall, fillGlow, random, [left + 26, top + 22, cell - 52, cell - 40], style);
-        context.fillStyle = "rgba(0,0,0,0.14)";
-        context.fillRect(left, top + cell - 8, cell, 4);
-        context.fillStyle = "rgba(255,255,255,0.35)";
-        context.fillRect(left + 20, top + cell - 18, cell - 40, 5);
+  if (style === "brick") {
+    const courseHeight = 6;
+    for (let row = 0; row * courseHeight < size; row += 1) {
+      const shift = row % 2 === 0 ? 0 : 7;
+      for (let column = -1; column * 14 < size; column += 1) {
+        const shade = 0.86 + random() * 0.2;
+        const tone = Math.round(255 * Math.min(1, shade));
+        context.fillStyle = `rgb(${String(tone)},${String(Math.round(tone * 0.97))},${String(Math.round(tone * 0.95))})`;
+        context.fillRect(column * 14 + shift, row * courseHeight, 13, courseHeight - 1);
       }
     }
+    context.fillStyle = "rgba(255,255,255,0.35)";
+    for (let row = 0; row < 4; row += 1) context.fillRect(0, row * 128 + 4, size, 5);
+  } else if (style === "stone") {
+    for (let row = 0; row < 32; row += 1) {
+      const shift = row % 2 === 0 ? 0 : 24;
+      for (let column = -1; column < 11; column += 1) {
+        const tone = Math.round(232 + random() * 23);
+        context.fillStyle = `rgb(${String(tone)},${String(tone)},${String(tone - 6)})`;
+        context.fillRect(column * 48 + shift, row * 16, 47, 15);
+      }
+    }
+    context.fillStyle = "rgba(0,0,0,0.12)";
+    for (let row = 0; row < 4; row += 1) context.fillRect(0, row * 128 + 120, size, 3);
+  } else {
+    for (let column = 0; column < 8; column += 1) {
+      const tone = Math.round(225 + random() * 25);
+      context.fillStyle = `rgb(${String(tone)},${String(tone + 3)},${String(Math.min(255, tone + 8))})`;
+      context.fillRect(column * 64, 0, 64, size);
+    }
+    context.fillStyle = "rgba(0,0,0,0.18)";
+    for (let column = 0; column < 8; column += 1) context.fillRect(column * 64, 0, 2, size);
   }
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, 18, 18);
-  return { map: toTexture(wall.canvas, true), emissiveMap: toTexture(glow.canvas, true) };
+  for (let streak = 0; streak < 70; streak += 1) {
+    const x = random() * size;
+    const width = 2 + random() * 10;
+    const gradient = context.createLinearGradient(0, 0, 0, size);
+    const alpha = (0.03 + random() * 0.08).toFixed(3);
+    gradient.addColorStop(0, `rgba(40,32,28,${alpha})`);
+    gradient.addColorStop(1, "rgba(40,32,28,0)");
+    context.fillStyle = gradient;
+    context.fillRect(x, random() * size, width, size);
+  }
+  for (let speck = 0; speck < 3000; speck += 1) {
+    context.fillStyle = `rgba(0,0,0,${(random() * 0.07).toFixed(3)})`;
+    context.fillRect(random() * size, random() * size, 1 + random() * 3, 1 + random() * 3);
+  }
+  return toTexture(canvas, true);
 }
+
+const shopNames = [
+  "DELI",
+  "PIZZA",
+  "BAGELS",
+  "PHARMACY",
+  "CAFE",
+  "GROCERY",
+  "LAUNDROMAT",
+  "BODEGA",
+  "HARDWARE",
+  "SUSHI",
+  "FLOWERS",
+  "OPTICAL",
+  "SHOES",
+  "BOOKS",
+  "NOODLES",
+  "DINER",
+] as const;
+
+const signColors = ["#c1121f", "#1f7a4d", "#264c99", "#e09f00", "#6a2c91", "#d9480f", "#1b1b1f"];
+const roomLights = ["#ffe2a6", "#fff5dc", "#ffd17a", "#d9f1ff", "#ffe9c4"] as const;
 
 export function createStorefrontTextures(seed: number): FacadeTextures {
   const random = createSeededRandom(seed);
-  const wall = createCanvas(512, 128);
-  const glow = createCanvas(512, 128);
-  const awningColors = ["#d62828", "#1f7a4d", "#264c99", "#f2a900", "#7b2cbf", "#e85d04"] as const;
-  wall.context.fillStyle = "#3a332f";
-  wall.context.fillRect(0, 0, 512, 128);
-  glow.context.fillStyle = "#000";
-  glow.context.fillRect(0, 0, 512, 128);
-  for (let shop = 0; shop < 4; shop += 1) {
+  const width = 1024;
+  const height = 128;
+  const wall = createCanvas(width, height);
+  const glow = createCanvas(width, height);
+  const paint = wall.context;
+  const light = glow.context;
+  paint.fillStyle = "#2f2a27";
+  paint.fillRect(0, 0, width, height);
+  light.fillStyle = "#000";
+  light.fillRect(0, 0, width, height);
+  for (let shop = 0; shop < 8; shop += 1) {
     const left = shop * 128;
-    const light = randomItem(random, ["#ffe2a6", "#fff5dc", "#ffd17a", "#d9f1ff"]);
-    wall.context.fillStyle = light;
-    wall.context.fillRect(left + 10, 40, 74, 74);
-    glow.context.fillStyle = light;
-    glow.context.fillRect(left + 10, 40, 74, 74);
-    wall.context.fillStyle = "#1c1a19";
-    wall.context.fillRect(left + 92, 48, 26, 80);
-    const sign = randomItem(random, awningColors);
-    wall.context.fillStyle = sign;
-    wall.context.fillRect(left + 4, 6, 120, 26);
-    glow.context.fillStyle = random() < 0.6 ? sign : "#000";
-    glow.context.fillRect(left + 4, 6, 120, 26);
-    wall.context.fillStyle = "rgba(255,255,255,0.85)";
-    for (let letter = 0; letter < 5; letter += 1) {
-      wall.context.fillRect(left + 16 + letter * 20, 14, 12, 10);
+    paint.fillStyle = "#4a403a";
+    paint.fillRect(left, 0, 8, height);
+    const sign = randomItem(random, signColors);
+    paint.fillStyle = sign;
+    paint.fillRect(left + 10, 6, 108, 24);
+    const name = randomItem(random, shopNames);
+    paint.fillStyle = sign === "#e09f00" ? "#1b1b1f" : "#fff6e0";
+    paint.font = `bold ${String(name.length > 7 ? 13 : 18)}px sans-serif`;
+    paint.textAlign = "center";
+    paint.textBaseline = "middle";
+    paint.fillText(name, left + 64, 19);
+    if (random() < 0.7) {
+      light.fillStyle = sign;
+      light.fillRect(left + 10, 6, 108, 24);
+      light.fillStyle = "#ffffff";
+      light.font = paint.font;
+      light.textAlign = "center";
+      light.textBaseline = "middle";
+      light.fillText(name, left + 64, 19);
     }
+    const closed = random() < 0.18;
+    const room = randomItem(random, roomLights);
+    if (closed) {
+      paint.fillStyle = "#8c8f94";
+      paint.fillRect(left + 12, 36, 104, 92);
+      paint.fillStyle = "rgba(0,0,0,0.25)";
+      for (let slat = 38; slat < height; slat += 5) paint.fillRect(left + 12, slat, 104, 1);
+      continue;
+    }
+    paint.fillStyle = room;
+    paint.fillRect(left + 12, 40, 72, 70);
+    light.fillStyle = room;
+    light.fillRect(left + 12, 40, 72, 70);
+    paint.fillStyle = "rgba(60,40,30,0.45)";
+    light.fillStyle = "rgba(0,0,0,0.45)";
+    for (let shelf = 0; shelf < 3; shelf += 1) {
+      paint.fillRect(left + 16, 58 + shelf * 16, 64, 5);
+      light.fillRect(left + 16, 58 + shelf * 16, 64, 5);
+    }
+    paint.fillStyle = "#1c1a19";
+    paint.fillRect(left + 12, 108, 72, 20);
+    paint.fillRect(left + 46, 40, 3, 70);
+    paint.fillStyle = "#151413";
+    paint.fillRect(left + 90, 40, 28, 88);
+    paint.fillStyle = room;
+    paint.fillRect(left + 94, 46, 20, 42);
+    light.fillStyle = room;
+    light.fillRect(left + 94, 46, 20, 42);
   }
   return { map: toTexture(wall.canvas, true), emissiveMap: toTexture(glow.canvas, true) };
 }

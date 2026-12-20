@@ -19,11 +19,12 @@ import { addCityGround, toPoints } from "./city-ground";
 import {
   billboardCopy,
   createBillboardTexture,
-  createFacadeTextures,
   createStorefrontTextures,
+  createWallTexture,
   type FacadeStyle,
 } from "./city-textures";
 import { DetailLayer } from "./detail-layer";
+import { createFacadeMaterial } from "./facade-material";
 import { GeometryBuilder, polygonArea, type Point2 } from "./geometry-builder";
 import { addLandmarkSpires } from "./landmarks";
 import { createSeededRandom, randomBetween, randomItem, type RandomSource } from "./seeded-random";
@@ -59,9 +60,9 @@ const glassPalette = ["#b8c9dc", "#9fb6cc", "#c6d2dc", "#8fa5b8", "#b4c4c9"].map
 );
 
 const facadeScales: Readonly<Record<FacadeStyle, { horizontal: number; vertical: number }>> = {
-  brick: { horizontal: 16, vertical: 14 },
-  glass: { horizontal: 15, vertical: 14 },
-  stone: { horizontal: 18, vertical: 15 },
+  brick: { horizontal: 14, vertical: 13.6 },
+  glass: { horizontal: 13, vertical: 15.2 },
+  stone: { horizontal: 16, vertical: 15 },
 };
 
 const storefrontHeight = 5.5;
@@ -148,12 +149,19 @@ function addBuilding<Context extends BuildingContext>(
         0,
         storefrontHeight,
         color,
-        { horizontal: 32, vertical: storefrontHeight },
+        { horizontal: 64, vertical: storefrontHeight },
         false,
       );
   }
   const lowRise = style !== "glass" && height < 80;
-  facade.addPrism(footprint, facadeBottom, height + (lowRise ? 1 : 0), color, scale, false);
+  facade.addPrism(
+    footprint,
+    facadeBottom,
+    height + (lowRise ? 1 : 0),
+    color,
+    { ...scale, snap: 4, offset: Math.floor(random() * 4000) * 7 },
+    false,
+  );
   facade.addCap(footprint, height, color, null);
   if (lowRise && footprint.length === 4 && grounded) {
     const trim = builders.get("roof", centerX, centerZ);
@@ -358,17 +366,7 @@ function addBuildingMeshes(
 ): void {
   const materials = new Map<string, Material>();
   for (const style of ["brick", "glass", "stone"] as const) {
-    const textures = createFacadeTextures(style, style.length * 97);
-    materials.set(
-      style,
-      new MeshLambertMaterial({
-        map: textures.map,
-        emissiveMap: textures.emissiveMap,
-        emissive: 0xffffff,
-        emissiveIntensity: style === "glass" ? 0.45 : 0.8,
-        vertexColors: true,
-      }),
-    );
+    materials.set(style, createFacadeMaterial(style, createWallTexture(style, style.length * 97)));
   }
   const storefront = createStorefrontTextures(5);
   materials.set(

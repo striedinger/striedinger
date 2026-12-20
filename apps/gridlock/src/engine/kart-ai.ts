@@ -123,7 +123,7 @@ export class KartBrain {
     let clearAhead = reach;
     for (const side of [-1, 0, 1]) {
       const angle = kart.heading + side * 0.42;
-      const hit = this.map.raycast(kart.x, kart.z, Math.sin(angle), Math.cos(angle), reach);
+      const hit = this.map.obstacleRaycast(kart.x, kart.z, Math.sin(angle), Math.cos(angle), reach);
       if (side === 0) clearAhead = hit;
       else avoid += side * (1 - hit / reach);
     }

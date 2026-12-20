@@ -73,7 +73,7 @@ void main() {
 export class RenderPipeline<Canvas extends HTMLCanvasElement> {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(70, 1, 0.5, 1400);
+  readonly camera = new PerspectiveCamera(70, 1, 0.25, 1400);
   readonly sun: DirectionalLight;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
