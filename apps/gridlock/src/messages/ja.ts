@@ -1,0 +1,56 @@
+import type { TranslationCatalog } from "@workspace/i18n";
+
+import type { messages as englishMessages } from "./en";
+
+export const messages = {
+  "Gridlock Grand Prix": "Gridlock Grand Prix",
+  "Kart chaos all over cartoon Midtown Manhattan":
+    "アニメ風ミッドタウン・マンハッタンじゅうでカート大乱戦",
+  Gas: "アクセル",
+  "Drive into Midtown": "ミッドタウンへ出発",
+  "Everyone online shares one city. Grab the apple boxes on any street and let it fly.":
+    "オンラインの全員がひとつの街を共有します。どの通りでもアップルボックスを拾って、思いきり使いましょう。",
+  "Finding drivers…": "ドライバーを探しています…",
+  "Offline, driving locally": "オフライン、ローカルで走行中",
+  Hits: "ヒット",
+  "Top drivers": "トップドライバー",
+  "Direct hit!": "命中！",
+  "Leave Midtown": "ミッドタウンを出る",
+  "Choose your racer": "レーサーを選ぶ",
+  "Your name": "名前",
+  Racer: "レーサー",
+  Speed: "スピード",
+  Acceleration: "加速",
+  Handling: "ハンドリング",
+  Weight: "重さ",
+  "Tilt to steer": "傾けてハンドル操作",
+  Sound: "サウンド",
+  "Arrow keys or WASD to drive, Space to drift, E to use an item, C to look back. Gamepads work too.":
+    "矢印キーまたは WASD で運転、スペースでドリフト、E でアイテム、C で後方確認。ゲームパッドにも対応しています。",
+  "Drag anywhere on the left to steer. Hold Gas to drive, Drift to slide and charge a boost. Tap Item to use it.":
+    "画面左側をドラッグしてハンドル操作。アクセルを長押しで走行、ドリフトを長押しで滑ってブーストをためます。アイテムをタップで使用します。",
+  "Building Midtown…": "ミッドタウンを建設中…",
+  "{count} online": "{count} 人がオンライン",
+  "Go!": "スタート！",
+  "Gator attack!": "ワニの襲撃！",
+  "Blackout!": "停電！",
+  "Nice trick!": "ナイストリック！",
+  "Wrecked!": "クラッシュ！",
+  Pause: "一時停止",
+  Paused: "一時停止中",
+  Resume: "再開",
+  Drift: "ドリフト",
+  Item: "アイテム",
+  Brake: "ブレーキ",
+  "No item": "アイテムなし",
+  You: "あなた",
+  "Pizza slice": "ピザのスライス",
+  Hubcap: "ホイールキャップ",
+  "Homing pigeon": "追尾するハト",
+  Espresso: "エスプレッソ",
+  "Triple espresso": "トリプルエスプレッソ",
+  "Golden taxi": "ゴールデンタクシー",
+  Blackout: "停電",
+  "Sewer gator": "下水道のワニ",
+  "This device can't run the 3D renderer.": "このデバイスでは 3D レンダラーを実行できません。",
+} satisfies TranslationCatalog<typeof englishMessages>;

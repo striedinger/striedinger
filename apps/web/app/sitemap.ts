@@ -24,7 +24,6 @@ const publicPaths = [
   "/svg",
   "/video",
   "/sudoku",
-  "/gridlock",
   "/mta",
   "/stocks",
   "/podcasts",

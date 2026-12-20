@@ -1,0 +1,56 @@
+import type { TranslationCatalog } from "@workspace/i18n";
+
+import type { messages as englishMessages } from "./en";
+
+export const messages = {
+  "Gridlock Grand Prix": "Gridlock Grand Prix",
+  "Kart chaos all over cartoon Midtown Manhattan":
+    "Caos di kart in tutta la Midtown Manhattan a cartoni animati",
+  Gas: "Gas",
+  "Drive into Midtown": "Guida per Midtown",
+  "Everyone online shares one city. Grab the apple boxes on any street and let it fly.":
+    "Tutti i giocatori online condividono una sola città. Raccogli le casse di mele in ogni strada e scatenati.",
+  "Finding drivers…": "Ricerca piloti…",
+  "Offline, driving locally": "Offline, guida in locale",
+  Hits: "Colpi",
+  "Top drivers": "Migliori piloti",
+  "Direct hit!": "Colpo diretto!",
+  "Leave Midtown": "Esci da Midtown",
+  "Choose your racer": "Scegli il tuo pilota",
+  "Your name": "Il tuo nome",
+  Racer: "Pilota",
+  Speed: "Velocità",
+  Acceleration: "Accelerazione",
+  Handling: "Manovrabilità",
+  Weight: "Peso",
+  "Tilt to steer": "Inclina per sterzare",
+  Sound: "Audio",
+  "Arrow keys or WASD to drive, Space to drift, E to use an item, C to look back. Gamepads work too.":
+    "Frecce o WASD per guidare, Spazio per derapare, E per usare un oggetto, C per guardare indietro. Funzionano anche i controller.",
+  "Drag anywhere on the left to steer. Hold Gas to drive, Drift to slide and charge a boost. Tap Item to use it.":
+    "Trascina a sinistra per sterzare. Tieni premuto Gas per andare e Derapata per scivolare e caricare un turbo. Tocca Oggetto per usarlo.",
+  "Building Midtown…": "Costruzione di Midtown…",
+  "{count} online": "{count} online",
+  "Go!": "Via!",
+  "Gator attack!": "Attacco dell'alligatore!",
+  "Blackout!": "Blackout!",
+  "Nice trick!": "Bel trucco!",
+  "Wrecked!": "Schianto!",
+  Pause: "Pausa",
+  Paused: "In pausa",
+  Resume: "Riprendi",
+  Drift: "Derapata",
+  Item: "Oggetto",
+  Brake: "Freno",
+  "No item": "Nessun oggetto",
+  You: "Tu",
+  "Pizza slice": "Trancio di pizza",
+  Hubcap: "Coprimozzo",
+  "Homing pigeon": "Piccione a ricerca",
+  Espresso: "Espresso",
+  "Triple espresso": "Triplo espresso",
+  "Golden taxi": "Taxi dorato",
+  Blackout: "Blackout",
+  "Sewer gator": "Alligatore delle fogne",
+  "This device can't run the 3D renderer.": "Questo dispositivo non può eseguire il renderer 3D.",
+} satisfies TranslationCatalog<typeof englishMessages>;

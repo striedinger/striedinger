@@ -14,6 +14,14 @@ export default defineConfig({
     maxWorkers: 1,
     projects: [
       {
+        test: {
+          name: "gridlock",
+          root: "./apps/gridlock",
+          environment: "node",
+          include: ["src/**/*.test.ts"],
+        },
+      },
+      {
         resolve: {
           alias: { "server-only": serverOnlyAlias },
         },

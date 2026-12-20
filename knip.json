@@ -22,6 +22,10 @@
     },
     "apps/pkmn-oracle": {
       "entry": ["src/generate.ts!"]
+    },
+    "apps/gridlock": {
+      "entry": ["src/main.ts!", "scripts/build-map.mts!"],
+      "project": ["src/**/*.{ts,tsx,css}!", "scripts/**/*.mts"]
     }
   },
   "includeEntryExports": true,

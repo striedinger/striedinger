@@ -1,0 +1,39 @@
+{
+  "name": "gridlock",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsrs --noEmit && tsrs --noEmit -p scripts && vite build",
+    "dev": "vite",
+    "map": "NODE_USE_ENV_PROXY=1 node scripts/build-map.mts",
+    "preview": "vite preview",
+    "typecheck": "tsrs --noEmit && tsrs --noEmit -p scripts"
+  },
+  "dependencies": {
+    "@workspace/i18n": "workspace:*",
+    "@workspace/icons": "workspace:*",
+    "@workspace/ui": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "^0.187.0",
+    "trystero": "^0.27.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.7",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/babel__core": "^7.20.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "typescript": "7.0.2",
+    "vite": "^8.4.4"
+  },
+  "engines": {
+    "node": ">=26.13.1 <27"
+  }
+}

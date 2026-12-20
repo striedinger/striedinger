@@ -59,6 +59,12 @@ describe("Vercel web build gate", function () {
     expect(gateExit(repo.cwd, repo.base)).toBe(0);
   });
 
+  it("skips changes that only touch the standalone Gridlock app", function () {
+    const repo = repository();
+    repo.commit("apps/gridlock/src/main.tsx");
+    expect(gateExit(repo.cwd, repo.base)).toBe(0);
+  });
+
   it("builds a preview that reverted a previously deployed web change", function () {
     const repo = repository();
     const previous = repo.commit("apps/web/page.tsx", "Previously deployed content");
