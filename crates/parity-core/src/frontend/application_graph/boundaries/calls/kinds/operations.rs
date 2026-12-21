@@ -110,7 +110,84 @@ fn collection(receiver: Kind, member: &str) -> Option<Kind> {
     }
 }
 
+impl super::Definitions {
+    pub(super) fn iteration(&mut self, sem: &Semantic<'_>, f: &oxc_ast::ast::ForOfStatement<'_>) {
+        use oxc_ast::ast::{BindingPattern, ForStatementLeft, VariableDeclarationKind};
+        let ForStatementLeft::VariableDeclaration(v) = &f.left else {
+            return;
+        };
+        if v.kind != VariableDeclarationKind::Const {
+            return;
+        }
+        let [d] = v.declarations.as_slice() else {
+            return;
+        };
+        let BindingPattern::BindingIdentifier(id) = &d.id else {
+            return;
+        };
+        if let Some(slot) = super::stable(sem.scoping(), id) {
+            self.constants.insert(
+                slot,
+                (
+                    bytes(d.span),
+                    Term::Iterated(bytes(f.span), Box::new(Term::lower(sem, &f.right))),
+                ),
+            );
+        }
+    }
+}
+
 impl Evaluation<'_> {
+    pub(super) fn iterated(
+        &mut self,
+        path: &str,
+        span: super::Range,
+        inner: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if self.sites.modules[path]
+            .profile
+            .is_some_and(|p| p.standard_collections)
+            && self.eval(path, inner, frame, depth + 1)? == "string"
+            && self.record(path, span, "collection")?
+        {
+            return Ok("string");
+        }
+        Ok(UNKNOWN)
+    }
+
+    pub(super) fn metadata(
+        &mut self,
+        path: &str,
+        span: super::Range,
+        inner: &Term,
+        key: &str,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let receiver = self.eval(path, inner, frame, depth + 1)?;
+        if key == "length" && matches!(receiver, "array" | "string") {
+            return Ok("number");
+        }
+        if matches!(
+            (receiver, key),
+            ("typed_array", "length" | "byteLength" | "byteOffset")
+                | ("array_buffer", "byteLength")
+                | ("set" | "map", "size")
+        ) && self.sites.modules[path]
+            .profile
+            .is_some_and(|p| p.standard_collections)
+            && self.record(path, span, "collection")?
+        {
+            return Ok("number");
+        }
+        if let Term::Reference(slot) = inner {
+            return self.project(path, *slot, key, frame, depth);
+        }
+        Ok(UNKNOWN)
+    }
+
     pub(super) fn method(
         &mut self,
         path: &str,

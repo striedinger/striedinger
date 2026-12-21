@@ -523,11 +523,11 @@ fn analyze<'a>(
                     },
                 )?;
                 let mut budget = 1_000_000;
+                sites.connect_props(&index, &mut budget)?;
                 sites.establish(&index, &mut budget)?;
                 if application.is_some_and(|p| p.closed_collections) {
                     sites.connect_arrays(&index, &mut budget)?;
                 }
-                sites.connect_props(&index, &mut budget)?;
                 let mut startup = if application.is_some() {
                     sites.startup(&index, &mut budget, &result.dependencies, runtime.react)?
                 } else {

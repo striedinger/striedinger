@@ -96,6 +96,13 @@ fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
     stable(sem.scoping(), f.id.as_ref()?)
 }
 
+impl Forwarded {
+    pub(super) fn callers(&self, slot: u32) -> Option<&[(String, Range)]> {
+        let inputs = self.inputs.get(&slot)?;
+        (!inputs.blocked && !inputs.callers.is_empty()).then_some(&inputs.callers)
+    }
+}
+
 impl Bindings {
     pub(super) fn forwarded(&mut self, sem: &Semantic<'_>) {
         if !self
@@ -217,7 +224,12 @@ impl Sites {
     ) -> Result<(), String> {
         let mut table = BTreeMap::<(&str, u32), Inputs>::new();
         for (path, m) in &self.modules {
-            for &slot in m.forwarded.uses.values() {
+            for &slot in m
+                .forwarded
+                .uses
+                .values()
+                .chain(m.defs.props.values().map(|(s, _)| s))
+            {
                 table.entry((path, slot)).or_default();
             }
         }

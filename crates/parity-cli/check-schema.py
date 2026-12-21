@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v8":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v9":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -486,15 +486,15 @@ with tempfile.TemporaryDirectory() as temp:
         if not writes or set(writes) != {write["output"]} or write["selection"]["operation"] != case[0]:
             raise RuntimeError((case, writes, write))
         if start in ("null", "undefined"):
-            status = "UNSUPPORTED" if writes[0] in ("null", "undefined") else "MODEL_CHECKED"
+            status = "UNSUPPORTED" if writes[0] == start else "VIOLATED" if writes[0] in ("null", "undefined") else "MODEL_CHECKED"
         else:
             status = "MODEL_CHECKED" if start == writes[0] else "VIOLATED"
         if check["status"] != status:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v8 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v8"
+        raise RuntimeError("v9 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v9"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -800,3 +800,108 @@ console.log(JSON.stringify([calls,typeof f,m.type===f,ref.render===f,typeof Reac
             (copy / name).write_bytes((react / name).read_bytes())
         else:
             combined.validate(json.loads(run.stdout))
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    app = root / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    source = app / "state.tsx"
+    source.write_text("""
+        import {useState} from 'react';
+        export function F(x:number) {
+            const [,send]=useState(null); send(x);send(null);
+            let n=0; n+=x; n=1;
+        }
+        export function C({value}) {const [,send]=useState(0);send(value)}
+        export const view=<C value={1}/>;
+    """)
+    command = [cli, "verify", "--root", app, "--application", "--closed-jsx"]
+    path = root / "observations.json"
+    schema = json.loads((directory / "state-trace.schema.json").read_text())
+    Draft202012Validator.check_schema(schema)
+    traces = Draft202012Validator(schema)
+
+    def observations(data=None):
+        args = command.copy()
+        if data is not None:
+            path.write_text(json.dumps(data))
+            args.extend(["--state-trace", path])
+        p = subprocess.run(args, timeout=30, capture_output=True)
+        r = json.loads(p.stdout)
+        combined.validate(r)
+        if p.returncode != 2 or r["status"] == "MODEL_CHECKED":
+            raise RuntimeError("trace upgraded the static verdict")
+        return r
+
+    report = observations()
+    rows = sorted((q for q in report["project"]["modules"]["state.js"]["checks"]
+                   if "state" in q), key=lambda q:q["span"])
+    if len(rows)!=3 or report["coverage"]["transitions"]["total"]!=5:
+        raise RuntimeError(rows)
+    for obj, key, invalid in [(report,"semantic_model","compiled-application-contracts-v8"),
+                              (report["policy"],"closed_jsx",False),
+                              (rows[0]["state"]["transitions"][0],"status","PRESERVES")]:
+        saved=obj[key]
+        obj[key]=invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"invalid transition evidence accepted for {key}")
+        obj[key]=saved
+
+    def run_trace(row,initial,kinds):
+        return dict(module="state.js", site=row["span"], initial=initial,
+                    writes=[dict(span=row["state"]["transitions"][i]["span"],output=kind)
+                            for i,kind in kinds])
+
+    template=dict(binding=report["state_binding"],runs=[
+        run_trace(rows[0],"null",[(0,"string"),(1,"null"),(0,"string")]),
+        run_trace(rows[1],"number",[(0,"number"),(1,"number")])])
+    traces.validate(template)
+    checked = observations(template)
+    if (checked["state_trace"]["status"]!="TESTED_ONLY" or checked["state_trace"]["writes"]!=5
+            or checked["state_trace"]["distinct_writes"]!=4 or checked["project"]!=report["project"]
+            or checked["coverage"]!=report["coverage"] or checked["status"]!=report["status"]):
+        raise RuntimeError(checked["state_trace"])
+    for engine in ("node", "bun"):
+        harness = """
+            const observed = [];
+            for (const x of [0, -0, NaN, Infinity, false, null, undefined, "a", ""]) {
+                let n = 0;
+                n += x;
+                const first = typeof n;
+                n = 1;
+                observed.push([first, typeof n]);
+            }
+            console.log(JSON.stringify(observed));
+        """
+        runtime = subprocess.run([engine, "-e", harness], check=True, timeout=10, capture_output=True)
+        samples = json.loads(runtime.stdout)
+        observed = dict(binding=report["state_binding"], runs=[
+            run_trace(rows[1], "number", list(enumerate(pair))) for pair in samples])
+        replay = observations(observed)["state_trace"]
+        if (replay["status"], replay["violations"], replay["conflicts"], replay["writes"]) != ("VIOLATED", 2, 0, 18):
+            raise RuntimeError((engine, replay))
+
+    changed = dict(template, runs=[template["runs"][0], run_trace(rows[0], "null", [(0, "number")])])
+    replay = observations(changed)["state_trace"]
+    if replay["status"] != "VIOLATED" or replay["first_failure"]["run"] != 1:
+        raise RuntimeError(replay)
+
+    for index, kind, expected in [(0,"boolean","VIOLATED"),(1,"string","INCONCLUSIVE")]:
+        changed=json.loads(json.dumps(template))
+        changed["runs"][index]["writes"][-1]["output"]=kind
+        trace=observations(changed)["state_trace"]
+        if trace["status"]!=expected or trace["first_failure"]["run"]!=index:
+            raise RuntimeError(trace)
+    for change in [
+        dict(binding="0"*64), dict(runs=[]), dict(approved=True),
+        dict(runs=[run_trace(rows[1],"number",[(0,"unknown")])]),
+        dict(runs=[run_trace(rows[1],"number",[])]),
+        dict(runs=[dict(template["runs"][0],site=rows[1]["span"],initial="number")]),
+    ]:
+        if "state_trace" in observations(dict(template,**change)):
+            raise RuntimeError(change)
+    source.write_text(source.read_text()+"\n")
+    if "state_trace" in observations(template):
+        raise RuntimeError("stale observations accepted")

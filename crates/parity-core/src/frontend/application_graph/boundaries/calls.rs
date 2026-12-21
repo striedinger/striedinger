@@ -249,6 +249,8 @@ impl Bindings {
                             };
                             if name == "useState" {
                                 self.extra.push(state::hook(sem, call));
+                            } else if name == "useOptimistic" {
+                                self.extra.push(state::optimistic(sem, call));
                             } else if kind == "loader" {
                                 if let Some(loader) = framework::loader(sem, call, next) {
                                     if let Some(slot) = framework::binding(sem, call) {
@@ -290,7 +292,7 @@ impl Bindings {
         self.functions
             .insert(slot, (bytes(span), Signature::lower(sem, params)));
     }
-    fn scan(&mut self, sem: &Semantic<'_>, record: &ModuleRecord<'_>) {
+    fn exported_bindings(&mut self, sem: &Semantic<'_>, record: &ModuleRecord<'_>) {
         let scope = sem.scoping();
         for entry in &record.local_export_entries {
             let ExportLocalName::Name(local) = &entry.local_name else {
@@ -308,6 +310,11 @@ impl Bindings {
                 .insert(export.to_owned(), scope.symbol_span(symbol).start);
         }
         self.effects.exports.extend(self.exports.values().copied());
+    }
+
+    fn scan(&mut self, sem: &Semantic<'_>, record: &ModuleRecord<'_>) {
+        let scope = sem.scoping();
+        self.exported_bindings(sem, record);
         for node in sem.nodes().iter() {
             match node.kind() {
                 AstKind::ImportDeclaration(d) if d.phase.is_none() && d.with_clause.is_none() => {
@@ -335,6 +342,7 @@ impl Bindings {
                 AstKind::Function(f) if f.is_declaration() && !f.generator => {
                     if let Some(slot) = f.id.as_ref().and_then(|id| stable(scope, id)) {
                         self.function(sem, slot, f.span, &f.params);
+                        self.prop_parameters(sem, slot, &f.params);
                         if !f.r#async {
                             self.summary(
                                 sem,
@@ -384,6 +392,12 @@ impl Bindings {
                     if let Some(site) = Call::lower(sem, c, self.profile.is_some()) {
                         if self.profile.is_some() {
                             self.effects.call(sem, c, &site);
+                            if site.jsx
+                                && matches!(site.target, Target::Slot(_))
+                                && site.plain_config()
+                            {
+                                self.prop_values(sem, c);
+                            }
                         }
                         self.calls.push(site);
                     }
@@ -622,15 +636,21 @@ impl Sites {
     ) -> Result<Vec<Check>, String> {
         let mut out = self.modules[path].extra.clone();
         for check in &mut out {
+            if check.reason == "unsupported_state_protocol" {
+                continue;
+            }
             if let Some(mut state) = check.state.take() {
-                if !state.refine(|query, prior, trace| {
+                state.refine(|query, prior, trace| {
                     self.evaluate_kind(path, query, prior, index, budget, trace)
-                })? {
-                    continue;
-                }
+                })?;
                 if check.kind == "hook_state" {
+                    let prior = if state.initial_empty.is_some() {
+                        "unknown"
+                    } else {
+                        state.invariant
+                    };
                     *check = state.link(check, |span, trace| {
-                        self.dispatch(path, span, index, budget, trace)
+                        self.dispatch(path, span, prior, index, budget, trace)
                     })?;
                 } else {
                     let [a, b] = check.span.ok_or("missing state range")?;

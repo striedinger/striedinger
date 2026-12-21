@@ -71,6 +71,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let certificate = certificate::options(combined, &mut rest);
+    let trace = compiled::trace_option(combined, &mut rest)?;
     let reducers = parse_reducers(combined, &mut rest)?;
     let opts = super::flags(rest, false)?;
     let flags = parse_flags(&opts.rest, report)?;
@@ -125,6 +126,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         if combined {
             compiled::reducers(&tree, &emitted, &reducers, request.flags.intrinsics, report);
             compiled::combine(&project, report);
+            compiled::transitions(&project, trace, report)?;
             if let Some((path, check)) = certificate {
                 certificate::audit(path, check, report)?;
             }
