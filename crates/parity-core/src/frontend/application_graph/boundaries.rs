@@ -1,5 +1,7 @@
 mod dependency;
 pub use dependency::Dependency;
+mod runtime;
+pub use runtime::{ApplicationRuntime, ReactRuntime};
 mod calls;
 mod framework;
 mod guards;
@@ -25,6 +27,8 @@ pub struct CompiledProject<'a> {
     packages: packages::Packages,
     #[serde(skip_serializing_if = "dependency::Registry::empty")]
     dependencies: dependency::Registry,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    react_runtime: Option<ReactRuntime>,
     modules: BTreeMap<String, BoundaryModule>,
 }
 
@@ -240,7 +244,14 @@ pub fn check_boundaries<'a>(
     files: &Files<'a>,
     manifests: &BTreeMap<String, &str>,
 ) -> Result<CompiledProject<'a>, String> {
-    analyze(config, files, manifests, None, &[], None)
+    analyze(
+        config,
+        files,
+        manifests,
+        None,
+        ApplicationRuntime::default(),
+        None,
+    )
 }
 
 #[doc = "# Errors
@@ -355,6 +366,32 @@ pub fn check_application_dependencies<'a>(
     policy: ApplicationPolicy,
     dependencies: &[Dependency],
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_runtime(
+        config,
+        files,
+        manifests,
+        root,
+        options,
+        policy,
+        ApplicationRuntime {
+            dependencies,
+            react: None,
+        },
+    )
+}
+
+#[doc = "# Errors
+Requires matching dependency and framework pins, approved production inputs and the explicit framework startup contract when supplying a React snapshot."]
+pub fn check_application_runtime<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    options: ApplicationOptions,
+    policy: ApplicationPolicy,
+    runtime: ApplicationRuntime<'_>,
+) -> Result<CompiledProject<'a>, String> {
+    let dependencies = runtime.dependencies;
     if !(dependencies.is_empty() || options.standard_globals && options.standard_collections) {
         return Err("dependency startup requires standard globals and collections".into());
     }
@@ -383,13 +420,21 @@ pub fn check_application_dependencies<'a>(
     if startup != StartupPolicy::Closed && !profile.react {
         return Err("framework startup requires react 19.3.1 in root dependencies".into());
     }
+    if let Some(snapshot) = runtime.react
+        && (startup == StartupPolicy::Closed || snapshot.needs_next() && !profile.next)
+    {
+        return Err(
+            "runtime registrations require framework startup and matching root dependency pins"
+                .into(),
+        );
+    }
     profile.startup = startup;
     profile.react_events = react_events;
     profile.standard_globals = standard_globals;
     profile.browser_globals = browser_globals;
     profile.closed_jsx = closed_jsx;
     profile.standard_collections = standard_collections;
-    analyze(config, files, manifests, Some(profile), dependencies, root)
+    analyze(config, files, manifests, Some(profile), runtime, root)
 }
 
 fn sources<'a>(result: &mut CompiledProject<'a>, files: &Files<'a>) -> Result<(), String> {
@@ -425,7 +470,7 @@ fn analyze<'a>(
     files: &Files<'a>,
     manifests: &BTreeMap<String, &str>,
     application: Option<framework::Profile>,
-    dependencies: &[Dependency],
+    runtime: ApplicationRuntime<'_>,
     root_manifest: Option<&str>,
 ) -> Result<CompiledProject<'a>, String> {
     let (aliases, source_extensions, inherited) = options(config)?;
@@ -435,8 +480,9 @@ fn analyze<'a>(
     let mut result = CompiledProject {
         sources: BTreeMap::new(),
         packages: packages::Packages::new(manifests)?,
+        react_runtime: runtime.react.cloned(),
         dependencies: dependency::Registry::build(
-            dependencies,
+            runtime.dependencies,
             manifests,
             root_manifest,
             &aliases,
@@ -483,7 +529,7 @@ fn analyze<'a>(
                 }
                 sites.connect_props(&index, &mut budget)?;
                 let mut startup = if application.is_some() {
-                    sites.startup(&index, &mut budget, &result.dependencies)?
+                    sites.startup(&index, &mut budget, &result.dependencies, runtime.react)?
                 } else {
                     BTreeMap::new()
                 };

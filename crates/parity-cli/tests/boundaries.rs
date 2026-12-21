@@ -2342,7 +2342,7 @@ fn large_startup_certificates_preserve_every_static_request() {
     let proof = &result["proof_artifacts"][0];
     assert_eq!(proof["edges"], 1025, "{}", result["diagnostic"]);
     assert_eq!(proof["axioms"], serde_json::json!([]));
-    for file in ["b", "c", "d"] {
+    for file in ["b", "c", "d", "e", "f", "g", "h"] {
         fs::write(
             dir.path().join(format!("app/{file}.ts")),
             "import './leaf';\n".repeat(1024),
@@ -2354,4 +2354,96 @@ fn large_startup_certificates_preserve_every_static_request() {
     let blocked = run(dir.path(), &oversized, 2);
     assert_eq!(blocked["status"], "INCONCLUSIVE");
     assert!(!dir.path().join("huge.lean").exists());
+}
+
+#[test]
+fn startup_tracks_primitive_kinds_and_deferred_class_bodies() {
+    use std::fmt::Write;
+    let mut expansion = String::from("const s0='a';");
+    for i in 0..17 {
+        write!(expansion, "const s{}=s{i}+s{i};", i + 1).unwrap();
+    }
+    let dir = tree(&[
+        (
+            "app/paths.ts",
+            "const base='/a';export const path=`${base}/${2**4}`+'end'",
+        ),
+        (
+            "app/object.ts",
+            "const obj={toString(){throw 1}};export const n=`${obj}`",
+        ),
+        (
+            "app/add.ts",
+            "const obj={valueOf(){throw 1}};export const n=''+obj",
+        ),
+        ("app/overflow.ts", &expansion),
+        ("app/math.ts", "const k=2**5;export const n=(k*3-5)/0>>>1;"),
+        (
+            "app/literals.ts",
+            "export const x={matches(){bad()},pattern:/foo+/gu};class C { x=bad(); run(){bad()} } export const ctor=C;",
+        ),
+        (
+            "app/stdlib.ts",
+            "export class E extends Error { constructor(){super(bad())} } export const x=new Map([[BigInt(42),1],[{},2]]);",
+        ),
+        (
+            "app/web.ts",
+            "const s='a'; export const x=[new TextEncoder().encode(s),new TextDecoder()];",
+        ),
+        ("app/big.ts", "export const n=1n+1;"),
+        (
+            "app/mixed.ts",
+            "const x={valueOf(){throw 1}}; export const n=x*1;",
+        ),
+        ("app/tdz.ts", "export const n=k+1;const k=2;"),
+        ("app/static.ts", "export class C {static x=bad()}"),
+        ("app/block.ts", "export class C {static {bad()}}"),
+        ("app/key.ts", "export class C {[bad()](){}}"),
+        ("app/key2.ts", "export const x = {[bad()](){}}"),
+        ("app/base.ts", "export class C extends (bad()) {}"),
+        (
+            "app/error.ts",
+            "const Error=()=>0;export class C extends Error {}",
+        ),
+        ("app/sparse.ts", "export const m=new Map([[1,,]]);"),
+        ("app/pair.ts", "export const m=new Map([1]);"),
+        (
+            "app/override.ts",
+            "class Map {constructor(){bad()}}export const m=new Map([[1,2]]);",
+        ),
+        ("app/fraction.ts", "export const n=BigInt(1.5);"),
+        ("app/huge.ts", "export const n=BigInt(1e400);"),
+        ("app/label.ts", "export const x=new TextDecoder('bad');"),
+        (
+            "app/unknown.ts",
+            "export const x=new TextEncoder().encode({toString(){throw 1}});",
+        ),
+    ]);
+    for flags in [
+        vec![],
+        vec!["--browser-globals"],
+        vec!["--standard-globals"],
+        vec!["--standard-globals", "--browser-globals"],
+    ] {
+        let mut args = vec!["--application"];
+        args.extend(&flags);
+        args.push("--require-initialization");
+        let result = run(dir.path(), &args, 2);
+        let modules = result["project"]["modules"].as_object().unwrap();
+        assert_eq!(modules.len(), 24);
+        for (name, m) in modules {
+            let safe = match name.as_str() {
+                "paths.js" | "math.js" | "literals.js" => true,
+                "stdlib.js" => flags.contains(&"--standard-globals"),
+                "web.js" => flags.len() == 2,
+                _ => false,
+            };
+            assert_eq!(
+                m["initialization"]["closure"] == "MODEL_CHECKED",
+                safe,
+                "{name} {flags:?} {}",
+                m["initialization"]
+            );
+        }
+    }
 }

@@ -4,6 +4,30 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Startup expressions and production React in v8
+
+Use the v7 dependency profile below, keeping deferred loaders enabled, to compare startup on the same 2,745 emitted modules. With the pinned packages installed, run the following from the repository root.
+
+```sh
+python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-runtime 3 \
+  packages/ui/node_modules/cnfast --react-runtime apps/web/node_modules/next/dist/compiled/react
+```
+
+Compare `linked_deferred` and `registrations`. To check the npm distribution independently, change the output directory and pass `apps/web/node_modules/react` instead. Establish which distribution and conditions your build actually selects before relying on either [runtime profile](../docs/application-contracts.md#check-react-registrations-at-startup).
+
+| Engine and inputs                 |   Median |           Range | Local startup | Closed startup |
+| --------------------------------- | -------: | --------------: | ------------: | -------------: |
+| v7 at `ccdbd65`                   | 7,880 ms |  5,217–9,620 ms |         2,371 |          1,732 |
+| v8 with the same inputs           | 6,020 ms |  5,678–7,568 ms |         2,462 |          1,893 |
+| v8 plus React 19.3.1              | 6,582 ms | 5,703–18,681 ms |         2,501 |          2,079 |
+| v8 plus Next 16.5.0 bundled React | 7,507 ms |  6,885–7,685 ms |         2,501 |          2,079 |
+
+Each release CLI ran three times in rotating order with potentially warm filesystem caches on shared x86-64 Linux, Intel Xeon Platinum 8573C, four-CPU quota, Rust 1.100.1, TypeScript 7.0.2 and Z3 5.5.0. Times include compilation of the input and JSON output. The overlapping ranges do not establish a speed gain.
+
+The language rules closed 161 more graphs. Either runtime snapshot closed a further 186, with identical module evidence across the two builds. The 40 registrations included 33 calls to `cache`, six to `createContext` and one to `memo`. The remaining 666 graphs include 216 with multiple blockers. The individually checked sites stayed at 22,179 of 23,662 with one SVG state violation. The scalar checker still covered one of 2,753 files.
+
+Lean 4.36.0 ran separately. The Next certificate checks kind preservation at 1,981 accepted sites and acyclicity for 5,565 static edges, including 1,310 assumed host edges and one checked package edge. Replaying with the npm snapshot instead failed the binding check. The kernel trusts the supplied tables as data. Their extraction, the selected runtime and future callback behavior remain outside the proof.
+
 ### Dependency startup in v7
 
 The [dependency checker](../docs/application-contracts.md#check-a-package-entry-without-executing-it) processed the same 2,745 emitted modules and 23,662 application sites as the baseline. We used the v6 deferred loader profile below, then supplied the cnfast 0.2.0 ESM entry from the tarball matching the repository's pnpm lockfile integrity value. Its entry SHA-256 was `04f9da6c9fa347ad918199a5f43a7894a1babf73c9d9a4ad61503f49cdd93ed1`. With that release installed, run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-deps 3 packages/ui/node_modules/cnfast` and compare the last two profiles.

@@ -157,7 +157,7 @@ impl Tables {
                 return Err("unmatched external edge".into());
             }
         }
-        if tables.edges.len() > 4096 || tables.cells.len() > 1024 {
+        if tables.edges.len() > 8192 || tables.cells.len() > 1024 {
             return Err("application certificate table limit exceeded".into());
         }
         Ok(tables)

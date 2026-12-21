@@ -1,5 +1,5 @@
 use super::{Json, json};
-use parity_core::Dependency;
+use parity_core::{Dependency, ReactRuntime};
 use std::{fs, io::Read, path::Path};
 
 fn read(root: &Path, path: &str) -> Result<String, String> {
@@ -46,10 +46,42 @@ pub(super) fn inputs(combined: bool, rest: &mut &[String]) -> Result<Vec<Depende
 }
 
 pub(super) fn policy(report: &mut Json) {
-    report["semantic_model"] = json!("compiled-application-contracts-v7");
     report["policy"]["dependency_startup"] = json!(true);
     report["assumptions"].as_array_mut().expect("array").push(json!("Each supplied dependency snapshot is the unique runtime binding for its declared owners under import and default conditions. No nested remapping, plugins, alternate resolutions, transformations or concurrent filesystem changes. Standard unmodified ECMAScript intrinsics including typed arrays, map insertion, regular expressions, Error construction without stack hooks, and pristine Function and Object prototypes. Sufficient allocation and stack resources."));
     report["limitations"].as_array_mut().expect("array").push(json!("Dependency analysis covers only self-contained ESM entry initialization, named export presence and listed unary closure factories. No verification of deferred bodies, runtime version selection or package provenance."));
     report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Dependency manifest and snapshot selection, Oxc syntax and binding resolution, eager evaluation and fresh allocation analysis"));
     report["resource_budget"]["dependency_startup"] = json!({"packages":16,"file_bytes":65536,"syntax_cost":32768,"expressions_per_package":65536,"depth":32,"iterations_per_summary":65536,"typed_elements_per_summary":65536});
+}
+
+pub(super) fn runtime(
+    combined: bool,
+    rest: &mut &[String],
+) -> Result<Option<ReactRuntime>, String> {
+    if combined
+        && let [flag, path, tail @ ..] = *rest
+        && flag == "--react-runtime"
+        && !path.is_empty()
+        && !path.starts_with("--")
+    {
+        *rest = tail;
+        let root = Path::new(path).canonicalize().map_err(|e| e.to_string())?;
+        let [manifest, client, server, default_body, server_body] =
+            ReactRuntime::FILES.map(|f| read(&root, f));
+        return ReactRuntime::inspect([
+            &manifest?,
+            &client?,
+            &server?,
+            &default_body?,
+            &server_body?,
+        ])
+        .map(Some);
+    }
+    Ok(None)
+}
+
+pub(super) fn runtime_policy(report: &mut Json) {
+    report["policy"]["react_runtime"] = json!(true);
+    report["assumptions"].as_array_mut().expect("array").push(json!("The supplied production React distribution supplies the direct registration bindings unchanged. Its CommonJS wrappers, captured bindings and exports are initialized and stable. A client-only registration requires an emitted use client directive and the default production entry. Shared registrations must pass both default and react-server checks. Other host contracts remain client-only."));
+    report["limitations"].as_array_mut().expect("array").push(json!("Checks registration only. No claim about subsequent function invocation, cache keys, cache lifetime, server rendering or actual bundler selection."));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Audited production manifest and wrapper hashes, CommonJS export identity, Oxc binding and eager body analysis"));
 }
