@@ -9,13 +9,69 @@ jq '{status, phases, coverage, blockers: .inventory.blockers}' report.json
 
 The command checks every supported runtime export for normal return, follows imports and JSX inputs, and checks selected state updates. No function name or input domain is required. The [scalar domain](correctness.md#choose-the-contract) applies to exported functions. The site checks use facts about the actual expressions passed by callers.
 
-**An incomplete result blocks approval.** The current web snapshot produces exit 1. One state slot starts with an imported string and is later cleared to null. The application explicitly permits this, but the selected policy only allows an empty value when the slot started empty. Other obligations remain open. Inspect the individual checks to find a useful next requirement or unsupported language construct.
+**An incomplete result blocks approval.** The current web snapshot produces exit 1. The SVG preview starts with an imported string and can be cleared to null. The image metadata tool declares an uninitialized binding and assigns null on an error path. Both conflict with the selected empty-value policy. Neither finding alone establishes an application bug. Other obligations remain open. Inspect the individual checks to find a useful next requirement or unsupported language construct.
 
 ```sh
 jq '.project.modules | to_entries[] | .key as $module |
     .value.checks[] | select(.status != "MODEL_CHECKED") |
     {module: $module, kind, reason, span, provider, state}' report.json
 ```
+
+## Check state transitions
+
+Start with `coverage.transitions`. A **site** is an indexed mutable binding or hook. Each row in `state.transitions` represents one potential write, setter use or optimistic rebase. A single setter use can lead to several dispatch targets. A read-only hook can have no writes. `unmapped_sites` counts sites for which the checker could not build a state table. Zero unmapped sites says nothing about code outside the inventory.
+
+```sh
+jq '.coverage.transitions' report.json
+jq '.project.modules | to_entries[] | .key as $module |
+    .value.checks[] | select(.state) | .span as $site |
+    .state.transitions[] | select(.status != "PRESERVES") |
+    {module: $module, site: $site, span, operation, input_span, output, reason}' report.json
+```
+
+Read ranges as half-open UTF-8 byte offsets in the emitted module. The site identifies the declarator or hook call. The write span identifies the binding reference or rebase, and `input_span` identifies the input expression when available. These ranges can move after recompilation.
+
+The invariant allows one nonempty payload kind and, only for a slot that starts empty, its original empty kind. For example, `let x; x = source(); x = null` breaks this policy even if the kind returned by `source()` is unknown. No possible nonempty payload turns `null` into the original `undefined`. A deliberately nullable application can need a different contract.
+
+| Transition    | Meaning                                                                                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRESERVES`   | Under the candidate invariant, this completed write retains the payload kind or restores the original empty kind. Another write can still block the site. |
+| `VIOLATED`    | A modeled outcome conflicts with the policy. This is a static rejection. Reachability remains a separate question.                                        |
+| `UNSUPPORTED` | Evidence is missing. Inspect `reason` and any nested `dispatch` records.                                                                                  |
+
+Only `MODEL_CHECKED` **sites** establish the invariant. The analysis considers arbitrary finite sequences of the recorded normal write outcomes. It does not establish that writes complete, occur in a particular order, preserve object fields or meet the application's business requirements. For example, [numeric multiplication](https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator) in `total += x * y` can produce a number or BigInt. If `total` is numeric Number state, a BigInt result makes addition throw. A completed assignment still stores a Number. In contrast, `total += x` can store a string.
+
+Parity checks supported synchronous lazy initializers and inline, named and forwarded updaters by joining modeled normal exits. An updater receives the prior kind only when established. Conflicting exits, unsupported control flow, escaped setters and unknown input values can leave the site open. The checker indexes simple single-argument [useOptimistic](https://react.dev/reference/react/useOptimistic) calls and their rebase points without inferring a scheduling or reconciliation guarantee. Other hook shapes and dynamic access can prevent indexing.
+
+### Replay completed writes
+
+Supply ordered observations from a trusted harness with [the trace schema](../state-trace.schema.json). For example, a run for a slot initialized to null and reset after a numeric write has this shape. Replace the binding and ranges with the values from your report.
+
+```json
+{
+  "binding": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "runs": [
+    {
+      "module": "picker.js",
+      "site": [80, 94],
+      "initial": "null",
+      "writes": [
+        { "span": [143, 149], "output": "number" },
+        { "span": [202, 208], "output": "null" }
+      ]
+    }
+  ]
+}
+```
+
+```sh
+parity verify --root apps/web --application --packages packages --state-trace trace.json > replay.json
+jq '{status, diagnostic, state_trace}' replay.json
+```
+
+Copy `state_binding` from a fresh report with the same input roots and flags. It binds the compiler, snapshots, policy, assumptions and project evidence. The digest cannot authenticate who recorded the observations. Each run describes one site. Report the **stored kind after an update**, including any updater call. Use the indexed root setter span for a forwarded write. All runs for a site must agree on its initial kind and share one payload policy. The CLI reads up to 8 MiB, 8,192 nonempty runs and 65,536 writes in total. It rejects stale bindings, unknown kinds, ambiguous locations and writes from another site.
+
+The monitor checks the supplied sequence without executing application code. A compatible observation yields `state_trace.status = TESTED_ONLY` and leaves static coverage unchanged. A kind outside the policy yields `VIOLATED` in the trace. A conflict with static evidence or a missing payload leaves the trace `INCONCLUSIVE`. Inspect the first failure's zero-based run and write indices. Failed or invalid observations block approval and certificate generation. A prior static violation remains visible. Omitted writes, instrument accuracy, exceptions, concurrency and whether React commits the requested update are outside this check.
 
 ## Check startup across imports
 
@@ -138,14 +194,16 @@ jq '{status, phases, proof_artifacts}' "$out/replay.json"
 lean "$out/app.lean"
 ```
 
-The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover two finite tables. Only nonempty tables generate theorems.
+The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover four finite tables. Only nonempty tables generate theorems.
 
 - `preservation` covers all finite sequences of recorded writes to an accepted cell. A row consists of a payload kind, optional empty kind, initial kind and set of possible completed writes including dispatched writes. Zero means unknown, one means undefined and two means null. Distinct payloads have distinct codes above two. Identical rows share a proof. `state_sites` counts covered sites before deduplication.
+- `conditionalDomains` covers `conditional_sites` in the open table. Fill in the missing initial and payload kinds and any remaining write kinds. The completed table passes exactly when its layout is valid and every reachable abstract state is accepted. This theorem does not supply the missing facts.
+- `incompatible` checks the rejected rows counted by `incompatible_sites`. When a payload is missing it also checks that every possible nonempty payload fails.
 - `initialization` proves that no nonempty path in the accepted static edge table returns to its starting rank. Isolated modules contribute no edges. This theorem alone says nothing about whether evaluating an initializer will throw.
 
-The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 8,192 edges and 1 MiB of script. Beyond 1,024 edges, Lean checks batches of 512 and proves their concatenation satisfies the same decreasing-rank predicate. The theorem covers the entire accepted edge table, including paths crossing batches. `dependency_edges` counts edges to source-checked leaves. The evaluator and its extraction of the edge table remain trusted. An empty pair of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
+The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 8,192 edges and 1 MiB of script. Beyond 1,024 edges, Lean checks batches of 512 and proves their concatenation satisfies the same decreasing-rank predicate. The theorem covers the entire accepted edge table, including paths crossing batches. `dependency_edges` counts edges to source-checked leaves. The evaluator and its extraction of the edge table remain trusted. An entirely empty set of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
 
-A certificate can accompany an incomplete or violated report. It excludes unresolved and violated sites, source translation, extraction of the tables, scalar obligations, reducer graphs and the completeness of the inventory. Those remain separate responsibilities. CI must check the intended policy and the overall exit code even when an artifact exists.
+A certificate can accompany an incomplete or violated report. Only the preservation theorem grants state credit. The certificate excludes source translation, extraction of the tables, scalar obligations, reducer graphs and the completeness of the inventory. Those remain separate responsibilities. CI must check the intended policy and the overall exit code even when an artifact exists.
 
 ## Require a property that spans multiple calls
 
@@ -259,10 +317,10 @@ jq '.project.modules[].checks[] | select(.state.sources) | {status, span, state}
 Under that assumption, both normal returns produce a number. Changing **both** exits to return strings violates the numeric slot policy. Changing just one leaves an unresolved join. The analysis does not use the parameter annotation, prove the range of the value or require either branch to be reachable.
 
 - **Definitions and calls.** The compiler records stable symbols, links named bindings through ESM exports, substitutes the actual arguments of direct synchronous calls and joins all modeled normal exits. Omitted arguments are undefined. Branches can return or throw. The checker includes returns from loops, switch arms and try/catch blocks. It conservatively considers loop and switch fallthrough possible. Implicit function fallthrough, generators, finally clauses and unknown or conflicting return kinds block the summary.
-- **Guards and awaiting.** A strict `typeof` guard on a stable parameter or constant can establish a string, number, Boolean or BigInt on the selected branch or after an early exit. A direct awaited helper can supply a primitive when every modeled normal exit agrees. A bare async call cannot supply its fulfilled value. Object and array results remain open across await because [thenable assimilation](https://tc39.es/ecma262/#sec-await) can replace them. There is no guarantee about scheduling, rejection or progress. The same expression analysis runs inside supported setter callbacks, with evidence in the state slot's `sources`. Directly invoked private function declarations can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
-- **State dependencies.** Zero-argument inline initializers with a single return and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. Each round can read only earlier facts. A cycle without independent evidence stays open. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
+- **Guards and awaiting.** A strict literal comparison, agreeing Boolean alternatives or a strict `typeof` guard on a stable parameter or constant can establish a string, number, Boolean or BigInt on the selected branch or after an early exit. Under `--standard-globals`, a positive test by the unshadowed `Number.isFinite`, `Number.isInteger`, `Number.isSafeInteger` or `Number.isNaN` also establishes a number. A direct awaited helper can supply a primitive when every modeled normal exit agrees. A bare async call cannot supply its fulfilled value. Object and array results remain open across await because [thenable assimilation](https://tc39.es/ecma262/#sec-await) can replace them. There is no guarantee about scheduling, rejection or progress. The same expression analysis runs inside supported setter callbacks, with evidence in the state slot's `sources`. Directly invoked private function declarations, constant arrows and anonymous function expressions can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
+- **State dependencies.** Zero-argument synchronous inline initializers with consistent normal exits and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. Each round can read only earlier facts. A cycle without independent evidence stays open. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
 - **Host assumptions.** The existing standard-prototype contract covers selected operations on established primitive receivers, such as string trimming. The separate `--standard-globals` contract assumes the [recognized unshadowed bindings and members](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lower.rs) have their standard meaning, including [Math](https://tc39.es/ecma262/#sec-math-object), [Number](https://tc39.es/ecma262/#sec-number-objects), BigInt, Date, Array and Object operations. Do not enable it in a host that intercepts or replaces these operations. The checker uses the normal result kind only. For example, this says nothing about when a BigInt conversion throws, whether a number is finite or whether two calls to `Date.now` agree.
-- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state`, `guard`, `async_return`, `global`, `collection`, `browser`, `allocation` or `field`. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
+- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state`, `guard`, `async_return`, `global`, `collection`, `browser`, `allocation` or `field`, plus `prop` for closed JSX inputs. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
 
 ### Follow records, arrays and forwarded props
 
@@ -270,14 +328,16 @@ For `const a = { count: 1 }; const b = a; const { count } = b; setCount(count)`,
 
 Additional assumptions are independent. Enable only contracts that hold across the selected app and workspace packages.
 
-| Option                   | What the check may use                                                                                                                                                              | What would invalidate it                                                                   |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `--standard-globals`     | Standard constructor results such as Map, Set, typed arrays, dates, promises, buffers and regular expressions, plus selected constants and shallow freezing                         | Replaced global bindings, intercepted operations or modified intrinsic behavior            |
-| `--standard-collections` | [Selected array method results](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/operations.rs) on established arrays, including an updater's previous state | Own method overrides, exotic species or callbacks changing these assumptions               |
-| `--browser-globals`      | Browser result kinds including [numeric timer handles](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers), URL, Blob and Worker                            | Node timer objects, replaced or shadowed globals, host interception                        |
-| `--closed-jsx`           | Caller ranges in `callers` can justify `forwarded_host_content` on a non-void host such as `<div {...props} />`                                                                     | Any unenumerated consumer, injected or cloned props, or changes to props before the spread |
+| Option                   | What the check may use                                                                                                                                                                                                                                    | What would invalidate it                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--standard-globals`     | Standard constructor results such as Map, Set, typed arrays, dates, promises, buffers and regular expressions, plus selected constants and shallow freezing                                                                                               | Replaced global bindings, intercepted operations or modified intrinsic behavior                                  |
+| `--standard-collections` | [Selected array method results](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/operations.rs) on established arrays, plus string iteration, Map and Set sizes, typed array length and byte metadata, and ArrayBuffer byte length | Shadowed getters, custom iterators, own method overrides, exotic species or callbacks changing these assumptions |
+| `--browser-globals`      | Browser result kinds including [numeric timer handles](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers), URL, Blob and Worker                                                                                                  | Node timer objects, replaced or shadowed globals, host interception                                              |
+| `--closed-jsx`           | Consistent direct JSX inputs can establish a destructured prop kind. Caller ranges in `callers` can justify `forwarded_host_content` on a non-void host such as `<div {...props} />`                                                                      | Any unenumerated consumer, injected or cloned props, or changes to props before the spread                       |
 
-For the last rule, Parity requires a synchronous function declaration with one simple props parameter used only in the spread, at least one direct caller and at most 128. Each caller must supply a plain configuration. A raw HTML or `is` key, unknown spread, visible escape or dynamic access blocks credit. Consumers outside the analyzed graph remain a closed-world assumption. This contract covers only host content conflicts. It cannot establish that the component renders successfully.
+For prop inference, Parity joins every enumerated direct call of an eligible function declaration with one destructured parameter. A missing, defaulted, reserved, reassigned or conflicting field blocks inference. This assumes the component is only invoked at the indexed calls with those inputs.
+
+For host forwarding, Parity requires a synchronous function declaration with one simple props parameter used only in the spread, at least one direct caller and at most 128. Each caller must supply a plain configuration. A raw HTML or `is` key, unknown spread, visible escape or dynamic access blocks credit. Consumers outside the analyzed graph remain a closed-world assumption. This contract covers only host content conflicts. It cannot establish that the component renders successfully.
 
 ### Trace a mapped choice into a setter
 
@@ -349,7 +409,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v8` in CI. The schema also reads v1 through v7 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v9` in CI. The schema also reads v1 through v8 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 

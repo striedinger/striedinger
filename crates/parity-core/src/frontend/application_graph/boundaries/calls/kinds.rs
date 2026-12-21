@@ -13,6 +13,7 @@ use serde::Serialize;
 mod heap;
 mod lower;
 mod operations;
+mod props;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use lower::Query;
@@ -27,6 +28,8 @@ pub(super) struct Definitions {
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
     established: BTreeMap<u32, (Range, Kind)>,
+    pub(super) props: BTreeMap<u32, (u32, String)>,
+    configs: BTreeMap<Range, props::Config>,
     inputs: BTreeMap<u32, Vec<(Range, Term)>>,
 }
 
@@ -80,6 +83,7 @@ impl Bindings {
                         self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
+                AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
                 AstKind::VariableDeclarator(d) => {
                     self.defs.allocation(
                         sem,
@@ -100,6 +104,23 @@ impl Bindings {
                     ) || stable(sem.scoping(), id).is_none()
                     {
                         continue;
+                    }
+                    if !exports.contains(&id.span.start)
+                        && v.kind == VariableDeclarationKind::Const
+                        && !matches!(
+                            sem.nodes().parent_kind(v.node_id.get()),
+                            AstKind::ExportDeclaration(_)
+                        )
+                    {
+                        match expr.without_parentheses() {
+                            Expression::ArrowFunctionExpression(f) => {
+                                self.inputs(sem, id, &f.params);
+                            }
+                            Expression::FunctionExpression(f) if f.id.is_none() && !f.generator => {
+                                self.inputs(sem, id, &f.params);
+                            }
+                            _ => (),
+                        }
                     }
                     match expr.without_parentheses() {
                         Expression::FunctionExpression(f) if !f.generator => {
@@ -238,6 +259,7 @@ struct Frame<'a> {
     params: &'a [Option<u32>],
     args: Vec<Kind>,
     previous: Option<(u32, Kind)>,
+    action_input: Option<Kind>,
 }
 
 struct Evaluation<'a> {
@@ -301,6 +323,9 @@ impl Evaluation<'_> {
                 UNKNOWN
             });
         }
+        if let Some((component, key)) = defs.props.get(&id) {
+            return self.prop(owner, *component, key, depth);
+        }
         if let Some(inputs) = defs.inputs.get(&id) {
             let mut result = None;
             for (span, term) in inputs {
@@ -359,7 +384,7 @@ impl Evaluation<'_> {
                 ))
             });
         let Some((provider, span, summary)) = target else {
-            return if matches!(term, Term::Initializer(_)) {
+            return if matches!(term, Term::Initializer(_) | Term::Action(_)) {
                 self.reference(path, slot, frame, depth)
             } else {
                 Ok(UNKNOWN)
@@ -383,6 +408,9 @@ impl Evaluation<'_> {
             params: &summary.params,
             ..Frame::default()
         };
+        if matches!(term, Term::Action(_)) {
+            child.args.push(frame.action_input.unwrap_or(UNKNOWN));
+        }
         for arg in args.iter().take(summary.params.len()) {
             child.args.push(self.eval(path, arg, frame, depth + 1)?);
         }
@@ -416,14 +444,41 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::Exits(span, exits) => {
+                if !self.record(path, *span, "return")? {
+                    return Ok(UNKNOWN);
+                }
+                let mut joined = None;
+                for exit in exits {
+                    let ty = self.eval(path, exit, frame, depth + 1)?;
+                    if ty == UNKNOWN || joined.is_some_and(|k| k != ty) {
+                        return Ok(UNKNOWN);
+                    }
+                    joined = Some(ty);
+                }
+                Ok(joined.unwrap_or(UNKNOWN))
+            }
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
+            Term::Iterated(span, inner) => self.iterated(path, *span, inner, frame, depth),
+            Term::Metadata(span, inner, key) => {
+                self.metadata(path, *span, inner, key, frame, depth)
+            }
             Term::Reference(slot) => self.reference(path, *slot, frame, depth),
+            Term::NumberTest(span, slot) => {
+                if module.profile.is_some_and(|p| p.standard_globals)
+                    && self.record(path, *span, "global")?
+                {
+                    Ok("number")
+                } else {
+                    self.reference(path, *slot, frame, depth)
+                }
+            }
             Term::Guard(span, kind) => Ok(if self.record(path, *span, "guard")? {
                 kind
             } else {
                 UNKNOWN
             }),
-            Term::Call(slot, _) | Term::Initializer(slot) => {
+            Term::Call(slot, _) | Term::Initializer(slot) | Term::Action(slot) => {
                 self.invoke(path, *slot, term, frame, depth, false)
             }
             Term::Await(inner) => {
@@ -443,7 +498,6 @@ impl Evaluation<'_> {
                     "??" if matches!(left, "null" | "undefined") => right,
                     "join" if left == right => left,
                     "numeric" if left == "bigint" => "bigint",
-                    "length" if matches!(left, "string" | "array") => "number",
                     "numeric"
                         if matches!(
                             left,
@@ -564,6 +618,7 @@ impl Sites {
         };
         let frame = Frame {
             previous: query.previous.map(|s| (s, prior)),
+            action_input: Some(prior),
             ..Frame::default()
         };
         let rhs = engine.eval(path, &query.term, &frame, 0)?;
@@ -571,6 +626,12 @@ impl Sites {
             "=" | "??" | "||" | "&&" => rhs,
             "increment" if prior == "bigint" => "bigint",
             "increment" if matches!(prior, "number" | "string" | "boolean") => "number",
+            "+" if matches!(prior, "number" | "bigint")
+                && rhs == UNKNOWN
+                && query.term.numeric() =>
+            {
+                prior
+            }
             op => state::binary(op, prior, rhs),
         })
     }

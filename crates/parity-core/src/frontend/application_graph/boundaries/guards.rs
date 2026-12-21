@@ -133,38 +133,115 @@ pub(super) fn nonnull(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Optio
     .map(|((), span)| span)
 }
 
+fn comparison(
+    sem: &Semantic<'_>,
+    test: &Expression<'_>,
+    positive: bool,
+    slot: u32,
+    depth: u8,
+) -> Option<&'static str> {
+    if depth >= 8 {
+        return None;
+    }
+    match test.without_parentheses() {
+        Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
+            comparison(sem, &u.argument, !positive, slot, depth + 1)
+        }
+        Expression::LogicalExpression(l) if matches!(l.operator.as_str(), "||" | "&&") => {
+            let left = comparison(sem, &l.left, positive, slot, depth + 1);
+            let right = comparison(sem, &l.right, positive, slot, depth + 1);
+            if (l.operator.as_str() == "&&") == positive {
+                left.or(right)
+            } else {
+                left.filter(|_| left == right)
+            }
+        }
+        Expression::BinaryExpression(c)
+            if matches!(
+                (c.operator.as_str(), positive),
+                ("===", true) | ("!==", false)
+            ) =>
+        {
+            let pair = |a: &Expression<'_>, b: &Expression<'_>| {
+                if read(sem.scoping(), a) == Some(slot) {
+                    return match b.without_parentheses() {
+                        Expression::BooleanLiteral(_) => Some("boolean"),
+                        Expression::NumericLiteral(_) => Some("number"),
+                        Expression::StringLiteral(_) => Some("string"),
+                        Expression::BigIntLiteral(_) => Some("bigint"),
+                        Expression::NullLiteral(_) => Some("null"),
+                        _ => None,
+                    };
+                }
+                let Expression::UnaryExpression(u) = a.without_parentheses() else {
+                    return None;
+                };
+                let Expression::StringLiteral(t) = b.without_parentheses() else {
+                    return None;
+                };
+                if u.operator.as_str() != "typeof" || read(sem.scoping(), &u.argument) != Some(slot)
+                {
+                    return None;
+                }
+                match t.value.as_str()? {
+                    "string" => Some("string"),
+                    "number" => Some("number"),
+                    "boolean" => Some("boolean"),
+                    "bigint" => Some("bigint"),
+                    _ => None,
+                }
+            };
+            pair(&c.left, &c.right).or_else(|| pair(&c.right, &c.left))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn primitive(
     sem: &Semantic<'_>,
     id: &IdentifierReference<'_>,
 ) -> Option<(&'static str, [u32; 2])> {
     guarded(sem, id, |test, positive, slot| {
-        let Expression::BinaryExpression(c) = test.without_parentheses() else {
+        comparison(sem, test, positive, slot, 0)
+    })
+}
+
+pub(super) fn number_test(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Option<[u32; 2]> {
+    guarded(sem, id, |test, positive, slot| {
+        let (test, positive) = match test.without_parentheses() {
+            Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
+                (&u.argument, !positive)
+            }
+            _ => (test, positive),
+        };
+        let Expression::CallExpression(c) = test.without_parentheses() else {
             return None;
         };
-        if !matches!(
-            (c.operator.as_str(), positive),
-            ("===", true) | ("!==", false)
-        ) {
+        if !positive
+            || c.optional
+            || c.arguments.len() != 1
+            || read(sem.scoping(), c.arguments[0].as_expression()?) != Some(slot)
+        {
             return None;
         }
-        let pair = |a: &Expression<'_>, b: &Expression<'_>| {
-            let Expression::UnaryExpression(u) = a.without_parentheses() else {
-                return None;
-            };
-            let Expression::StringLiteral(t) = b.without_parentheses() else {
-                return None;
-            };
-            if u.operator.as_str() != "typeof" || read(sem.scoping(), &u.argument) != Some(slot) {
-                return None;
-            }
-            match t.value.as_str()? {
-                "string" => Some("string"),
-                "number" => Some("number"),
-                "boolean" => Some("boolean"),
-                "bigint" => Some("bigint"),
-                _ => None,
-            }
+        let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+            return None;
         };
-        pair(&c.left, &c.right).or_else(|| pair(&c.right, &c.left))
+        let Expression::Identifier(base) = m.object.without_parentheses() else {
+            return None;
+        };
+        (!m.optional
+            && base.name == "Number"
+            && sem
+                .scoping()
+                .get_reference(base.reference_id.get()?)
+                .symbol_id()
+                .is_none()
+            && matches!(
+                m.property.name.as_str(),
+                "isFinite" | "isNaN" | "isSafeInteger" | "isInteger"
+            ))
+        .then_some(())
     })
+    .map(|((), span)| span)
 }

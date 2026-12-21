@@ -26,6 +26,8 @@ For components that pass setters through helpers, [trace a mapped choice](docs/a
 
 See [how Parity follows values across modules](docs/application-contracts.md#follow-a-value-across-modules) for a React example and the optional `--standard-globals` assumption. Check the individual site verdicts and their source ranges even when the application verdict blocks approval.
 
+Inspect `coverage.transitions` to [find every indexed write and replay observations](docs/application-contracts.md#check-state-transitions). The report separates writes that preserve a proposed state kind from sites where every update has been checked.
+
 See [how to check state that starts empty](docs/application-contracts.md#check-state-that-starts-empty) for an example with a list selection and a reset. See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.
 
 ## Check a whole emitted tree

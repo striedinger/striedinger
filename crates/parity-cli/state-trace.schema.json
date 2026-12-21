@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:parity:state-trace:v1",
+  "title": "Ordered observations of completed state writes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["binding", "runs"],
+  "properties": {
+    "binding": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8192,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["module", "site", "initial", "writes"],
+        "properties": {
+          "module": { "type": "string", "minLength": 1 },
+          "site": { "$ref": "#/$defs/span" },
+          "initial": { "$ref": "#/$defs/kind" },
+          "writes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 65536,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["span", "output"],
+              "properties": {
+                "span": { "$ref": "#/$defs/span" },
+                "output": { "$ref": "#/$defs/kind" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "span": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/count" } },
+    "kind": {
+      "enum": [
+        "number",
+        "string",
+        "boolean",
+        "undefined",
+        "null",
+        "record",
+        "array",
+        "bigint",
+        "typed_array",
+        "set",
+        "map",
+        "weak_set",
+        "weak_map",
+        "date",
+        "regexp",
+        "promise",
+        "array_buffer",
+        "blob",
+        "worker",
+        "url"
+      ]
+    },
+    "count": { "type": "integer", "minimum": 0 }
+  }
+}

@@ -262,8 +262,14 @@ impl Effects {
             && let Expression::Identifier(id) = call.callee.without_parentheses()
         {
             if self.formals.contains_key(&slot) {
-                self.expressions
-                    .insert(bytes(id.span), Query::new(sem, expr, None, "="));
+                self.expressions.insert(
+                    bytes(id.span),
+                    Query::callback(sem, expr, false).unwrap_or_else(|| {
+                        let mut q = Query::new(sem, expr, None, "=");
+                        q.action();
+                        q
+                    }),
+                );
             }
             if let Some(output) = state::known_kind(sem, expr) {
                 self.uses.insert(bytes(id.span), Use::Invoke(output, None));
@@ -292,6 +298,7 @@ struct Walk<'a> {
     remaining: usize,
     root: &'a str,
     trace: &'a mut Vec<Source>,
+    prior: &'static str,
 }
 
 impl Walk<'_> {
@@ -418,7 +425,7 @@ impl Walk<'_> {
             output = self.sites.evaluate_kind(
                 path,
                 expr,
-                "unknown",
+                self.prior,
                 self.index,
                 self.budget,
                 self.trace,
@@ -452,6 +459,7 @@ impl Sites {
         &self,
         path: &str,
         reference: Range,
+        prior: &'static str,
         index: &Index,
         budget: &mut usize,
         trace: &mut Vec<Source>,
@@ -465,6 +473,7 @@ impl Sites {
             remaining: 64,
             root: path,
             trace,
+            prior,
         };
         walk.visit(path, reference)?;
         if walk.remaining == 0 {

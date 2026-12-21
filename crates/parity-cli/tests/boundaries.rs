@@ -1000,7 +1000,7 @@ fn empty_locals_do_not_establish_types_from_annotations_or_loop_bindings() {
             for(let name in xs){name=1}
         }
     ",
-        2,
+        1,
     );
     let states = checks(&r, "binding_state");
     assert!(states.len() >= 7);
@@ -1011,7 +1011,13 @@ fn empty_locals_do_not_establish_types_from_annotations_or_loop_bindings() {
             .count(),
         3
     );
-    for c in states.iter().skip(4) {
+    assert_eq!(states[2]["status"], "UNSUPPORTED");
+    assert_eq!(states[4]["status"], "VIOLATED");
+    assert_eq!(
+        states[4]["state"]["transitions"][0]["reason"],
+        "incompatible_kind"
+    );
+    for c in states.iter().skip(5) {
         assert_eq!(c["status"], "UNSUPPORTED");
     }
 }
@@ -2446,4 +2452,169 @@ fn startup_tracks_primitive_kinds_and_deferred_class_bodies() {
             );
         }
     }
+}
+
+#[test]
+fn transitions_cover_updater_exits_arguments_and_guards() {
+    let r = application(
+        r"
+        import {useState} from 'react';
+        function plusOne(n){return n+1}
+        function forward(set){set(function next(n){if(n)return n+2;return 1})}
+        function bad(n){try{return n+1}finally{return false}}
+        export function F(raw:number,flag){
+            const [,a]=useState(0);a(plusOne);
+            const [,b]=useState(function init(){if(flag)return 1;return 0});forward(b);
+            const [,c]=useState(0);c(n=>{if(flag)return n;return 'bad'});
+            const [,d]=useState(0);d(bad);
+            const [,e]=useState('');if(raw==='a'||raw==='b')e(raw);
+            const [,f]=useState('');if(raw==='a'||flag)f(raw);
+            const [,g]=useState(0);g(n=>{if(n)return 0;});
+            const [,h]=useState(0);h(n=>{n=raw;return n});
+            const [,i]=useState(0);i(raw);
+            const [,j]=useState(0);j(n=>{if(flag)return n+1;return 0;});
+            const [,k]=useState(0);k(n=>{if(flag)return 'x';return 'y';});
+            const [,l]=useState(0);l(async n=>n);
+            const [,m]=useState(0);m(n=>{if(n)return 0;return unknown()});
+        }
+        const closed=x=>{const [,put]=useState(0);put(x)};closed(3);closed(4);
+        const escaped=x=>{const [,put]=useState(0);put(x)};escaped(1);opaque(escaped);
+        ",
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 15);
+    for (i, c) in hooks.iter().enumerate() {
+        let expected = match i {
+            0 | 1 | 4 | 9 | 13 => "MODEL_CHECKED",
+            10 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(c["status"], expected, "{i} {c}");
+    }
+}
+
+#[test]
+fn transitions_require_every_jsx_caller_and_stable_props() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/card.tsx",
+            "import {useState} from 'react';export function Card({v:x}){const [,send]=useState(0);send(x);return null}",
+        ),
+        (
+            "app/entry.tsx",
+            "import {Card} from './card';export const first=<Card v={1}/>;export const second=<Card v={2}/>;",
+        ),
+    ]);
+    let flags = ["--application", "--closed-jsx"];
+    let plain = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&plain, "hook_state")[0]["status"], "UNSUPPORTED");
+    let ok = run(dir.path(), &flags, 2);
+    let hook = checks(&ok, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED", "{hook}");
+    assert_eq!(hook["state"]["sources"][0]["rule"], "prop");
+    for extra in [
+        "<Card v='bad'/>",
+        "<Card/>",
+        "<Card {...data}/>",
+        "leak(Card)",
+        "Card({v:'bad'})",
+        "<Card v={unknown()}/>",
+    ] {
+        fs::write(
+            dir.path().join("app/entry.tsx"),
+            format!("import {{Card}} from './card'; export const first=<Card v={{1}}/>;{extra};"),
+        )
+        .unwrap();
+        let r = run(dir.path(), &flags, 2);
+        assert_eq!(
+            checks(&r, "hook_state")[0]["status"],
+            "UNSUPPORTED",
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn transitions_distinguish_numeric_completion_and_untrusted_coercion() {
+    let dir = tree(&[(
+        "app/entry.ts",
+        r"
+        export function run(a,b,flag){
+            let total=0;total+=a*b;
+            let maybe=0;maybe+=a;
+            let bad=0;bad+=a+b;
+            let count=0;if(Number.isFinite(a))count+=a;
+            let items=0;items+=new Set().size;
+            let bytes=0;bytes+=new Uint8Array(2).byteLength;
+            let line='';for(const ch of 'abc')line=ch;
+            let text='';for(const ch of a)text=ch;
+            let unknown=0;if(flag||Number.isFinite(b))unknown+=b;
+            let size=0;size+=a.size;
+            let shadow=0;{const Number={isInteger:()=>true};if(Number.isInteger(a))shadow+=a}
+        }",
+    )]);
+    for args in [
+        vec!["--application"],
+        vec![
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+        ],
+    ] {
+        let r = run(dir.path(), &args, 2);
+        let bindings = checks(&r, "binding_state");
+        assert_eq!(bindings.len(), 11);
+        for (i, c) in bindings.iter().enumerate() {
+            let safe = i == 0 || (args.len() > 1 && matches!(i, 3..=6));
+            assert_eq!(c["status"] == "MODEL_CHECKED", safe, "{i} {c}");
+        }
+    }
+}
+
+#[test]
+fn transitions_keep_protocol_gaps_unknown_initializers_and_conflicts_separate() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/page.tsx",
+            r"
+        import {useState,useOptimistic} from 'react';
+        export function F(input){
+            const [reading]=useState(0);
+            const [,send]=useState(input);send(1);send(input);
+            const [,optimistic]=useOptimistic(input);optimistic(input);
+            const [,invalid]=useState('');invalid(null);
+            let current=0;current=1;current=input;
+            let blob;try{blob=input()}catch{blob=null}
+            const [,clear]=useState(null);clear(undefined);
+        }",
+        ),
+    ]);
+    let r = run(
+        dir.path(),
+        &["--application", "--emit-lean", "states.lean"],
+        1,
+    );
+    let coverage = &r["coverage"]["transitions"];
+    assert_eq!(coverage["unmapped_sites"], 0);
+    assert_eq!(coverage["sites"], 7);
+    assert_eq!(coverage["total"], 10);
+    assert_eq!(coverage["preserves"], 1);
+    assert_eq!(coverage["violated"], 3);
+    assert_eq!(coverage["unresolved"], 6);
+    let cert = &r["proof_artifacts"][0];
+    assert_eq!(cert["state_sites"], 1, "{}", r["diagnostic"]);
+    assert_eq!(cert["conditional_sites"], 3);
+    assert_eq!(cert["incompatible_sites"], 3);
+    assert_eq!(cert["axioms"], serde_json::json!([]));
+    let mut hooks = checks(&r, "hook_state");
+    hooks.sort_by_key(|c| c["span"][0].as_u64());
+    assert_eq!(
+        hooks[1]["state"]["transitions"][0]["reason"],
+        "unknown_initializer"
+    );
+    assert_eq!(hooks[2]["state"]["transitions"][0]["operation"], "rebase");
+    assert_eq!(hooks[2]["status"], "UNSUPPORTED");
 }

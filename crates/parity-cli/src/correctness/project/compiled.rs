@@ -240,13 +240,13 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["return_exits"] = json!(16);
     report["resource_budget"]["jsx_callers"] = json!(128);
     if closed_jsx {
-        report["assumptions"].as_array_mut().expect("array").push(json!("For forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("For state input inference and forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
     }
     if browser_globals {
         report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
     }
     if standard_collections {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration and species. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration and species. String iteration and the size, length and byte metadata of recognized Maps, Sets, typed arrays and ArrayBuffers use standard built-ins. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
     }
     report["assumptions"].as_array_mut().expect("array").push(json!("The target implements the parsed ECMAScript grammar including accepted RegExp literals. Module evaluation has sufficient implementation resources. Class instance initialization and method bodies are deferred until construction or invocation."));
     report["resource_budget"]["startup_nodes"] = json!(8192);
@@ -262,6 +262,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["value_steps"] = json!(256);
     report["resource_budget"]["value_depth"] = json!(24);
     report["resource_budget"]["state_sources"] = json!(64);
+    report["limitations"].as_array_mut().expect("array").push(json!("Transition verdicts concern normal writes under the candidate state invariant. A trace contains caller-supplied post-update kinds. Its origin and reachability are unverified. No observation upgrades a static verdict."));
     report["resource_budget"]["state_rounds"] = json!(3);
     report["policy"]["react_events"] = json!(events);
     if events {
@@ -277,7 +278,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v8");
+    report["semantic_model"] = json!("compiled-application-contracts-v9");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
@@ -322,6 +323,7 @@ pub(super) fn combine(project: &CompiledProject<'_>, report: &mut Json) {
         local.add(l);
         closure.add(c);
     }
+    report["coverage"]["transitions"] = project.transition_coverage();
     report["coverage"]["initialization"] = json!({"local":local.json(),"closure":closure.json()});
     let mut phases = json!({"exports":exports,"sites":sites,"reducers":state});
     if report["policy"]["require_initialization"] == true {
@@ -382,4 +384,45 @@ pub(super) fn reducers(
         rows.push(row);
     }
     report["reducers"] = Json::Array(rows);
+}
+
+pub(super) fn transitions(
+    project: &CompiledProject<'_>,
+    trace: Option<&str>,
+    report: &mut Json,
+) -> Result<(), String> {
+    let binding = super::certificate::binding(report)?;
+    report["state_binding"] = json!(binding);
+    if let Some(path) = trace {
+        let original = report["status"].take();
+        report["status"] = if original == "VIOLATED" {
+            json!("VIOLATED")
+        } else {
+            json!("INCONCLUSIVE")
+        };
+        let text = crate::proof::read_bounded(path, 8 * 1024 * 1024)?;
+        let outcome = project.check_state_trace(&text, &binding)?;
+        let passed = outcome["status"] == "TESTED_ONLY";
+        report["state_trace"] = outcome;
+        if !passed {
+            return Err("state observations failed the supplied transition contract or conflict with the static model".into());
+        }
+        report["status"] = original;
+    }
+    Ok(())
+}
+
+pub(super) fn trace_option<'a>(
+    combined: bool,
+    rest: &mut &'a [String],
+) -> Result<Option<&'a str>, String> {
+    if combined && super::take_flag(rest, "--state-trace") {
+        let (path, tail) = rest
+            .split_first()
+            .filter(|(p, _)| !p.is_empty() && !p.starts_with("--"))
+            .ok_or("expected state trace file")?;
+        *rest = tail;
+        return Ok(Some(path));
+    }
+    Ok(None)
 }

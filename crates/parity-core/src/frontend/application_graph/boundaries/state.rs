@@ -1,3 +1,4 @@
+mod trace;
 use super::{
     Check,
     calls::dispatch::Write,
@@ -36,10 +37,40 @@ struct Transition {
     span: [u32; 2],
     #[serde(skip)]
     query: Option<Query>,
+    operation: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    input_span: Option<[u32; 2]>,
+    status: &'static str,
+    reason: &'static str,
     output: &'static str,
     boolean_successors: Option<[bool; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dispatch: Vec<Write>,
+}
+
+impl Transition {
+    fn classify(&mut self, payload: &'static str, empty: Option<&'static str>, seeded: bool) {
+        (self.status, self.reason) = if !seeded {
+            ("UNSUPPORTED", "unknown_initializer")
+        } else if self.output == "unknown" {
+            (
+                "UNSUPPORTED",
+                match self.operation {
+                    "escape" => "unresolved_consumer",
+                    "update" => "unresolved_updater",
+                    "+=" => "unresolved_addition",
+                    "pattern" => "unresolved_pattern",
+                    _ => "unresolved_value",
+                },
+            )
+        } else if Some(self.output) == empty {
+            ("PRESERVES", "initial_empty")
+        } else if self.output == payload {
+            ("PRESERVES", "payload")
+        } else {
+            ("VIOLATED", "incompatible_kind")
+        };
+    }
 }
 
 fn literal(e: &Expression<'_>) -> Option<(&'static str, Option<bool>)> {
@@ -260,12 +291,18 @@ impl State {
     fn record(
         &mut self,
         span: Span,
+        operation: &'static str,
+        input: Option<Span>,
         value: Option<(&'static str, Option<[bool; 2]>)>,
         query: Option<Query>,
     ) {
         let (output, boolean_successors) = value.unwrap_or(("unknown", None));
         self.transitions.push(Transition {
             query,
+            operation,
+            input_span: input.map(|s| [s.start, s.end]),
+            status: "UNSUPPORTED",
+            reason: "unresolved_value",
             span: [span.start, span.end],
             output,
             boolean_successors,
@@ -277,10 +314,10 @@ impl State {
         &mut self,
         mut eval: impl FnMut(&Query, &'static str, &mut Vec<Source>) -> Result<&'static str, String>,
     ) -> Result<bool, String> {
-        if let Some(seed) = self.seed.take() {
-            let ty = eval(&seed, "unknown", &mut self.sources)?;
-            if ty == "unknown" {
-                return Ok(false);
+        if let Some(seed) = &self.seed {
+            let ty = eval(seed, "unknown", &mut self.sources)?;
+            if ty != "unknown" {
+                self.seed = None;
             }
             if matches!(ty, "null" | "undefined") {
                 self.initial_empty = Some(ty);
@@ -302,7 +339,7 @@ impl State {
                 }
             }
         }
-        Ok(true)
+        Ok(self.seed.is_none())
     }
 
     pub(super) fn link(
@@ -349,6 +386,9 @@ impl State {
 
     pub(super) fn check(mut self, kind: &'static str, span: Span) -> Check {
         if self.seed.is_some() {
+            for t in &mut self.transitions {
+                t.classify("unknown", None, false);
+            }
             let mut check = Check::at(
                 kind,
                 if kind == "hook_state" {
@@ -370,15 +410,12 @@ impl State {
         {
             self.invariant = payload;
         }
+        for t in &mut self.transitions {
+            t.classify(self.invariant, self.initial_empty, true);
+        }
         let structured =
             matches!(self.invariant, "record" | "array") || self.initial_empty.is_some();
-        let mut result = if self.invariant == "unknown" {
-            Check::new(kind, "UNSUPPORTED", "unestablished_payload")
-        } else if self.transitions.iter().any(|t| {
-            t.output != "unknown"
-                && t.output != self.invariant
-                && Some(t.output) != self.initial_empty
-        }) {
+        let mut result = if self.transitions.iter().any(|t| t.status == "VIOLATED") {
             Check::new(
                 kind,
                 "VIOLATED",
@@ -388,6 +425,8 @@ impl State {
                     "primitive_kind_change"
                 },
             )
+        } else if self.invariant == "unknown" {
+            Check::new(kind, "UNSUPPORTED", "unestablished_payload")
         } else if self.transitions.iter().any(|t| t.output == "unknown") {
             Check::new(kind, "UNSUPPORTED", "unresolved_transition")
         } else {
@@ -407,7 +446,7 @@ impl State {
     }
 }
 
-fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
+fn hook_seed(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     let initial = match call.arguments.as_slice() {
         [] => None,
         [arg] => Some(arg.as_expression()?),
@@ -421,8 +460,17 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     if let (Some(expr), Some(query)) = (initial, model.seed.as_mut())
         && seed.is_some_and(|s| s.span() == expr.span())
     {
-        query.lazy_initializer();
+        if let Some(callback) = Query::callback(sem, expr, true) {
+            *query = callback;
+        } else {
+            query.lazy_initializer();
+        }
     }
+    Some(model)
+}
+
+fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
+    let mut model = hook_seed(sem, call)?;
     let nodes = sem.nodes();
     let AstKind::VariableDeclarator(d) = nodes.parent_kind(call.node_id.get()) else {
         return None;
@@ -440,6 +488,12 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     let BindingPattern::ArrayPattern(p) = &d.id else {
         return None;
     };
+    if p.rest.is_none()
+        && let [Some(BindingPattern::BindingIdentifier(value))] = p.elements.as_slice()
+    {
+        model.symbol = stable(sem.scoping(), value);
+        return Some(model);
+    }
     let [
         None | Some(BindingPattern::BindingIdentifier(_)),
         Some(BindingPattern::BindingIdentifier(id)),
@@ -457,21 +511,46 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
         let span = nodes.kind(reference.node_id()).span();
         let mut query = None;
+        let mut operation = "escape";
+        let mut input = None;
         let value = match nodes.parent_kind(reference.node_id()) {
             AstKind::CallExpression(c)
                 if !c.optional && c.callee.span() == span && c.arguments.len() == 1 =>
             {
-                let action = c.arguments[0].as_expression().and_then(|e| update(sem, e));
+                let arg = c.arguments[0].as_expression();
+                input = arg.map(GetSpan::span);
+                operation = if matches!(
+                    arg.map(Expression::without_parentheses),
+                    Some(
+                        Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+                    )
+                ) {
+                    "update"
+                } else {
+                    "dispatch"
+                };
+                let action = arg.and_then(|e| update(sem, e));
                 let result =
                     action.map(|(e, prev)| outcome(sem, e, prev, model.invariant, 0, &mut 128));
                 if result.is_none_or(|(ty, _)| ty == "unknown") {
-                    query = action.map(|(e, prev)| Query::new(sem, e, prev.or(model.symbol), "="));
+                    query = if operation == "update"
+                        && action.is_some_and(|(e, _)| input == Some(e.span()))
+                    {
+                        arg.and_then(|e| Query::callback(sem, e, false))
+                    } else {
+                        action.map(|(e, prev)| Query::new(sem, e, prev.or(model.symbol), "="))
+                    };
+                    if operation == "dispatch"
+                        && let Some(q) = &mut query
+                    {
+                        q.action();
+                    }
                 }
                 result
             }
             _ => None,
         };
-        model.record(span, value, query);
+        model.record(span, operation, input, value, query);
     }
     Some(model)
 }
@@ -546,7 +625,16 @@ fn mutable(
         } else {
             None
         };
-        m.record(span, value, query);
+        let (operation, input) = match sem.nodes().parent_kind(r.node_id()) {
+            AstKind::AssignmentExpression(a) if a.left.span() == span => {
+                (a.operator.as_str(), Some(a.right.span()))
+            }
+            AstKind::UpdateExpression(u) if u.argument.span() == span => {
+                (u.operator.as_str(), None)
+            }
+            _ => ("pattern", None),
+        };
+        m.record(span, operation, input, value, query);
     }
     if !seen {
         return None;
@@ -580,4 +668,33 @@ pub(super) fn binding(sem: &Semantic<'_>, d: &VariableDeclarator<'_>) -> Option<
             .then(|| Check::at("binding_state", "unmodeled_initializer", d.span));
     }
     mutable(sem, id, d)
+}
+
+pub(super) fn optimistic(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Check {
+    let mut check = Check::at("hook_state", "unsupported_state_protocol", call.span);
+    if let Some(mut state) = hook_state(sem, call) {
+        state.invariant = "unknown";
+        state.symbol = None;
+        state.initial_empty = None;
+        state.initial_boolean = None;
+        state.seed = None;
+        for t in &mut state.transitions {
+            t.query = None;
+            t.output = "unknown";
+            t.boolean_successors = None;
+            t.operation = "optimistic";
+            t.reason = "unsupported_protocol";
+        }
+        state.record(
+            call.span,
+            "rebase",
+            call.arguments.first().map(GetSpan::span),
+            None,
+            None,
+        );
+        state.transitions.rotate_right(1);
+        state.transitions[0].reason = "unsupported_protocol";
+        check.state = Some(state);
+    }
+    check
 }

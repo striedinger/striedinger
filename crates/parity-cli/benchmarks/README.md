@@ -4,6 +4,23 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### State transitions in v9
+
+Use the `registrations` profile in the next section with Next's bundled React and compare with `d85b0cc` on identical app and package sources. Count by emitted module, check kind and site span. All 2,969 state sites matched across both versions.
+
+| State sites               |    v8 |    v9 |
+| ------------------------- | ----: | ----: |
+| Accepted mutable bindings |   892 |   908 |
+| Accepted hooks            | 1,089 | 1,113 |
+| Open                      |   987 |   946 |
+| Incompatible              |     1 |     2 |
+
+Of 519 sites previously blocked by a transition, 37 now pass and 482 remain open. One formerly unknown initializer now exposes an unresolved write, bringing that category to 483. Three additional sites passed from other categories. The second rejection is an uninitialized local assigned null in an exception handler. All previously accepted state sites retained credit.
+
+The [transition inventory](../docs/application-contracts.md#check-state-transitions) covers 4,695 potential writes, setter references and optimistic rebases. Of these, 3,442 preserve the candidate kind, 1,251 lack evidence and two conflict. This includes partial evidence from open sites. The overall result remains `VIOLATED` with 22,219 of 23,662 boundary checks accepted.
+
+Lean 4.36.0 checks preservation at 2,021 sites, conditional domains for 946 open sites, rejection of two incompatible sites and acyclicity over 5,565 static edges. Only the first group earns state credit. The benchmark harness includes TypeScript compilation and report serialization. Run the certificate command separately to measure Lean.
+
 ### Startup expressions and production React in v8
 
 Use the v7 dependency profile below, keeping deferred loaders enabled, to compare startup on the same 2,745 emitted modules. With the pinned packages installed, run the following from the repository root.
