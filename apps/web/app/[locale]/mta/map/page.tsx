@@ -1,0 +1,95 @@
+import type { Metadata } from "next";
+import type * as React from "react";
+
+import { connection } from "next/server";
+
+import type { LiveTrainSnapshot, SubwayMapLabels } from "./types";
+
+import { JsonLd } from "../../../../components/json-ld";
+import { getLiveTrains } from "../../../../lib/mta/live-trains";
+import { createPageMetadata, createWebApplicationStructuredData } from "../../../../lib/seo";
+import { getMtaTranslator } from "../../../../messages/mta/get-translator";
+import { getRequestLocale } from "../../../get-request-locale";
+import { SubwayMapScreen } from "./subway-map-screen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getRequestLocale();
+  const translate = await getMtaTranslator(locale);
+  return createPageMetadata({
+    title: translate("Live NYC Subway Map"),
+    description: translate(
+      "Watch every NYC subway train move across a live map and check departures from any station.",
+    ),
+    locale,
+    path: "/mta/map",
+  });
+}
+
+async function loadLiveTrains(): Promise<LiveTrainSnapshot | null> {
+  await connection();
+  try {
+    return await getLiveTrains();
+  } catch {
+    return null;
+  }
+}
+
+export default async function SubwayMapPage(): Promise<React.JSX.Element> {
+  const locale = await getRequestLocale();
+  const translate = await getMtaTranslator(locale);
+  const labels: SubwayMapLabels = {
+    title: translate("Live subway map"),
+    searchPlaceholder: translate("Search subway stations"),
+    clearSearch: translate("Clear search"),
+    noResults: translate("No stations found"),
+    allLines: translate("All lines"),
+    showLine: translate("Show line"),
+    zoomIn: translate("Zoom in"),
+    zoomOut: translate("Zoom out"),
+    showLocation: translate("Show your location"),
+    locating: translate("Finding your location"),
+    locationError: translate("We couldn't access your location."),
+    subwayStation: translate("Subway station"),
+    departures: translate("Departures"),
+    noDepartures: translate("No departures reported right now."),
+    loadingDepartures: translate("Loading departures"),
+    toward: translate("Toward"),
+    minutes: translate("min"),
+    now: translate("Now"),
+    close: translate("Close"),
+    nextStops: translate("Next stops"),
+    line: translate("Line"),
+    trainsRunning: translate("trains running"),
+    live: translate("Live"),
+    updated: translate("Updated"),
+    liveUnavailable: translate("Live train data is temporarily unavailable."),
+    partialData: translate("Some lines may be missing live data."),
+    estimatedPositions: translate("Train positions are estimated from MTA arrival predictions."),
+    trainGone: translate("This train is no longer reporting its position."),
+    nearbyArrivals: translate("Nearby arrivals"),
+    centerOnMap: translate("Center on map"),
+    showMore: translate("Show more"),
+    showLess: translate("Show less"),
+    northbound: translate("Northbound"),
+    southbound: translate("Southbound"),
+  };
+  const structuredData = createWebApplicationStructuredData({
+    name: translate("Live NYC Subway Map"),
+    description: translate(
+      "Watch every NYC subway train move across a live map and check departures from any station.",
+    ),
+    applicationCategory: "TravelApplication",
+    browserRequirements: "Requires JavaScript and WebGL",
+    featureList: [labels.title, labels.departures, labels.nextStops, labels.showLocation],
+    locale,
+    path: "/mta/map",
+  });
+
+  return (
+    <>
+      <h1 className="sr-only">{labels.title}</h1>
+      <JsonLd value={structuredData} />
+      <SubwayMapScreen labels={labels} locale={locale} snapshotPromise={loadLiveTrains()} />
+    </>
+  );
+}

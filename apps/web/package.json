@@ -34,6 +34,7 @@
     "js-beautify": "^2.0.3",
     "jsqr": "^1.4.0",
     "mammoth": "^1.13.0",
+    "maplibre-gl": "^6.23.0",
     "marked": "^18.4.0",
     "mediabunny": "^1.66.5",
     "next": "16.5.0",
@@ -58,6 +59,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/geojson": "7946.0.16",
     "@types/js-beautify": "^1.14.3",
     "@types/node": "^26.6.11",
     "@types/papaparse": "^5.5.2",

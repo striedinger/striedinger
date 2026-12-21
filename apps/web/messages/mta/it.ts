@@ -32,4 +32,39 @@ export const messages = defineMessages({
   Service: "Servizio",
   "Not affiliated with the Metropolitan Transportation Authority. Station and arrival data are provided by MTA GTFS feeds.":
     "Non affiliato alla Metropolitan Transportation Authority. I dati su stazioni e arrivi provengono dai feed GTFS della MTA.",
+  "Live NYC Subway Map": "Mappa della metropolitana di NYC in tempo reale",
+  "Watch every NYC subway train move across a live map and check departures from any station.":
+    "Guarda ogni treno della metropolitana di NYC muoversi su una mappa in tempo reale e controlla le partenze da qualsiasi stazione.",
+  "Live subway map": "Mappa della metro in tempo reale",
+  "Search subway stations": "Cerca stazioni della metropolitana",
+  "Clear search": "Cancella ricerca",
+  "No stations found": "Nessuna stazione trovata",
+  "All lines": "Tutte le linee",
+  "Show line": "Mostra linea",
+  "Zoom in": "Ingrandisci",
+  "Zoom out": "Riduci",
+  "Show your location": "Mostra la tua posizione",
+  "We couldn't access your location.": "Non siamo riusciti ad accedere alla tua posizione.",
+  "Subway station": "Stazione della metropolitana",
+  Departures: "Partenze",
+  "No departures reported right now.": "Nessuna partenza segnalata al momento.",
+  "Loading departures": "Caricamento delle partenze",
+  Toward: "Verso",
+  Close: "Chiudi",
+  "Next stops": "Prossime fermate",
+  Line: "Linea",
+  "trains running": "treni in servizio",
+  Live: "In diretta",
+  "Live train data is temporarily unavailable.":
+    "I dati dei treni in tempo reale non sono temporaneamente disponibili.",
+  "Some lines may be missing live data.":
+    "Per alcune linee potrebbero mancare i dati in tempo reale.",
+  "Train positions are estimated from MTA arrival predictions.":
+    "Le posizioni dei treni sono stimate dalle previsioni di arrivo della MTA.",
+  "This train is no longer reporting its position.":
+    "Questo treno non comunica più la sua posizione.",
+  "Nearby arrivals": "Arrivi nelle vicinanze",
+  "Center on map": "Centra sulla mappa",
+  "Show more": "Mostra di più",
+  "Show less": "Mostra meno",
 });

@@ -30,6 +30,7 @@ export interface MtaLabels {
   readonly southbound: string;
   readonly service: string;
   readonly attribution: string;
+  readonly liveMap: string;
 }
 
 export interface Coordinates {

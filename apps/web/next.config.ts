@@ -93,6 +93,17 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: `${localizedPathPrefix}/mta/map`,
+        headers: [
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: createReportOnlyContentSecurityPolicy({
+              "connect-src": "'self' https://tiles.openfreemap.org",
+            }),
+          },
+        ],
+      },
+      {
         source: `${localizedPathPrefix}/tools/code-playground`,
         headers: [
           {
@@ -141,6 +152,15 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/vendor/pdfjs-dist/:version/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
+        source: "/vendor/maplibre-gl/:version/:path*",
         headers: [
           {
             key: "Cache-Control",

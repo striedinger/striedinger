@@ -13,6 +13,7 @@
       "entry": [
         "scripts/ci-web-checks.mts!",
         "scripts/generate-mta-stations.mts!",
+        "scripts/generate-mta-map.mts!",
         "scripts/get-spotify-refresh-token.mts!",
         "scripts/ignore-build.mts!",
         "scripts/sync-runtime-assets.mts!",

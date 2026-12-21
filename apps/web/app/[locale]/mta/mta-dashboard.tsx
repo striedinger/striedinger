@@ -1,9 +1,13 @@
 import type * as React from "react";
 
+import { MapIcon } from "@workspace/icons/map-icon";
 import { Text } from "@workspace/ui/components/text";
+import { cn } from "@workspace/ui/lib/utils";
+import Link from "next/link";
 
 import type { InitialMtaState, LiveStation, MtaLabels } from "./types";
 
+import { iosGlassClassName } from "../../../components/ios/ios-glass";
 import { hasText } from "../../../lib/values";
 import { MtaLocationControls } from "./mta-location-controls";
 import { MtaNavigationFrame } from "./mta-navigation-frame";
@@ -87,11 +91,23 @@ export function MtaDashboard<Props extends MtaDashboardProps>({
                 {locationName}
               </Text>
             </div>
-            <MtaRefreshControls
-              initialUpdatedAt={initialUpdatedAt}
-              labels={labels}
-              locale={locale}
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              <MtaRefreshControls
+                initialUpdatedAt={initialUpdatedAt}
+                labels={labels}
+                locale={locale}
+              />
+              <Link
+                href="/mta/map"
+                aria-label={labels.liveMap}
+                className={cn(
+                  "inline-flex size-11 items-center justify-center rounded-full text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/60 active:scale-[0.92] motion-safe:transition-transform [&_svg]:size-5.25",
+                  iosGlassClassName,
+                )}
+              >
+                <MapIcon />
+              </Link>
+            </div>
           </div>
           <TrainFilter
             coordinates={coordinates}

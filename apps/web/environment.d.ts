@@ -1,3 +1,5 @@
+/// <reference types="geojson" />
+
 declare namespace NodeJS {
   interface ProcessEnv {
     readonly BING_SITE_VERIFICATION?: string;

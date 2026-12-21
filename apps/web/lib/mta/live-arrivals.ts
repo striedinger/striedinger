@@ -1,9 +1,9 @@
-import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import stations from "../../app/[locale]/mta/data/stations.json";
 import { hasText } from "../values";
+import { fetchRealtimeFeed, normalizeRoute } from "./realtime-feed";
 
 interface StaticStation {
   readonly id: string;
@@ -197,18 +197,7 @@ async function loadFeedArrivals(feed: string): Promise<FeedArrival[]> {
   "use cache";
   cacheLife({ stale: 15, revalidate: 30, expire: 120 });
   cacheTag("mta-arrivals", `mta-feed:${feed}`);
-  const response = await fetch(
-    `https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2F${feed}`,
-    {
-      headers: { Accept: "application/x-protobuf", "User-Agent": "Mozilla/5.0" },
-      signal: AbortSignal.timeout(8_000),
-      cache: "no-store",
-    },
-  );
-  if (!response.ok) throw new Error("MTA realtime feed failed");
-  const message = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(
-    new Uint8Array(await response.arrayBuffer()),
-  );
+  const message = await fetchRealtimeFeed(feed);
   const arrivals: FeedArrival[] = [];
   for (const entity of message.entity) {
     const route = normalizeRoute(entity.tripUpdate?.trip.routeId?.replace(/X$/u, "") ?? "");
@@ -231,10 +220,6 @@ async function loadFeedArrivals(feed: string): Promise<FeedArrival[]> {
 
 function roundCoordinate(coordinate: number) {
   return Math.round(coordinate * 10_000) / 10_000;
-}
-
-function normalizeRoute(route: string) {
-  return route === "GS" || route === "FS" || route === "H" ? "S" : route;
 }
 
 function distanceInMiles(latitude: number, longitude: number, station: StaticStation) {

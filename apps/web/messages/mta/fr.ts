@@ -32,4 +32,38 @@ export const messages = defineMessages({
   Service: "Service",
   "Not affiliated with the Metropolitan Transportation Authority. Station and arrival data are provided by MTA GTFS feeds.":
     "Non affilié à la Metropolitan Transportation Authority. Les données des stations et des arrivées proviennent des flux GTFS de la MTA.",
+  "Live NYC Subway Map": "Carte du métro de NYC en direct",
+  "Watch every NYC subway train move across a live map and check departures from any station.":
+    "Suivez chaque rame du métro de NYC sur une carte en direct et consultez les départs de n’importe quelle station.",
+  "Live subway map": "Carte du métro en direct",
+  "Search subway stations": "Rechercher une station de métro",
+  "Clear search": "Effacer la recherche",
+  "No stations found": "Aucune station trouvée",
+  "All lines": "Toutes les lignes",
+  "Show line": "Afficher la ligne",
+  "Zoom in": "Zoom avant",
+  "Zoom out": "Zoom arrière",
+  "Show your location": "Afficher votre position",
+  "We couldn't access your location.": "Impossible d’accéder à votre position.",
+  "Subway station": "Station de métro",
+  Departures: "Départs",
+  "No departures reported right now.": "Aucun départ signalé pour le moment.",
+  "Loading departures": "Chargement des départs",
+  Toward: "Vers",
+  Close: "Fermer",
+  "Next stops": "Prochains arrêts",
+  Line: "Ligne",
+  "trains running": "métros en circulation",
+  Live: "En direct",
+  "Live train data is temporarily unavailable.":
+    "Les données des métros en direct sont temporairement indisponibles.",
+  "Some lines may be missing live data.":
+    "Des données en direct peuvent manquer pour certaines lignes.",
+  "Train positions are estimated from MTA arrival predictions.":
+    "Les positions des métros sont estimées à partir des prévisions d’arrivée de la MTA.",
+  "This train is no longer reporting its position.": "Ce métro ne transmet plus sa position.",
+  "Nearby arrivals": "Arrivées à proximité",
+  "Center on map": "Centrer sur la carte",
+  "Show more": "Afficher plus",
+  "Show less": "Afficher moins",
 });

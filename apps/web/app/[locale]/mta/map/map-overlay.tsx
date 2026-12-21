@@ -1,0 +1,111 @@
+"use client";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import type * as React from "react";
+
+import { Text } from "@workspace/ui/components/text";
+
+import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
+
+import { LiveStatus } from "./live-status";
+import { MapControls } from "./map-controls";
+import { PlacePanel } from "./place-panel";
+import { StationDetails } from "./station-details";
+import { stationById } from "./subway-map-data";
+import { TrainDetails } from "./train-details";
+
+interface MapOverlayProps {
+  readonly labels: SubwayMapLabels;
+  readonly locale: string;
+  readonly map: MapLibreMap | null;
+  readonly snapshot: LiveTrainSnapshot | null | undefined;
+  readonly selection: MapSelection | null;
+  readonly selectedRoute: string | null;
+  readonly isRefreshing: boolean;
+  readonly locationState: "idle" | "loading" | "active" | "error";
+  readonly onLocate: () => void;
+  readonly onSelect: (selection: MapSelection | null) => void;
+  readonly onFocusStation: (stationId: string) => void;
+  readonly onSelectTrain: (trainId: string) => void;
+}
+
+export function MapOverlay<Props extends MapOverlayProps>({
+  labels,
+  locale,
+  map,
+  snapshot,
+  selection,
+  selectedRoute,
+  isRefreshing,
+  locationState,
+  onLocate,
+  onSelect,
+  onFocusStation,
+  onSelectTrain,
+}: Readonly<Props>): React.JSX.Element {
+  const station = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
+  const train =
+    selection?.kind === "train"
+      ? snapshot?.trains.find(function isSelectedTrain(candidate) {
+          return candidate.id === selection.id;
+        })
+      : undefined;
+  const visibleTrainCount =
+    snapshot?.trains.filter(function matchesRoute(candidate) {
+      return selectedRoute === null || candidate.route === selectedRoute;
+    }).length ?? 0;
+
+  function closePanel() {
+    onSelect(null);
+  }
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3">
+      <div className="flex items-end justify-between gap-3 px-3 sm:px-6 sm:pb-safe-min-6">
+        <div className="min-w-0 sm:ml-auto sm:max-w-sm">
+          {selection === null ? (
+            <LiveStatus
+              labels={labels}
+              locale={locale}
+              snapshot={snapshot}
+              visibleTrainCount={visibleTrainCount}
+              isRefreshing={isRefreshing}
+            />
+          ) : null}
+        </div>
+        <MapControls labels={labels} map={map} locationState={locationState} onLocate={onLocate} />
+      </div>
+      {selection === null ? (
+        <Text className="pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 text-ios-secondary-label sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right">
+          © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA
+        </Text>
+      ) : (
+        <PlacePanel key={`${selection.kind}:${selection.id}`} labels={labels} onClose={closePanel}>
+          {station ? (
+            <StationDetails
+              labels={labels}
+              station={station}
+              snapshot={snapshot}
+              onCenter={function centerStation() {
+                onFocusStation(station.id);
+              }}
+              onSelectTrain={onSelectTrain}
+            />
+          ) : null}
+          {train ? (
+            <TrainDetails
+              labels={labels}
+              locale={locale}
+              train={train}
+              onSelectStation={onFocusStation}
+            />
+          ) : null}
+          {selection.kind === "train" && !train ? (
+            <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
+              {snapshot === undefined ? labels.loadingDepartures : labels.trainGone}
+            </Text>
+          ) : null}
+        </PlacePanel>
+      )}
+    </div>
+  );
+}

@@ -32,4 +32,38 @@ export const messages = defineMessages({
   Service: "Serviço",
   "Not affiliated with the Metropolitan Transportation Authority. Station and arrival data are provided by MTA GTFS feeds.":
     "Não afiliado à Metropolitan Transportation Authority. Os dados de estações e chegadas são fornecidos pelos feeds GTFS da MTA.",
+  "Live NYC Subway Map": "Mapa do metrô de NYC ao vivo",
+  "Watch every NYC subway train move across a live map and check departures from any station.":
+    "Veja cada trem do metrô de NYC se mover em um mapa ao vivo e confira as partidas de qualquer estação.",
+  "Live subway map": "Mapa do metrô ao vivo",
+  "Search subway stations": "Buscar estações de metrô",
+  "Clear search": "Limpar busca",
+  "No stations found": "Nenhuma estação encontrada",
+  "All lines": "Todas as linhas",
+  "Show line": "Mostrar linha",
+  "Zoom in": "Aproximar",
+  "Zoom out": "Afastar",
+  "Show your location": "Mostrar sua localização",
+  "We couldn't access your location.": "Não conseguimos acessar sua localização.",
+  "Subway station": "Estação de metrô",
+  Departures: "Partidas",
+  "No departures reported right now.": "Nenhuma partida informada no momento.",
+  "Loading departures": "Carregando partidas",
+  Toward: "Sentido",
+  Close: "Fechar",
+  "Next stops": "Próximas paradas",
+  Line: "Linha",
+  "trains running": "trens em circulação",
+  Live: "Ao vivo",
+  "Live train data is temporarily unavailable.":
+    "Os dados dos trens ao vivo estão temporariamente indisponíveis.",
+  "Some lines may be missing live data.": "Algumas linhas podem estar sem dados ao vivo.",
+  "Train positions are estimated from MTA arrival predictions.":
+    "As posições dos trens são estimadas a partir das previsões de chegada da MTA.",
+  "This train is no longer reporting its position.":
+    "Este trem não está mais informando sua posição.",
+  "Nearby arrivals": "Chegadas próximas",
+  "Center on map": "Centralizar no mapa",
+  "Show more": "Mostrar mais",
+  "Show less": "Mostrar menos",
 });

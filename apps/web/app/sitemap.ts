@@ -25,6 +25,7 @@ const publicPaths = [
   "/video",
   "/sudoku",
   "/mta",
+  "/mta/map",
   "/stocks",
   "/podcasts",
   "/notes",

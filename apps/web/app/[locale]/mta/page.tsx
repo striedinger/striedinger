@@ -65,6 +65,7 @@ export default async function MtaPage({ searchParams }: MtaPageProps): Promise<R
     northbound: translate("Northbound"),
     southbound: translate("Southbound"),
     service: translate("Service"),
+    liveMap: translate("Live subway map"),
     attribution: translate(
       "Not affiliated with the Metropolitan Transportation Authority. Station and arrival data are provided by MTA GTFS feeds.",
     ),
