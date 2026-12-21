@@ -12,6 +12,7 @@ import stationRecords from "../data/stations.json";
 import complexRecords from "../data/subway-complexes.json";
 import segmentRecords from "../data/subway-segments.json";
 import { getRouteColor, getRouteTextColor } from "../route-colors";
+import { getTrainImageId } from "./train-image";
 import { createTrackGeometry, locateTrain } from "./train-positions";
 
 export const subwayRoutes = [
@@ -190,7 +191,15 @@ export function createTrainFeatures(
   selectedTrainId: string | null,
 ): MapFeatureCollection<
   PointGeometry,
-  { id: string; route: string; color: string; textColor: string; selected: boolean }
+  {
+    id: string;
+    route: string;
+    color: string;
+    textColor: string;
+    icon: string;
+    bearing: number;
+    selected: boolean;
+  }
 > {
   return {
     type: "FeatureCollection",
@@ -210,6 +219,8 @@ export function createTrainFeatures(
             route: train.route,
             color: getRouteColor(train.route),
             textColor: getRouteTextColor(train.route),
+            icon: getTrainImageId(getRouteColor(train.route)),
+            bearing: position.bearing,
             selected: train.id === selectedTrainId,
           },
         },

@@ -37,11 +37,12 @@ const northboundTrain: LiveTrain = {
 
 describe("live train positions", function () {
   it("moves a train along the track shape between its estimated departure and next arrival", function () {
-    expect(locateTrain(northboundTrain, 1_050, geometry)).toStrictEqual({
+    expect(locateTrain(northboundTrain, 1_050, geometry)).toMatchObject({
       coordinate: [-73.99, 40.005],
       isStopped: false,
       nextStationId: "A02",
     });
+    expect(locateTrain(northboundTrain, 1_075, geometry)?.bearing).toBeCloseTo(303.1, 0);
   });
 
   it("holds a train at a station while it dwells and hides it after the trip ends", function () {
@@ -49,6 +50,7 @@ describe("live train positions", function () {
       coordinate: [-74, 40.01],
       isStopped: true,
     });
+    expect(locateTrain(northboundTrain, 1_102, geometry)?.bearing).toBe(0);
     expect(locateTrain(northboundTrain, 1_400, geometry)).toBeNull();
   });
 

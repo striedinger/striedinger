@@ -9,6 +9,7 @@ export interface TrackGeometry {
 
 export interface TrainPosition {
   readonly coordinate: Coordinate;
+  readonly bearing: number;
   readonly isStopped: boolean;
   readonly nextStationId: string;
 }
@@ -56,7 +57,7 @@ export function locateTrain(
   const lastLeg = legs.at(-1);
   if (!firstLeg || !lastLeg) return null;
   if (nowSeconds > lastLeg[1] + visibleAfterLastStopSeconds) return null;
-  if (nowSeconds <= firstLeg[1]) return stoppedAt(firstLeg[0], geometry);
+  if (nowSeconds <= firstLeg[1]) return stoppedAt(firstLeg[0], { toward: legs[1]?.[0] }, geometry);
   for (let index = 0; index < legs.length - 1; index += 1) {
     const from = legs[index];
     const to = legs[index + 1];
@@ -64,16 +65,16 @@ export function locateTrain(
     const gap = Math.max(1, to[1] - from[1]);
     const dwell = index === 0 && train.origin ? 0 : Math.min(maximumDwellSeconds, gap * 0.2);
     const departure = from[1] + dwell;
-    if (nowSeconds <= departure) return stoppedAt(from[0], geometry);
-    const coordinate = pointBetweenStations(
+    if (nowSeconds <= departure) return stoppedAt(from[0], { toward: to[0] }, geometry);
+    const point = pointBetweenStations(
       from[0],
       to[0],
       (nowSeconds - departure) / Math.max(1, to[1] - departure),
       geometry,
     );
-    return coordinate ? { coordinate, isStopped: false, nextStationId: to[0] } : null;
+    return point ? { ...point, isStopped: false, nextStationId: to[0] } : null;
   }
-  return stoppedAt(lastLeg[0], geometry);
+  return stoppedAt(lastLeg[0], { from: legs.at(-2)?.[0] }, geometry);
 }
 
 export function getStationDepartures(
@@ -111,9 +112,25 @@ export function getUpcomingStops(train: LiveTrain, nowSeconds: number): TrainSto
   });
 }
 
-function stoppedAt(stationId: string, geometry: TrackGeometry): TrainPosition | null {
+function stoppedAt(
+  stationId: string,
+  neighbor: { readonly toward?: string | undefined; readonly from?: string | undefined },
+  geometry: TrackGeometry,
+): TrainPosition | null {
   const coordinate = geometry.stationPoints.get(stationId);
-  return coordinate ? { coordinate, isStopped: true, nextStationId: stationId } : null;
+  if (!coordinate) return null;
+  const neighborPoint =
+    neighbor.toward === undefined
+      ? neighbor.from === undefined
+        ? null
+        : pointBetweenStations(neighbor.from, stationId, 1, geometry)
+      : pointBetweenStations(stationId, neighbor.toward, 0, geometry);
+  return {
+    coordinate,
+    bearing: neighborPoint?.bearing ?? 0,
+    isStopped: true,
+    nextStationId: stationId,
+  };
 }
 
 function pointBetweenStations(
@@ -121,7 +138,7 @@ function pointBetweenStations(
   toStationId: string,
   fraction: number,
   geometry: TrackGeometry,
-): Coordinate | null {
+): { readonly coordinate: Coordinate; readonly bearing: number } | null {
   const isForward = fromStationId < toStationId;
   const storedPath = geometry.segmentPaths.get(
     isForward ? `${fromStationId}|${toStationId}` : `${toStationId}|${fromStationId}`,
@@ -139,7 +156,17 @@ function pointBetweenStations(
   return pointAlongPath(path, Math.min(1, Math.max(0, fraction)));
 }
 
-function pointAlongPath(path: ReadonlyArray<Coordinate>, fraction: number): Coordinate | null {
+function bearingBetween(start: Coordinate, end: Coordinate): number {
+  const longitudeScale = Math.cos((start[1] * Math.PI) / 180);
+  const degrees =
+    (Math.atan2((end[0] - start[0]) * longitudeScale, end[1] - start[1]) * 180) / Math.PI;
+  return (degrees + 360) % 360;
+}
+
+function pointAlongPath(
+  path: ReadonlyArray<Coordinate>,
+  fraction: number,
+): { readonly coordinate: Coordinate; readonly bearing: number } | null {
   const lengths: number[] = [];
   let totalLength = 0;
   for (let index = 1; index < path.length; index += 1) {
@@ -154,12 +181,18 @@ function pointAlongPath(path: ReadonlyArray<Coordinate>, fraction: number): Coor
     const length = lengths[index] ?? 0;
     const start = path[index];
     const end = path[index + 1];
-    if (!start || !end) continue;
+    if (!start || !end || (length === 0 && index < lengths.length - 1)) continue;
     if (remaining <= length || index === lengths.length - 1) {
       const ratio = length === 0 ? 0 : Math.min(1, remaining / length);
-      return [start[0] + (end[0] - start[0]) * ratio, start[1] + (end[1] - start[1]) * ratio];
+      return {
+        coordinate: [
+          start[0] + (end[0] - start[0]) * ratio,
+          start[1] + (end[1] - start[1]) * ratio,
+        ],
+        bearing: bearingBetween(start, end),
+      };
     }
     remaining -= length;
   }
-  return path[0] ?? null;
+  return null;
 }
