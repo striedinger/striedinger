@@ -147,6 +147,10 @@ function linkedModuleSource(
   return pool.get(files[id] ?? "");
 }
 
+function htmlDigest(html: string) {
+  return realmHash("sha256").update(html).digest("hex");
+}
+
 function linkedPair(prelude: string, pool: ReadonlyMap<string, string>, trial: LinkedTrial) {
   const { worlds, name, props } = trial;
   if (!/^[a-zA-Z_$][a-zA-Z_$0-9]{0,63}$/u.test(name) || worlds[0].root !== worlds[1].root)
@@ -176,20 +180,16 @@ function linkedPair(prelude: string, pool: ReadonlyMap<string, string>, trial: L
   if (a === null) return null;
   const b = render(x, y);
   if (b === null || a === b || render(x, y, true) !== b || render(x, x, true) !== a) return null;
-  if (
-    render(y, x) !== a ||
-    render(y, y) !== b ||
-    render(y, y, true) !== b ||
-    render(y, x, true) !== a
-  )
-    return null;
-  const observations = [
-    [a, b],
-    [a, b],
-  ];
+  const c = render(y, x);
+  if (c !== a) return null;
+  const d = render(y, y);
+  if (d !== b || render(y, y, true) !== b || render(y, x, true) !== a) return null;
+  const pair = [a, b];
+  if (Bytes.byteLength(JSON.stringify(pair)) > 131072) return null;
+  const observations = [pair, [htmlDigest(c), htmlDigest(d)]];
   if (checked) {
     if (checked[0] !== a || checked[1] !== b) return null;
-    observations.push(checked.map((html) => realmHash("sha256").update(html).digest("hex")));
+    observations.push(checked.map((html) => htmlDigest(html)));
   }
   return observations;
 }
@@ -504,9 +504,14 @@ function markup(prelude: string, source: string, name: string, props: string, re
     return null;
   if (registry?.audit === true && !guest.clean(() => vm.getProp(init.value, "clean"))) return null;
   const html = vm.getString(output.value);
-  if (Bytes.byteLength(html) > 8192 || html.includes("\0")) return null;
+  const bytes = Bytes.byteLength(html);
+  if (bytes > (registry ? 32768 : 8192) || html.includes("\0")) return null;
   using roundTrip = vm.newString(html);
-  return vm.sameValue(output.value, roundTrip) ? html : null;
+  if (vm.sameValue(output.value, roundTrip)) return html;
+  if (!registry || bytes + 3 > 32768) return null;
+  const withBom = "\uFEFF" + html;
+  using restored = vm.newString(withBom);
+  return vm.sameValue(output.value, restored) ? withBom : null;
 }
 
 export function renderPair(prelude: string, job: unknown) {

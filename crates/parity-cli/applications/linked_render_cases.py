@@ -178,11 +178,12 @@ def rejected(side):
 def check_linked_renders(cli, folder):
     source = Path(__file__).resolve().parents[2] / "parity-core/proofs/LinkedRender.lean"
     proof = source.read_bytes()
-    if hashlib.sha256(proof).hexdigest() != "aee4019e799b4bdd0564b32bc0e05e37a67e25b25c9d5a04a2190448f99f27d7":
+    if hashlib.sha256(proof).hexdigest() != "919cdc1d8142bb30642456dd44344e719fe41a3ca7092bf60cd603bbf32be290":
         raise ValueError("Unexpected linked render proof")
     lean = subprocess.run(["lean", "-M2048", "-T200000", "--stdin"], input=proof, capture_output=True,
                           check=True, timeout=20)
-    names = ("sameProviders", "crossed", "providerOnly", "failedAudit")
+    names = ("sameProviders", "crossed", "providerOnly", "failedAudit",
+             "prefixByte", "earlierBytes", "uniqueOffset", "crossedAt")
     if lean.stderr or lean.stdout.decode().splitlines() != [
             f"'Parity.LinkedRender.{name}' does not depend on any axioms" for name in names]:
         raise ValueError("Unapproved linked render proof dependencies")
