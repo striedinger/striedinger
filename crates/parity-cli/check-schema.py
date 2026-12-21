@@ -668,3 +668,59 @@ with tempfile.TemporaryDirectory() as temp:
             or analysis["multiple_blockers"] != 1
             or analysis["cycles_or_dependents"] != ["child.js", "cycle.js"]):
         raise RuntimeError(analysis)
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    app = root / "site"
+    package = root / "lib"
+    package.mkdir()
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"name":"site","dependencies":{"sample":"^1.2.3"}}')
+    (app / "main.ts").write_text("import {make} from 'sample';export const x=make(()=>bad());")
+    manifest = {"name":"sample", "version":"1.2.3",
+                "exports":{".":{"import":{"default":"./entry.mjs"},"require":"./entry.cjs"}}}
+    (package / "package.json").write_text(json.dumps(manifest))
+    source = """
+const alloc=(limit,x)=>{let a=[];for(let i=0;i<limit;i++)a.push(x);return a};
+const create=f=>{const g=()=>f();g.read=()=>f;return g};
+export const make=x=>{
+    const flags=new Int32Array(8).fill(-1), values=alloc(6,x);
+    const store=new Map([[x,flags]]), wrap=create(()=>x());
+    const read=wrap.read;
+    return ()=>[flags[7], values.length, store.size, typeof read()];
+};
+"""
+    entry = package / "entry.mjs"
+    command = [cli,"verify","--root",app,"--application","--dependency",package,
+               "--standard-globals","--standard-collections","--require-initialization"]
+    for eager in [False, True]:
+        program = source.replace("return ()=>[", "x();return ()=>[") if eager else source
+        entry.write_text(program)
+        run = subprocess.run(command, capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        combined.validate(report)
+        dep = report["project"]["dependencies"]["modules"]["sample"]
+        init = report["project"]["modules"]["main.js"]["initialization"]
+        if (run.returncode != 2 or dep["startup"] != "MODEL_CHECKED"
+                or ("make" in dep["factories"]) == eager
+                or (init["closure"] == "MODEL_CHECKED") == eager):
+            raise RuntimeError((dep, init))
+        oracle = program + "let n=0;const f=make(()=>++n);console.log(JSON.stringify([n,...f()]));"
+        for engine in ("node", "bun"):
+            out = subprocess.check_output([engine, "--input-type=module", "-e", oracle], timeout=15)
+            if json.loads(out) != [int(eager), -1, 6, 1, "function"]:
+                raise RuntimeError((engine,out))
+        for flag in ("dependency_startup","standard_globals","standard_collections"):
+            report["policy"][flag] = False
+            if combined.is_valid(report):
+                raise RuntimeError(f"accepted dependency evidence with {flag} off")
+            report["policy"][flag] = True
+        report["semantic_model"] = "compiled-application-contracts-v6"
+        if combined.is_valid(report):
+            raise RuntimeError("accepted dependency evidence under v6")
+    for bad in ["1.2.4", "0.0.1", "1.2.3-rc"]:
+        (package / "package.json").write_text(json.dumps(dict(manifest,version=bad)))
+        result = subprocess.run(command, capture_output=True, timeout=60)
+        if result.returncode != 2 or "project" in json.loads(result.stdout):
+            raise RuntimeError("unverified dependency release")

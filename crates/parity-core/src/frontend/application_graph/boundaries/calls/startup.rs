@@ -1,4 +1,4 @@
-use super::super::StartupPolicy;
+use super::super::{StartupPolicy, dependency::Registry};
 use super::{Bindings, Index, Sites, bytes, flow, read, stable};
 use crate::frontend::emitted_jsx::name;
 use oxc_ast::ast::{
@@ -38,6 +38,10 @@ pub(in crate::frontend::application_graph::boundaries) struct Startup {
     intrinsics: Vec<Span>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     host_requests: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    dependency_requests: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    factory_calls: Vec<(Span, String, String)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     deferred: Vec<(Span, String, Span)>,
     statements: usize,
@@ -246,7 +250,13 @@ impl Bindings {
 }
 
 impl Sites {
-    fn local(&self, path: &str, index: &Index, budget: &mut usize) -> Result<Startup, String> {
+    fn local(
+        &self,
+        path: &str,
+        index: &Index,
+        budget: &mut usize,
+        deps: &Registry,
+    ) -> Result<Startup, String> {
         let m = &self.modules[path];
         let mut out = Startup {
             local: "UNSUPPORTED",
@@ -259,6 +269,8 @@ impl Sites {
             properties: m.plan.properties,
             span: m.plan.failure,
             host_requests: vec![],
+            dependency_requests: vec![],
+            factory_calls: vec![],
             deferred: vec![],
             identities: vec![],
             blocked_request: None,
@@ -281,6 +293,12 @@ impl Sites {
                     provider.to_owned(),
                     self.modules[provider].functions[&id].0,
                 ));
+                continue;
+            }
+            if let Some((name, export)) = m.imports.get(&slot)
+                && deps.factory(path, name, export)
+            {
+                out.factory_calls.push((span, name.clone(), export.clone()));
                 continue;
             }
             let Some((provider, id)) = self.locate(path, slot, index, budget)? else {
@@ -306,13 +324,14 @@ impl Sites {
         &self,
         index: &Index,
         budget: &mut usize,
+        deps: &Registry,
     ) -> Result<BTreeMap<String, Startup>, String> {
         let mut results = BTreeMap::new();
         let mut users = BTreeMap::<&str, Vec<&str>>::new();
         let mut pending = BTreeMap::new();
         let mut queue = VecDeque::new();
         for (path, module) in index {
-            let mut status = self.local(path, index, budget)?;
+            let mut status = self.local(path, index, budget, deps)?;
             if status.local == "MODEL_CHECKED" {
                 let profile = self.modules[path].profile.unwrap_or_default();
                 let mut dependencies = 0;
@@ -323,6 +342,8 @@ impl Sites {
                     if let Some(provider) = &e.target {
                         users.entry(provider).or_default().push(path);
                         dependencies += 1;
+                    } else if deps.linked(path, e) {
+                        status.dependency_requests.push(i);
                     } else if profile.startup != StartupPolicy::Closed
                         && !e.names.is_empty()
                         && profile.external(module, e).is_some()

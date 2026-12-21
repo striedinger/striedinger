@@ -2256,3 +2256,102 @@ fn closed_collections_inspect_other_modules_before_discharging_a_write() {
         assert_eq!(row["status"], "UNSUPPORTED", "{source} {row}");
     }
 }
+
+#[test]
+fn dependency_startup_binds_manifests_factories_and_consumers() {
+    let manifest = r#"{"name":"lib","version":"1.0.0","type":"module","exports":"./index.js"}"#;
+    let source = "export const build=arg=>{const f=()=>arg();f.run=()=>arg;return f};";
+    let dir = tree(&[
+        (
+            "app/package.json",
+            r#"{"name":"site","dependencies":{"lib":"1.0.0"}}"#,
+        ),
+        ("lib/package.json", manifest),
+        ("lib/index.js", source),
+        (
+            "app/init.ts",
+            "import {build as make} from 'lib';export const result=make(()=>bad());",
+        ),
+        ("app/use.ts", "import './init';export const x=42;"),
+    ]);
+    let mut args = [
+        "--application",
+        "--dependency",
+        "lib",
+        "--standard-globals",
+        "--standard-collections",
+        "--require-initialization",
+        "--emit-lean",
+        "checked.lean",
+    ];
+    let base = run(
+        dir.path(),
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+            "--require-initialization",
+        ],
+        2,
+    );
+    assert_eq!(base["coverage"]["initialization"]["closure"]["verified"], 0);
+    let r = run(dir.path(), &args, 2);
+    assert_eq!(r["phases"]["initialization"], "MODEL_CHECKED", "{r}");
+    assert_eq!(r["proof_artifacts"][0]["dependency_edges"], 1);
+    assert_eq!(r["proof_artifacts"][0]["host_edges"], 0);
+    assert_eq!(r["proof_artifacts"][0]["edges"], 2);
+    let init = &r["project"]["modules"]["init.js"]["initialization"];
+    assert_eq!(init["factory_calls"][0][2], "build");
+    assert_eq!(init["dependency_requests"][0], 0);
+    args[6] = "--check-lean";
+    assert_eq!(
+        run(dir.path(), &args, 2)["proof_artifacts"],
+        r["proof_artifacts"]
+    );
+    let file = dir.path().join("lib/index.js");
+    fs::write(&file, format!("{source}\n")).unwrap();
+    assert_eq!(run(dir.path(), &args, 2)["status"], "INCONCLUSIVE");
+    fs::write(&file, source).unwrap();
+    fs::write(dir.path().join("lib/package.json"), format!("{manifest}\n")).unwrap();
+    assert_eq!(run(dir.path(), &args, 2)["status"], "INCONCLUSIVE");
+    for broken in [
+        "export const build=x=>{x();return ()=>x}",
+        "export const miss=x=>()=>x",
+        "throw 1; export const build=x=>()=>x",
+    ] {
+        fs::write(&file, broken).unwrap();
+        let r = run(dir.path(), &args[..6], 2);
+        assert_eq!(r["coverage"]["initialization"]["closure"]["verified"], 0);
+        assert_eq!(r["phases"]["initialization"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn large_startup_certificates_preserve_every_static_request() {
+    let dir = tree(&[
+        ("app/leaf.ts", "export const a=1"),
+        ("app/entry.ts", &"import './leaf';\n".repeat(1025)),
+    ]);
+    let args = [
+        "--application",
+        "--require-initialization",
+        "--emit-lean",
+        "chunks.lean",
+    ];
+    let result = run(dir.path(), &args, 2);
+    let proof = &result["proof_artifacts"][0];
+    assert_eq!(proof["edges"], 1025, "{}", result["diagnostic"]);
+    assert_eq!(proof["axioms"], serde_json::json!([]));
+    for file in ["b", "c", "d"] {
+        fs::write(
+            dir.path().join(format!("app/{file}.ts")),
+            "import './leaf';\n".repeat(1024),
+        )
+        .unwrap();
+    }
+    let mut oversized = args;
+    oversized[3] = "huge.lean";
+    let blocked = run(dir.path(), &oversized, 2);
+    assert_eq!(blocked["status"], "INCONCLUSIVE");
+    assert!(!dir.path().join("huge.lean").exists());
+}

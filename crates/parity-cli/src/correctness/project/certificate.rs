@@ -53,6 +53,7 @@ struct Tables {
     cells: BTreeSet<(usize, usize, Vec<usize>)>,
     modules: usize,
     host_edges: usize,
+    dependency_edges: usize,
     edges: Vec<(u64, u64)>,
 }
 
@@ -91,7 +92,10 @@ impl Tables {
                 if !seen.insert(order) {
                     return Err("duplicate initialization rank".into());
                 }
-                ranks.insert(name.as_str(), order + 1);
+                ranks.insert(
+                    name.as_str(),
+                    order + 1 + u64::from(report["policy"]["dependency_startup"] == true),
+                );
             }
             for c in m["checks"].as_array().ok_or("missing checks")? {
                 if c["status"] == "MODEL_CHECKED"
@@ -104,6 +108,11 @@ impl Tables {
         tables.modules = ranks.len();
         for (&name, &i) in &ranks {
             let hosts = &modules[name]["initialization"]["host_requests"];
+            let mut dependencies = modules[name]["initialization"]["dependency_requests"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .peekable();
             let mut external = hosts.as_array().into_iter().flatten().peekable();
             for (n, r) in modules[name]["requests"]
                 .as_array()
@@ -125,19 +134,67 @@ impl Tables {
                     tables.edges.push((i, 0));
                     continue;
                 }
+                if dependencies.next_if(|id| **id == n).is_some() {
+                    let spec = r["specifier"].as_str().ok_or("missing dependency name")?;
+                    if report["policy"]["dependency_startup"] != true
+                        || r["kind"] != "import"
+                        || !r["target"].is_null()
+                        || report["project"]["dependencies"]["modules"][spec]["startup"]
+                            != "MODEL_CHECKED"
+                    {
+                        return Err("invalid checked dependency edge".into());
+                    }
+                    tables.dependency_edges += 1;
+                    tables.edges.push((i, 1));
+                    continue;
+                }
                 let target = r["target"].as_str().ok_or("unresolved dependency")?;
                 tables
                     .edges
                     .push((i, *ranks.get(target).ok_or("uncertified provider")?));
             }
-            if external.next().is_some() {
-                return Err("unmatched host edge".into());
+            if external.next().is_some() || dependencies.next().is_some() {
+                return Err("unmatched external edge".into());
             }
         }
-        if tables.edges.len() > 1024 || tables.cells.len() > 1024 {
+        if tables.edges.len() > 4096 || tables.cells.len() > 1024 {
             return Err("application certificate table limit exceeded".into());
         }
         Ok(tables)
+    }
+
+    fn links(&self, script: &mut String) {
+        if self.edges.len() <= 1024 {
+            let _ = writeln!(script, "def links : List Edge := {:?}", self.edges);
+            script.push_str(
+                "theorem initialization : ∀ i, ¬ Path links i i := acyclic links (by decide)\n",
+            );
+            return;
+        }
+        script.push_str("theorem joined {xs ys : List Edge} (a : checked descends xs = true) (b : checked descends ys = true) : checked descends (xs ++ ys) = true := by
+  induction xs with
+  | nil => exact b
+  | cons x xs ih =>
+    have parts := both a
+    change (descends x && checked descends (xs ++ ys)) = true
+    rw [parts.1, ih parts.2]
+    rfl
+");
+        let mut names = vec![];
+        let mut proof = "(by decide)".to_owned();
+        for (index, chunk) in self.edges.chunks(512).enumerate() {
+            let name = format!("links{index}");
+            let _ = writeln!(script, "def {name} : List Edge := {chunk:?}");
+            names.push(name);
+            if index > 0 {
+                proof = format!("(joined {proof} (by decide))");
+            }
+        }
+        let _ = writeln!(script, "def links := {}", names.join(" ++ "));
+        let _ = writeln!(
+            script,
+            "theorem initialization : ∀ i, ¬ Path links i i := acyclic links {proof}"
+        );
     }
 
     fn script(&self, digest: &str) -> (String, String) {
@@ -160,8 +217,8 @@ impl Tables {
             expected.push_str("'preservation' does not depend on any axioms\n");
         }
         if !self.edges.is_empty() {
-            let _ = writeln!(script, "def links : List Edge := {:?}", self.edges);
-            script.push_str("theorem initialization : ∀ i, ¬ Path links i i := acyclic links (by decide)\n#print axioms initialization\n");
+            self.links(&mut script);
+            script.push_str("#print axioms initialization\n");
             expected.push_str("'initialization' does not depend on any axioms\n");
         }
         (script, expected)
@@ -207,5 +264,11 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
     report["status"] = status;
     report["tool_versions"]["lean"] = json!(version);
     report["proof_artifacts"] = json!([{"path":path,"sha256":sha256(script.as_bytes()),"binding":digest,"axioms":[],"theorems":expected.lines().count(),"state_sites":tables.sites,"distinct_cells":tables.cells.len(),"modules":tables.modules,"edges":tables.edges.len(),"host_edges":tables.host_edges,"scope":"Kind preservation and acyclic static edges for nonempty accepted tables only. Rank zero represents assumed initialized host imports. Source translation, table extraction and completeness remain trusted."}]);
+    if report["policy"]["dependency_startup"] == true {
+        report["proof_artifacts"][0]["dependency_edges"] = json!(tables.dependency_edges);
+        report["proof_artifacts"][0]["scope"] = json!(
+            "Accepted kind preservation and acyclic static edges. Rank zero represents host assumptions and rank one checked ESM leaves. Source translation, dependency evaluation, table extraction and completeness remain trusted."
+        );
+    }
     Ok(())
 }

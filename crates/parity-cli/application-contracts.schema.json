@@ -28,7 +28,8 @@
         "compiled-application-contracts-v3",
         "compiled-application-contracts-v4",
         "compiled-application-contracts-v5",
-        "compiled-application-contracts-v6"
+        "compiled-application-contracts-v6",
+        "compiled-application-contracts-v7"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -48,7 +49,8 @@
         "require_initialization": { "type": "boolean" },
         "closed_collections": { "type": "boolean" },
         "framework_startup": { "type": "boolean" },
-        "deferred_loaders": { "type": "boolean" }
+        "deferred_loaders": { "type": "boolean" },
+        "dependency_startup": { "const": true }
       }
     },
     "snapshot": { "$ref": "#/$defs/manifest" },
@@ -148,6 +150,27 @@
               "initialization": { "$ref": "#/$defs/startup" }
             }
           }
+        },
+        "dependencies": {
+          "type": "object",
+          "required": ["modules", "owners"],
+          "properties": {
+            "modules": {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/$defs/dependency" },
+              "minProperties": 1,
+              "maxProperties": 16
+            },
+            "owners": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" },
+                "uniqueItems": true
+              }
+            }
+          },
+          "additionalProperties": false
         }
       }
     },
@@ -179,7 +202,8 @@
           "distinct_cells": { "$ref": "#/$defs/count" },
           "modules": { "$ref": "#/$defs/count" },
           "edges": { "$ref": "#/$defs/count" },
-          "host_edges": { "$ref": "#/$defs/count" }
+          "host_edges": { "$ref": "#/$defs/count" },
+          "dependency_edges": { "$ref": "#/$defs/count" }
         }
       }
     }
@@ -287,7 +311,8 @@
               "compiled-application-contracts-v3",
               "compiled-application-contracts-v4",
               "compiled-application-contracts-v5",
-              "compiled-application-contracts-v6"
+              "compiled-application-contracts-v6",
+              "compiled-application-contracts-v7"
             ]
           }
         }
@@ -370,7 +395,8 @@
               "compiled-application-contracts-v3",
               "compiled-application-contracts-v4",
               "compiled-application-contracts-v5",
-              "compiled-application-contracts-v6"
+              "compiled-application-contracts-v6",
+              "compiled-application-contracts-v7"
             ]
           }
         }
@@ -412,7 +438,8 @@
             "enum": [
               "compiled-application-contracts-v4",
               "compiled-application-contracts-v5",
-              "compiled-application-contracts-v6"
+              "compiled-application-contracts-v6",
+              "compiled-application-contracts-v7"
             ]
           }
         }
@@ -515,7 +542,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v5", "compiled-application-contracts-v6"]
+            "enum": [
+              "compiled-application-contracts-v5",
+              "compiled-application-contracts-v6",
+              "compiled-application-contracts-v7"
+            ]
           }
         }
       },
@@ -846,7 +877,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v6" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v6", "compiled-application-contracts-v7"]
+          }
+        }
       },
       "then": {
         "properties": {
@@ -1099,6 +1134,61 @@
             }
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": { "semantic_model": { "const": "compiled-application-contracts-v7" } }
+      },
+      "then": {
+        "properties": {
+          "policy": {
+            "required": ["standard_globals", "standard_collections", "dependency_startup"],
+            "properties": {
+              "standard_globals": { "const": true },
+              "standard_collections": { "const": true }
+            }
+          },
+          "project": { "required": ["dependencies"] },
+          "proof_artifacts": { "items": { "required": ["dependency_edges"] } }
+        }
+      },
+      "else": {
+        "allOf": [
+          {
+            "properties": {
+              "policy": { "properties": { "dependency_startup": false } },
+              "project": { "properties": { "dependencies": false } }
+            }
+          },
+          {
+            "properties": {
+              "proof_artifacts": { "items": { "properties": { "dependency_edges": false } } }
+            }
+          },
+          {
+            "properties": {
+              "project": {
+                "properties": {
+                  "modules": {
+                    "additionalProperties": {
+                      "properties": {
+                        "initialization": {
+                          "properties": { "dependency_requests": false, "factory_calls": false }
+                        },
+                        "checks": {
+                          "items": {
+                            "properties": { "reason": { "not": { "const": "dependency_export" } } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ],
@@ -1575,6 +1665,23 @@
               { "$ref": "#/$defs/span" }
             ]
           }
+        },
+        "dependency_requests": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/count" },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "factory_calls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [{ "$ref": "#/$defs/span" }, { "type": "string" }, { "type": "string" }]
+          }
         }
       },
       "allOf": [
@@ -1634,6 +1741,62 @@
           "then": { "properties": { "provider": false } }
         }
       ]
+    },
+    "startupWork": {
+      "type": "object",
+      "required": ["expressions", "calls", "iterations", "elements", "writes"],
+      "properties": {
+        "expressions": { "$ref": "#/$defs/count" },
+        "calls": { "$ref": "#/$defs/count" },
+        "iterations": { "$ref": "#/$defs/count" },
+        "elements": { "$ref": "#/$defs/count" },
+        "writes": { "$ref": "#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "dependency": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "entry",
+        "manifest_sha256",
+        "sha256",
+        "startup",
+        "exports",
+        "work",
+        "factories"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "entry": { "type": "string" },
+        "manifest_sha256": { "$ref": "#/$defs/hash" },
+        "sha256": { "$ref": "#/$defs/hash" },
+        "startup": { "$ref": "#/$defs/startupStatus" },
+        "exports": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "work": { "$ref": "#/$defs/startupWork" },
+        "factories": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["span", "work"],
+            "properties": {
+              "span": { "$ref": "#/$defs/span" },
+              "work": { "$ref": "#/$defs/startupWork" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "blocked": { "$ref": "#/$defs/span" }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "startup": { "const": "UNSUPPORTED" } } },
+      "then": {
+        "required": ["blocked"],
+        "properties": { "exports": { "maxItems": 0 }, "factories": { "maxProperties": 0 } }
+      },
+      "else": { "properties": { "blocked": false } }
     }
   }
 }

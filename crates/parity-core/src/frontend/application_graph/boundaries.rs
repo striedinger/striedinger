@@ -1,3 +1,5 @@
+mod dependency;
+pub use dependency::Dependency;
 mod calls;
 mod framework;
 mod guards;
@@ -21,6 +23,8 @@ pub struct CompiledProject<'a> {
     source_extensions: bool,
     inherited: bool,
     packages: packages::Packages,
+    #[serde(skip_serializing_if = "dependency::Registry::empty")]
+    dependencies: dependency::Registry,
     modules: BTreeMap<String, BoundaryModule>,
 }
 
@@ -180,12 +184,15 @@ fn collect(
     source: &str,
     mut checks: Vec<Check>,
     profile: framework::Profile,
+    dependencies: &dependency::Registry,
 ) -> BoundaryModule {
     for (i, edge) in module.requests.iter().enumerate() {
         let mut check = if edge.kind == "module_url" {
             Check::new("module", "UNSUPPORTED", "module_url")
         } else if let Some(reason) = profile.external(&module, edge) {
             Check::new("module", "MODEL_CHECKED", reason)
+        } else if dependencies.linked(source, edge) {
+            Check::new("module", "MODEL_CHECKED", "dependency_export")
         } else if edge.target.is_none() {
             Check::new("module", "UNSUPPORTED", "unresolved_or_external")
         } else if module
@@ -233,7 +240,7 @@ pub fn check_boundaries<'a>(
     files: &Files<'a>,
     manifests: &BTreeMap<String, &str>,
 ) -> Result<CompiledProject<'a>, String> {
-    analyze(config, files, manifests, None)
+    analyze(config, files, manifests, None, &[], None)
 }
 
 #[doc = "# Errors
@@ -334,6 +341,23 @@ pub fn check_application_policy<'a>(
     options: ApplicationOptions,
     policy: ApplicationPolicy,
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_dependencies(config, files, manifests, root, options, policy, &[])
+}
+
+#[doc = "# Errors
+Requires supplied ESM dependency snapshots to be the unique runtime bindings of declared bare imports. Rejects conflicting bindings, missing intrinsic contracts and invalid application policies."]
+pub fn check_application_dependencies<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    options: ApplicationOptions,
+    policy: ApplicationPolicy,
+    dependencies: &[Dependency],
+) -> Result<CompiledProject<'a>, String> {
+    if !(dependencies.is_empty() || options.standard_globals && options.standard_collections) {
+        return Err("dependency startup requires standard globals and collections".into());
+    }
     let ApplicationOptions {
         react_events,
         standard_globals,
@@ -365,27 +389,10 @@ pub fn check_application_policy<'a>(
     profile.browser_globals = browser_globals;
     profile.closed_jsx = closed_jsx;
     profile.standard_collections = standard_collections;
-    analyze(config, files, manifests, Some(profile))
+    analyze(config, files, manifests, Some(profile), dependencies, root)
 }
 
-fn analyze<'a>(
-    config: Option<&str>,
-    files: &Files<'a>,
-    manifests: &BTreeMap<String, &str>,
-    application: Option<framework::Profile>,
-) -> Result<CompiledProject<'a>, String> {
-    let (aliases, source_extensions, inherited) = options(config)?;
-    if application.is_some() && aliases.keys().any(|k| framework::overlaps(k)) {
-        return Err("framework alias unsupported".into());
-    }
-    let mut result = CompiledProject {
-        sources: BTreeMap::new(),
-        packages: packages::Packages::new(manifests)?,
-        aliases,
-        source_extensions,
-        inherited,
-        modules: BTreeMap::new(),
-    };
+fn sources<'a>(result: &mut CompiledProject<'a>, files: &Files<'a>) -> Result<(), String> {
     for (key, file) in files {
         if result.packages.owner(key).is_none() {
             return Err(format!("no package manifest for {key}"));
@@ -410,6 +417,36 @@ fn analyze<'a>(
             },
         );
     }
+    Ok(())
+}
+
+fn analyze<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    application: Option<framework::Profile>,
+    dependencies: &[Dependency],
+    root_manifest: Option<&str>,
+) -> Result<CompiledProject<'a>, String> {
+    let (aliases, source_extensions, inherited) = options(config)?;
+    if application.is_some() && aliases.keys().any(|k| framework::overlaps(k)) {
+        return Err("framework alias unsupported".into());
+    }
+    let mut result = CompiledProject {
+        sources: BTreeMap::new(),
+        packages: packages::Packages::new(manifests)?,
+        dependencies: dependency::Registry::build(
+            dependencies,
+            manifests,
+            root_manifest,
+            &aliases,
+        )?,
+        aliases,
+        source_extensions,
+        inherited,
+        modules: BTreeMap::new(),
+    };
+    sources(&mut result, files)?;
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(256 * 1024 * 1024)
@@ -446,7 +483,7 @@ fn analyze<'a>(
                 }
                 sites.connect_props(&index, &mut budget)?;
                 let mut startup = if application.is_some() {
-                    sites.startup(&index, &mut budget)?
+                    sites.startup(&index, &mut budget, &result.dependencies)?
                 } else {
                     BTreeMap::new()
                 };
@@ -460,6 +497,7 @@ fn analyze<'a>(
                         files[&path].path,
                         checks.remove(&path).ok_or("missing boundary checks")?,
                         profile(&path),
+                        &result.dependencies,
                     );
                     row.initialization = startup.remove(&path);
                     result.modules.insert(path, row);

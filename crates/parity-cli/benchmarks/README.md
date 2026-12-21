@@ -4,6 +4,22 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Dependency startup in v7
+
+The [dependency checker](../docs/application-contracts.md#check-a-package-entry-without-executing-it) processed the same 2,745 emitted modules and 23,662 application sites as the baseline. We used the v6 deferred loader profile below, then supplied the cnfast 0.2.0 ESM entry from the tarball matching the repository's pnpm lockfile integrity value. Its entry SHA-256 was `04f9da6c9fa347ad918199a5f43a7894a1babf73c9d9a4ad61503f49cdd93ed1`. With that release installed, run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-deps 3 packages/ui/node_modules/cnfast` and compare the last two profiles.
+
+| Engine and inputs       |   Median |          Range | Checked sites | Open sites | Local startup | Closed startup |
+| ----------------------- | -------: | -------------: | ------------: | ---------: | ------------: | -------------: |
+| Prior CLI at `d65908e`  | 4,754 ms | 4,671–4,875 ms |        22,178 |      1,483 |         2,370 |          1,299 |
+| Current CLI, same flags | 4,742 ms | 4,097–4,946 ms |        22,178 |      1,483 |         2,370 |          1,299 |
+| Add dependency snapshot | 4,617 ms | 4,381–5,295 ms |        22,179 |      1,482 |         2,371 |          1,732 |
+
+At identical flags, the project evidence and input hashes matched the previous CLI. The package snapshot discharged one direct import and established safe construction of the shared UI utility. That allowed 433 modules, including the utility itself, to satisfy the static startup check. Independently replacing the factory with an eager argument call or an unchecked property read, adding an eager throw, or removing the selected export each lost exactly those 433 closures. Restoring the bytes reproduced the original project. The SVG editor state violation remained in all runs. The scalar checker still covered one of 2,753 files.
+
+Lean separately checked the 1,981 state sites and 3,534 static edges, including 953 assumed host edges and one checked dependency edge. This proves properties of the accepted tables. It does not validate dependency selection, the eager evaluator or the behavior of returned functions.
+
+Three rounds rotated the three profiles on a shared x86-64 Linux host with an Intel Xeon Platinum 8573C, a four-CPU quota, Rust 1.100.1, TypeScript 7.0.2, Z3 5.5.0 and Lean 4.36.0. Each fresh release process included compiler emission and JSON output, with potentially warm filesystem caches. The timing excludes Lean. The ranges overlap and do not establish a speed improvement.
+
 ### Control flow and startup coverage in v6
 
 Both releases processed the same web app and workspace packages, with identical source and compiler output hashes. We started with React events, standard globals, standard collections, browser globals, closed JSX and required initialization. Each subsequent row adds one [host or collection assumption](../docs/application-contracts.md#separate-host-initialization-from-application-code). Compare the two initial rows to isolate the engine change. The harness above exercises the four v6 policies as its final four cases.

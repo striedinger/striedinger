@@ -14,9 +14,10 @@ mod application_graph;
 mod application_inputs;
 pub use application_graph::{
     ApplicationGraph, ApplicationHost, ApplicationOptions, ApplicationPolicy, CompiledProject,
-    StartupPolicy, application_graph, application_graph_with_host,
-    application_graph_with_intrinsic_promises, check_application, check_application_options,
-    check_application_policy, check_application_profile, check_application_with, check_boundaries,
+    Dependency, StartupPolicy, application_graph, application_graph_with_host,
+    application_graph_with_intrinsic_promises, check_application, check_application_dependencies,
+    check_application_options, check_application_policy, check_application_profile,
+    check_application_with, check_boundaries,
 };
 pub use application_inputs::{
     ApplicationInput, ApplicationInputs, CallInput, PathQuery, application_inputs,
