@@ -102,15 +102,18 @@ async function loadFeedTrains(feed: string): Promise<FeedTrains> {
     }
     const [firstStop] = stops;
     if (!firstStop) continue;
+    const origin =
+      stoppedStationByTrip.get(tripId) === firstStop[0]
+        ? null
+        : estimateOrigin(route, direction, firstStop);
     trains.push({
       id: `${feed}:${entity.id}`,
       route,
       direction,
       destination,
-      origin:
-        stoppedStationByTrip.get(tripId) === firstStop[0]
-          ? null
-          : estimateOrigin(route, direction, firstStop),
+      origin,
+      approachStationId:
+        predecessors[`${route}:${direction}:${origin?.[0] ?? firstStop[0]}`] ?? null,
       stops,
     });
   }

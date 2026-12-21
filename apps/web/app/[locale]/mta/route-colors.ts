@@ -34,3 +34,14 @@ export function getRouteColor(route: string): string {
 export function getRouteTextColor(route: string): string {
   return darkTextRoutes.has(route) ? "#1a1a1a" : "#ffffff";
 }
+
+export function groupRoutesByColor(
+  routes: readonly string[],
+): ReadonlyArray<readonly [color: string, routes: readonly string[]]> {
+  const routesByColor = new Map<string, string[]>();
+  for (const route of routes) {
+    const color = getRouteColor(route);
+    routesByColor.set(color, [...(routesByColor.get(color) ?? []), route]);
+  }
+  return [...routesByColor.entries()];
+}

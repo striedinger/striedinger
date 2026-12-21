@@ -13,7 +13,6 @@ import type { MapSelection } from "./types";
 
 import { createMapStyle, type MapColorScheme } from "./map-style";
 import { createStationFeatures, createTrackFeatures } from "./subway-map-data";
-import { createTrainImage } from "./train-image";
 
 const newYorkCenter: [number, number] = [-73.955, 40.728];
 const interactiveLayers = ["trains", "subway-stations"];
@@ -100,11 +99,6 @@ export function useSubwayMap<ElementType extends HTMLElement>(
         });
         instance.touchZoomRotate.disableRotation();
         createdMap = instance;
-        instance.setMissingStyleImageResolver(function addTrainImage(imageId) {
-          const image = createTrainImage(imageId);
-          if (image && !instance.hasImage(imageId))
-            instance.addImage(imageId, image.data, { pixelRatio: image.pixelRatio });
-        });
         instance.on("load", function handleLoad() {
           reapplyStaticLayers(instance);
           setMap(instance);

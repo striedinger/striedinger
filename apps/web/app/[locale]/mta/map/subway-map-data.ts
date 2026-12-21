@@ -1,7 +1,6 @@
 import type { TrackGeometry } from "./train-positions";
 import type {
   LineGeometry,
-  LiveTrain,
   MapFeatureCollection,
   MapStation,
   PointGeometry,
@@ -11,9 +10,8 @@ import type {
 import stationRecords from "../data/stations.json";
 import complexRecords from "../data/subway-complexes.json";
 import segmentRecords from "../data/subway-segments.json";
-import { getRouteColor, getRouteTextColor } from "../route-colors";
-import { getTrainImageId } from "./train-image";
-import { createTrackGeometry, locateTrain } from "./train-positions";
+import { groupRoutesByColor } from "../route-colors";
+import { createTrackGeometry } from "./train-positions";
 
 export const subwayRoutes = [
   "1",
@@ -129,12 +127,7 @@ export function createTrackFeatures(
   return {
     type: "FeatureCollection",
     features: trackSegments.flatMap(function toFeatures(segment) {
-      const routesByColor = new Map<string, string[]>();
-      for (const route of segment.routes) {
-        const color = getRouteColor(route);
-        routesByColor.set(color, [...(routesByColor.get(color) ?? []), route]);
-      }
-      const colorGroups = [...routesByColor.entries()];
+      const colorGroups = groupRoutesByColor(segment.routes);
       return colorGroups.map(function toFeature(
         [color, routes]: readonly [string, readonly string[]],
         index,
@@ -180,51 +173,6 @@ export function createStationFeatures(
           labeled: getComplexPrimaryStation(station.id)?.id === station.id,
         },
       };
-    }),
-  };
-}
-
-export function createTrainFeatures(
-  trains: readonly LiveTrain[],
-  nowSeconds: number,
-  selectedRoute: string | null,
-  selectedTrainId: string | null,
-): MapFeatureCollection<
-  PointGeometry,
-  {
-    id: string;
-    route: string;
-    color: string;
-    textColor: string;
-    icon: string;
-    bearing: number;
-    selected: boolean;
-  }
-> {
-  return {
-    type: "FeatureCollection",
-    features: trains.flatMap(function toFeature(train) {
-      if (selectedRoute !== null && train.route !== selectedRoute) return [];
-      const position = locateTrain(train, nowSeconds, trackGeometry);
-      if (!position) return [];
-      return [
-        {
-          type: "Feature" as const,
-          geometry: {
-            type: "Point" as const,
-            coordinates: [position.coordinate[0], position.coordinate[1]] as [number, number],
-          },
-          properties: {
-            id: train.id,
-            route: train.route,
-            color: getRouteColor(train.route),
-            textColor: getRouteTextColor(train.route),
-            icon: getTrainImageId(getRouteColor(train.route)),
-            bearing: position.bearing,
-            selected: train.id === selectedTrainId,
-          },
-        },
-      ];
     }),
   };
 }

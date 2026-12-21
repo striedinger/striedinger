@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { LiveTrain } from "./types";
 
-import { createTrackGeometry, getStationDepartures, locateTrain } from "./train-positions";
+import {
+  createTrackGeometry,
+  createTrainPath,
+  getStationDepartures,
+  locateTrain,
+  samplePath,
+} from "./train-positions";
 
 const geometry = createTrackGeometry(
   [
@@ -29,6 +35,7 @@ const northboundTrain: LiveTrain = {
   direction: "N",
   destination: "A03",
   origin: ["A01", 1_000],
+  approachStationId: null,
   stops: [
     ["A02", 1_100],
     ["A03", 1_200],
@@ -43,6 +50,14 @@ describe("live train positions", function () {
       nextStationId: "A02",
     });
     expect(locateTrain(northboundTrain, 1_075, geometry)?.bearing).toBeCloseTo(303.1, 0);
+  });
+
+  it("keeps the cars behind a train on the bend it has already passed", function () {
+    const path = createTrainPath(["A01", "A02"], "A", geometry);
+    const lead = samplePath(path, 1_500);
+    const rear = samplePath(path, 800);
+    expect(lead?.bearing).toBeCloseTo(303.1, 0);
+    expect(rear?.bearing).toBeCloseTo(56.9, 0);
   });
 
   it("holds a train at a station while it dwells and hides it after the trip ends", function () {

@@ -6,6 +6,7 @@ export interface LiveTrain {
   readonly direction: "N" | "S";
   readonly destination: string;
   readonly origin: TrainStop | null;
+  readonly approachStationId: string | null;
   readonly stops: readonly TrainStop[];
 }
 

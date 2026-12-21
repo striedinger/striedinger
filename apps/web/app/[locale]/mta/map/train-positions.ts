@@ -1,15 +1,35 @@
 import type { LiveTrain, TrackSegment, TrainStop } from "./types";
 
+import { groupRoutesByColor } from "../route-colors";
+
 type Coordinate = readonly [number, number];
 
 export interface TrackGeometry {
   readonly stationPoints: ReadonlyMap<string, Coordinate>;
   readonly segmentPaths: ReadonlyMap<string, ReadonlyArray<Coordinate>>;
+  readonly trackOffsets: ReadonlyMap<string, number>;
 }
 
-export interface TrainPosition {
+export interface TrackPoint {
   readonly coordinate: Coordinate;
   readonly bearing: number;
+  readonly trackOffset: number;
+}
+
+interface TrainPathPoint {
+  readonly coordinate: Coordinate;
+  readonly distance: number;
+  readonly trackOffset: number;
+}
+
+export interface TrainPath {
+  readonly points: readonly TrainPathPoint[];
+  readonly stationDistances: readonly number[];
+}
+
+export interface TrainPosition extends TrackPoint {
+  readonly path: TrainPath;
+  readonly distance: number;
   readonly isStopped: boolean;
   readonly nextStationId: string;
 }
@@ -24,6 +44,9 @@ export interface StationDeparture {
 
 const maximumDwellSeconds = 25;
 const visibleAfterLastStopSeconds = 90;
+const metersPerDegree = 111_320;
+const longitudeScale = Math.cos((40.73 * Math.PI) / 180);
+const pathByTrain = new WeakMap<LiveTrain, TrainPath>();
 
 export function createTrackGeometry(
   stations: ReadonlyArray<{
@@ -44,6 +67,16 @@ export function createTrackGeometry(
         return [segment.key, segment.path];
       }),
     ),
+    trackOffsets: new Map(
+      segments.flatMap(function toOffsets(segment) {
+        const groups = groupRoutesByColor(segment.routes);
+        return groups.flatMap(function toGroupOffsets([, routes], index) {
+          return routes.map(function toRouteOffset(route) {
+            return [`${segment.key}:${route}`, index - (groups.length - 1) / 2] as const;
+          });
+        });
+      }),
+    ),
   };
 }
 
@@ -52,29 +85,57 @@ export function locateTrain(
   nowSeconds: number,
   geometry: TrackGeometry,
 ): TrainPosition | null {
-  const legs: TrainStop[] = train.origin ? [train.origin, ...train.stops] : [...train.stops];
+  const legs = getTimedStops(train, geometry);
   const firstLeg = legs[0];
   const lastLeg = legs.at(-1);
   if (!firstLeg || !lastLeg) return null;
   if (nowSeconds > lastLeg[1] + visibleAfterLastStopSeconds) return null;
-  if (nowSeconds <= firstLeg[1]) return stoppedAt(firstLeg[0], { toward: legs[1]?.[0] }, geometry);
-  for (let index = 0; index < legs.length - 1; index += 1) {
-    const from = legs[index];
-    const to = legs[index + 1];
-    if (!from || !to || nowSeconds >= to[1]) continue;
-    const gap = Math.max(1, to[1] - from[1]);
-    const dwell = index === 0 && train.origin ? 0 : Math.min(maximumDwellSeconds, gap * 0.2);
-    const departure = from[1] + dwell;
-    if (nowSeconds <= departure) return stoppedAt(from[0], { toward: to[0] }, geometry);
-    const point = pointBetweenStations(
-      from[0],
-      to[0],
-      (nowSeconds - departure) / Math.max(1, to[1] - departure),
-      geometry,
-    );
-    return point ? { ...point, isStopped: false, nextStationId: to[0] } : null;
+  const path = getTrainPath(train, geometry);
+  const firstTimedStation = path.stationDistances.length - legs.length;
+
+  function positionAt(distance: number, isStopped: boolean, nextStationId: string) {
+    const point = samplePath(path, distance);
+    return point ? { ...point, path, distance, isStopped, nextStationId } : null;
   }
-  return stoppedAt(lastLeg[0], { from: legs.at(-2)?.[0] }, geometry);
+
+  for (const [index, stop] of legs.entries()) {
+    const stationDistance = path.stationDistances[firstTimedStation + index] ?? 0;
+    const next = legs[index + 1];
+    if (!next || nowSeconds <= stop[1]) return positionAt(stationDistance, true, stop[0]);
+    if (nowSeconds >= next[1]) continue;
+    const gap = Math.max(1, next[1] - stop[1]);
+    const dwell = index === 0 && train.origin ? 0 : Math.min(maximumDwellSeconds, gap * 0.2);
+    const departure = stop[1] + dwell;
+    if (nowSeconds <= departure) return positionAt(stationDistance, true, stop[0]);
+    const nextDistance = path.stationDistances[firstTimedStation + index + 1] ?? stationDistance;
+    const progress = (nowSeconds - departure) / Math.max(1, next[1] - departure);
+    return positionAt(
+      stationDistance + (nextDistance - stationDistance) * progress,
+      false,
+      next[0],
+    );
+  }
+  return null;
+}
+
+export function samplePath(path: TrainPath, distance: number): TrackPoint | null {
+  const { points } = path;
+  const lastIndex = points.length - 1;
+  let endIndex = Math.min(1, lastIndex);
+  while (endIndex < lastIndex && (points[endIndex]?.distance ?? 0) <= distance) endIndex += 1;
+  const end = points[endIndex];
+  const start = points[Math.max(0, endIndex - 1)];
+  if (!start || !end) return null;
+  const length = end.distance - start.distance;
+  const ratio = length === 0 ? 0 : (distance - start.distance) / length;
+  return {
+    coordinate: [
+      start.coordinate[0] + (end.coordinate[0] - start.coordinate[0]) * ratio,
+      start.coordinate[1] + (end.coordinate[1] - start.coordinate[1]) * ratio,
+    ],
+    bearing: bearingBetween(start.coordinate, end.coordinate),
+    trackOffset: end.trackOffset,
+  };
 }
 
 export function getStationDepartures(
@@ -112,87 +173,73 @@ export function getUpcomingStops(train: LiveTrain, nowSeconds: number): TrainSto
   });
 }
 
-function stoppedAt(
-  stationId: string,
-  neighbor: { readonly toward?: string | undefined; readonly from?: string | undefined },
-  geometry: TrackGeometry,
-): TrainPosition | null {
-  const coordinate = geometry.stationPoints.get(stationId);
-  if (!coordinate) return null;
-  const neighborPoint =
-    neighbor.toward === undefined
-      ? neighbor.from === undefined
-        ? null
-        : pointBetweenStations(neighbor.from, stationId, 1, geometry)
-      : pointBetweenStations(stationId, neighbor.toward, 0, geometry);
-  return {
-    coordinate,
-    bearing: neighborPoint?.bearing ?? 0,
-    isStopped: true,
-    nextStationId: stationId,
-  };
+function getTimedStops(train: LiveTrain, geometry: TrackGeometry): TrainStop[] {
+  const stops = train.origin ? [train.origin, ...train.stops] : train.stops;
+  return stops.filter(function isMapped(stop) {
+    return geometry.stationPoints.has(stop[0]);
+  });
 }
 
-function pointBetweenStations(
-  fromStationId: string,
-  toStationId: string,
-  fraction: number,
+function getTrainPath(train: LiveTrain, geometry: TrackGeometry): TrainPath {
+  const cachedPath = pathByTrain.get(train);
+  if (cachedPath) return cachedPath;
+  const stationIds = getTimedStops(train, geometry).map(function readStation(stop) {
+    return stop[0];
+  });
+  if (train.approachStationId !== null && geometry.stationPoints.has(train.approachStationId))
+    stationIds.unshift(train.approachStationId);
+  const path = createTrainPath(stationIds, train.route, geometry);
+  pathByTrain.set(train, path);
+  return path;
+}
+
+export function createTrainPath(
+  stationIds: readonly string[],
+  route: string,
   geometry: TrackGeometry,
-): { readonly coordinate: Coordinate; readonly bearing: number } | null {
-  const isForward = fromStationId < toStationId;
-  const storedPath = geometry.segmentPaths.get(
-    isForward ? `${fromStationId}|${toStationId}` : `${toStationId}|${fromStationId}`,
-  );
-  const fromPoint = geometry.stationPoints.get(fromStationId);
-  const toPoint = geometry.stationPoints.get(toStationId);
-  const path = storedPath
-    ? isForward
-      ? storedPath
-      : storedPath.toReversed()
-    : fromPoint && toPoint
-      ? [fromPoint, toPoint]
-      : null;
-  if (!path) return null;
-  return pointAlongPath(path, Math.min(1, Math.max(0, fraction)));
+): TrainPath {
+  const points: TrainPathPoint[] = [];
+  const stationDistances: number[] = [];
+
+  function appendPoint(coordinate: Coordinate, trackOffset: number) {
+    const previous = points.at(-1);
+    const length = previous ? metersBetween(previous.coordinate, coordinate) : 0;
+    if (previous && length === 0) return;
+    points.push({ coordinate, distance: (previous?.distance ?? 0) + length, trackOffset });
+  }
+
+  for (const [index, stationId] of stationIds.entries()) {
+    const previousId = stationIds[index - 1];
+    const stationPoint = geometry.stationPoints.get(stationId);
+    if (previousId === undefined) {
+      if (stationIds.length === 1 && stationPoint) appendPoint(stationPoint, 0);
+    } else {
+      const isForward = previousId < stationId;
+      const key = isForward ? `${previousId}|${stationId}` : `${stationId}|${previousId}`;
+      const storedPath = geometry.segmentPaths.get(key);
+      const previousPoint = geometry.stationPoints.get(previousId);
+      const legPath = storedPath
+        ? isForward
+          ? storedPath
+          : storedPath.toReversed()
+        : previousPoint && stationPoint
+          ? [previousPoint, stationPoint]
+          : [];
+      const trackOffset =
+        (geometry.trackOffsets.get(`${key}:${route}`) ?? 0) * (isForward ? 1 : -1);
+      for (const coordinate of legPath) appendPoint(coordinate, trackOffset);
+    }
+    stationDistances.push(points.at(-1)?.distance ?? 0);
+  }
+  return { points, stationDistances };
+}
+
+function metersBetween(start: Coordinate, end: Coordinate): number {
+  return Math.hypot((end[0] - start[0]) * longitudeScale, end[1] - start[1]) * metersPerDegree;
 }
 
 function bearingBetween(start: Coordinate, end: Coordinate): number {
-  const longitudeScale = Math.cos((start[1] * Math.PI) / 180);
   const degrees =
     (Math.atan2((end[0] - start[0]) * longitudeScale, end[1] - start[1]) * 180) / Math.PI;
   return (degrees + 360) % 360;
-}
-
-function pointAlongPath(
-  path: ReadonlyArray<Coordinate>,
-  fraction: number,
-): { readonly coordinate: Coordinate; readonly bearing: number } | null {
-  const lengths: number[] = [];
-  let totalLength = 0;
-  for (let index = 1; index < path.length; index += 1) {
-    const start = path[index - 1];
-    const end = path[index];
-    const length = start && end ? Math.hypot((end[0] - start[0]) * 0.76, end[1] - start[1]) : 0;
-    lengths.push(length);
-    totalLength += length;
-  }
-  let remaining = totalLength * fraction;
-  for (let index = 0; index < lengths.length; index += 1) {
-    const length = lengths[index] ?? 0;
-    const start = path[index];
-    const end = path[index + 1];
-    if (!start || !end || (length === 0 && index < lengths.length - 1)) continue;
-    if (remaining <= length || index === lengths.length - 1) {
-      const ratio = length === 0 ? 0 : Math.min(1, remaining / length);
-      return {
-        coordinate: [
-          start[0] + (end[0] - start[0]) * ratio,
-          start[1] + (end[1] - start[1]) * ratio,
-        ],
-        bearing: bearingBetween(start, end),
-      };
-    }
-    remaining -= length;
-  }
-  return null;
 }
