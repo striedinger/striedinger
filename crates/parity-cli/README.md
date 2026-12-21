@@ -20,6 +20,8 @@ To [check module startup](docs/application-contracts.md#check-startup-across-imp
 
 If an external import blocks startup, [check its installed ESM entry and factory calls](docs/application-contracts.md#check-a-package-entry-without-executing-it) with `--dependency DIR`. The report includes source hashes, the checked exports and any startup work that remains unsupported.
 
+For React apps, [check startup calls to cache, memo, forwardRef and createContext](docs/application-contracts.md#check-react-registrations-at-startup) against the selected production runtime. A safe registration leaves later callback behavior unchecked.
+
 For components that pass setters through helpers, [trace a mapped choice](docs/application-contracts.md#trace-a-mapped-choice-into-a-setter) to its array literal or key producer. To investigate unresolved framework imports, [separate the host from application startup](docs/application-contracts.md#separate-host-initialization-from-application-code). These optional assumptions need independent justification in your deployment.
 
 See [how Parity follows values across modules](docs/application-contracts.md#follow-a-value-across-modules) for a React example and the optional `--standard-globals` assumption. Check the individual site verdicts and their source ranges even when the application verdict blocks approval.

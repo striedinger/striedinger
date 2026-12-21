@@ -17,6 +17,30 @@ fn take_flag(rest: &mut &[String], name: &str) -> bool {
     }
 }
 
+fn parse_reducers<'a>(
+    combined: bool,
+    rest: &mut &'a [String],
+) -> Result<std::collections::BTreeMap<&'a str, &'a str>, String> {
+    let mut reducers = std::collections::BTreeMap::new();
+    while combined
+        && let [flag, path, spec, remaining @ ..] = *rest
+        && flag == "--boolean-reducer"
+    {
+        if [path, spec]
+            .iter()
+            .any(|s| s.is_empty() || s.starts_with("--"))
+            || reducers.len() >= 16
+            || reducers.insert(path.as_str(), spec.as_str()).is_some()
+        {
+            return Err(
+                "expected up to 16 distinct reducer source paths and specifications".into(),
+            );
+        }
+        *rest = remaining;
+    }
+    Ok(reducers)
+}
+
 pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let (root, rest) = args.split_first().ok_or("expected Git worktree root")?;
     if root.is_empty() || root.starts_with("--") {
@@ -44,25 +68,10 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         return compiled::boundaries(&tree, rest, report);
     }
     let deps = dependency::inputs(combined, &mut rest)?;
+    let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let certificate = certificate::options(combined, &mut rest);
-    let mut reducers = std::collections::BTreeMap::new();
-    while combined
-        && let [flag, path, spec, remaining @ ..] = rest
-        && flag == "--boolean-reducer"
-    {
-        if [path, spec]
-            .iter()
-            .any(|s| s.is_empty() || s.starts_with("--"))
-            || reducers.len() >= 16
-            || reducers.insert(path.as_str(), spec.as_str()).is_some()
-        {
-            return Err(
-                "expected up to 16 distinct reducer source paths and specifications".into(),
-            );
-        }
-        rest = remaining;
-    }
+    let reducers = parse_reducers(combined, &mut rest)?;
     let opts = super::flags(rest, false)?;
     let flags = parse_flags(&opts.rest, report)?;
     if opts.nullable.is_some() || flags.domains.is_some() {
@@ -96,9 +105,21 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             if !deps.is_empty() {
                 dependency::policy(report);
             }
+            if react.is_some() {
+                dependency::runtime_policy(report);
+            }
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(&tree, &emitted, report, options, &deps)?;
+        let project = compiled::analyze(
+            &tree,
+            &emitted,
+            report,
+            options,
+            parity_core::ApplicationRuntime {
+                dependencies: &deps,
+                react: react.as_ref(),
+            },
+        )?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {

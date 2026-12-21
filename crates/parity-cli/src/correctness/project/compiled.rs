@@ -37,7 +37,7 @@ pub(super) fn analyze<'a>(
     emitted: &'a Snapshot,
     report: &mut Json,
     options: Option<Options>,
-    deps: &[parity_core::Dependency],
+    runtime: parity_core::ApplicationRuntime<'_>,
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -59,7 +59,7 @@ pub(super) fn analyze<'a>(
         BTreeMap::new()
     };
     let result = if let Some(host) = options {
-        parity_core::check_application_dependencies(
+        parity_core::check_application_runtime(
             tree.config()?,
             &files,
             &manifests,
@@ -69,7 +69,7 @@ pub(super) fn analyze<'a>(
                 startup: host.startup,
                 closed_collections: host.closed_collections,
             },
-            deps,
+            runtime,
         )?
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
@@ -132,7 +132,13 @@ pub(super) fn boundaries(
         return Err("boundary checks accept only --format json".into());
     }
     let emitted = emit(tree, report)?;
-    let result = analyze(tree, &emitted, report, None, &[])?;
+    let result = analyze(
+        tree,
+        &emitted,
+        report,
+        None,
+        parity_core::ApplicationRuntime::default(),
+    )?;
     summarize(&result, report);
     Ok(())
 }
@@ -237,19 +243,21 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         report["assumptions"].as_array_mut().expect("array").push(json!("For forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
     }
     if browser_globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
     }
     if standard_collections {
         report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration and species. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
     }
+    report["assumptions"].as_array_mut().expect("array").push(json!("The target implements the parsed ECMAScript grammar including accepted RegExp literals. Module evaluation has sufficient implementation resources. Class instance initialization and method bodies are deferred until construction or invocation."));
     report["resource_budget"]["startup_nodes"] = json!(8192);
+    report["resource_budget"]["startup_string_bound"] = json!(65536);
     report["resource_budget"]["startup_depth"] = json!(24);
     report["resource_budget"]["startup_calls"] = json!(64);
     report["resource_budget"]["heap_references"] = json!(64);
     report["resource_budget"]["heap_fields"] = json!(64);
     report["policy"]["standard_globals"] = json!(globals);
     if globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members are standard, unmodified and free of interception, including Set.prototype.add. No assumption about numeric accuracy beyond the normal result kind."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members are standard, unmodified and free of interception, including standard array iteration, Map.prototype.set, BigInt conversion of integral literals, the Error constructor and Set.prototype.add. No assumption about numeric accuracy beyond the normal result kind."));
     }
     report["resource_budget"]["value_steps"] = json!(256);
     report["resource_budget"]["value_depth"] = json!(24);
@@ -269,7 +277,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v6");
+    report["semantic_model"] = json!("compiled-application-contracts-v8");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

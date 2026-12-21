@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -477,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v6":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v8":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -492,8 +493,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v6 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v6"
+        raise RuntimeError("v8 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v8"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -724,3 +725,78 @@ export const make=x=>{
         result = subprocess.run(command, capture_output=True, timeout=60)
         if result.returncode != 2 or "project" in json.loads(result.stdout):
             raise RuntimeError("unverified dependency release")
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    app = root / "site"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    resolver = "require('node:module').createRequire(require.resolve('@testing-library/react'))"
+    react = Path(subprocess.check_output(
+        ["node", "-p", resolver + ".resolve('react/package.json')"],
+        cwd=directory.parents[1], text=True, timeout=15).strip()).parent
+    oracle = """
+let calls=0;
+const f=React.cache(()=>++calls);
+const m=React.memo(f), ref=React.forwardRef(f);
+console.log(JSON.stringify([calls,typeof f,m.type===f,ref.render===f,typeof React.createContext]));
+"""
+    for conditions, context in [([], "function"), (["--conditions=react-server"], "undefined")]:
+        out = subprocess.check_output(
+            ["node", *conditions, "-e", f"const React={resolver}('react');" + oracle],
+            env=dict(os.environ, NODE_ENV="production"), cwd=directory.parents[1], timeout=15)
+        if json.loads(out) != [0, "function", True, True, context]:
+            raise RuntimeError(out)
+    context_call = "import {createContext} from 'react';export const ctx=createContext(null)"
+    for name, body in {
+        "cache": "import {cache as wrap} from 'react';export const f=wrap(()=>bad())",
+        "client": "'use client';" + context_call,
+        "shared": context_call,
+        "mixed": "'use client';'use server';" + context_call,
+        "nested": "import {memo,forwardRef} from 'react';export const x=memo(forwardRef(()=>bad()))",
+        "eager": "import {cache} from 'react';export const x=cache(bad())",
+        "other": "import {cache} from 'other';export const f=cache(()=>1)",
+        "local": "function cache(f){f();return f}export const x=cache(()=>bad())",
+    }.items():
+        (app / f"{name}.ts").write_text(body)
+    base = [cli, "verify", "--root", app, "--application"]
+    host = ["--framework-startup", "--require-initialization"]
+    for enabled in (False, True):
+        run = subprocess.run([*base, *(['--react-runtime', react] if enabled else []), *host],
+                             capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        combined.validate(report)
+        mods = report["project"]["modules"]
+        closed = {k for k, v in mods.items() if v["initialization"]["closure"] == "MODEL_CHECKED"}
+        if run.returncode != 2 or closed != ({"cache.js", "client.js", "nested.js"} if enabled else set()):
+            raise RuntimeError((run.returncode, closed))
+    row = mods["client.js"]["initialization"]["registrations"][0]
+    if row[1:] != ["createContext", "client"]:
+        raise RuntimeError(row)
+    for scope, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v7"),
+                                (report["policy"], "framework_startup", False),
+                                (report["project"], "react_runtime", None),
+                                (row, 2, "both")]:
+        original = scope[key]
+        scope[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"unbound runtime assumption {key}")
+        scope[key] = original
+    copy = root / "runtime"
+    files = ["package.json", "index.js", "react.react-server.js",
+             "cjs/react.production.js", "cjs/react.react-server.production.js"]
+    (copy / "cjs").mkdir(parents=True)
+    for name in files:
+        (copy / name).write_bytes((react / name).read_bytes())
+    for name in [None, *files]:
+        if name:
+            (copy / name).write_bytes((react / name).read_bytes() + b" ")
+        run = subprocess.run([*base, "--react-runtime", copy, *(host if name else [])],
+                             capture_output=True, timeout=60)
+        if run.returncode != 2 or "project" in json.loads(run.stdout):
+            raise RuntimeError(f"accepted unverified runtime {name}")
+        if name:
+            (copy / name).write_bytes((react / name).read_bytes())
+        else:
+            combined.validate(json.loads(run.stdout))
