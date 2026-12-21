@@ -58,7 +58,44 @@ jq '.project.modules | to_entries[] | select(.value.initialization.host_requests
 - `--framework-startup` requires React 19.3.1 in root dependencies. The host must initialize the selected client exports before the application and have no dependencies back into it. The checker uses the same named interfaces as the site checks, including the canonical JSX runtime. It validates React DOM and Next pins separately. External side-effect imports, unknown names and arbitrary package imports still block closure. This option alone gives no credit for calling a framework function.
 - `--framework-startup --deferred-loaders` additionally assumes recognized `lazy` and `dynamic` registrations just allocate wrappers and return normally without invoking the supplied function during startup. Each entry in `initialization.deferred` gives the call range, linked target module and function range. This requires the same loader resolution as a passing loader site. Leave this switch off for hosts that may preload, reenter the application or perform observable work at registration. Dependency pins alone cannot establish deferral.
 
-The static graph still includes every local provider. In the certificate, local ranks start at one and rank zero represents the assumed initialized host. `proof_artifacts[0].host_edges` counts edges to that terminal and is included in `edges`. No Lean theorem verifies the host implementation. Each assumption becomes part of the artifact binding.
+The static graph still includes every local provider. In the certificate, rank zero represents the assumed initialized host. When dependencies are supplied, rank one represents checked ESM leaves and local ranks start at two. Otherwise local ranks start at one. `proof_artifacts[0].host_edges` counts edges to that terminal and is included in `edges`. No Lean theorem verifies the host implementation. Each assumption becomes part of the artifact binding.
+
+### Check a package entry without executing it
+
+A static import requires two separate checks. The imported module must finish initializing, and any factory called by the importer must itself return safely. A `sideEffects: false` entry in a manifest establishes neither property.
+
+From the repository root with dependencies installed, compare these two runs.
+
+```sh
+parity verify --root apps/web --application --packages packages \
+  --standard-globals --standard-collections --require-initialization > baseline.json
+
+parity verify --root apps/web --application --packages packages \
+  --dependency packages/ui/node_modules/cnfast \
+  --standard-globals --standard-collections --require-initialization > linked.json
+
+jq '.project.dependencies.modules.cnfast,
+    .project.modules["__packages__/ui/src/lib/utils.js"].initialization' linked.json
+```
+
+The second run checks the JavaScript at the package's root export using Oxc. The CLI reads the supplied package directory even when it is an ignored pnpm symlink. It canonicalizes that directory, rejects symlinks below it and reads only the manifest and selected entry. It never runs a package script or imports the module into a JS runtime.
+
+**What you must establish.** The directory must contain the exact bytes the runtime selects for every listed owner. Verify that mapping against the installation and build, including overrides, platform conditions and transformations. Parity does not install packages, validate the lockfile or attest to a deployed bundle. Supply distinct package names. Leave out any package for which a single snapshot is ambiguous. Without this option, external imports retain their previous treatment.
+
+**Resolution.** Supply up to 16 `--dependency DIR` options before the host flags. Both standard global and collection contracts are required. The [resolver](../../parity-core/src/frontend/application_graph/boundaries/dependency.rs) accepts only declared runtime dependencies whose numeric release matches the declared exact version or the literal base of a caret or tilde range. For example, version `1.2.3` matches `^1.2.3`. An installed `1.2.4` is outside this rule. This intentionally narrow comparison does not implement npm range resolution.
+
+- Only bare root imports are eligible. An explicit `exports` string, root map or unambiguous `import` and `default` selection must point to a relative `.mjs` or a `.js` in a module package. The runtime profile excludes `types` and `require`. Ambiguous condition order, subpath imports, collisions with workspace names, and alias overrides receive no credit.
+- Each file is limited to 64 KiB. The entry also has a 32,768-unit pre-parser budget, counting ASCII word runs and individual non-whitespace punctuation or other bytes. A malformed or ambiguous input fails the command. A valid but unsupported entry records the failing byte span in `blocked`.
+- The direct external module receives its own summary. It does not enter the application module denominator or provide scalar return-value facts.
+
+**How to read the evidence.** The [evaluator](../../parity-core/src/frontend/application_graph/boundaries/dependency/evaluate.rs) walks eager expressions in order, using Oxc binding identities. For example, in `const make = f => () => f()`, the inner call is deferred. In `const make = f => (f(), () => 0)`, it is eager. Only the first form can establish this factory contract for an unknown argument.
+
+1. Check the owner map, manifest hash, entry path and source hash under `project.dependencies`. The entry must be self-contained. Imports, re-exports from other modules, top-level await and arbitrary effects block startup.
+2. Read `startup` and `exports`. A `dependency_export` site requires checked entry startup and presence of the requested names. That alone gives no guarantee about calling those exports.
+3. Look up `factories[exportName]`. This requires a synchronous constant arrow function that accepts one opaque argument and returns a fresh function without exposing an eager effect. Each summary starts with a fresh heap and drops shared object information. It can follow direct constant helpers, allocate ordinary data, initialize bounded typed arrays, attach data fields to fresh functions and recognize a [counted fresh array fill](../../parity-core/src/frontend/application_graph/boundaries/dependency/evaluate/repeat.rs). The checker rejects unknown calls, unknown field reads, mutation of caller values, unsupported coercions and unproved iteration.
+4. In the importing module, `factory_calls` lists each call range, package and export. `dependency_requests` identifies the checked static edges by request index. A consumer inherits closure only if all of its other dependencies also pass.
+
+The analysis permits 65,536 expression evaluations per package, depth 32, eight arguments per internal call and at most 65,536 counted loop iterations and typed elements per summary. Work counters describe the abstraction and can include both alternatives of a conditional. The model assumes pristine intrinsics and prototypes, standard Map insertion and iteration, Error construction without host hooks and sufficient resources. Deferred function bodies, including the behavior of the function returned to the app, remain outside this startup guarantee.
 
 ## Check the accepted tables in Lean
 
@@ -77,7 +114,7 @@ The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover tw
 - `preservation` covers all finite sequences of recorded writes to an accepted cell. A row consists of a payload kind, optional empty kind, initial kind and set of possible completed writes including dispatched writes. Zero means unknown, one means undefined and two means null. Distinct payloads have distinct codes above two. Identical rows share a proof. `state_sites` counts covered sites before deduplication.
 - `initialization` proves that no nonempty path in the accepted static edge table returns to its starting rank. Isolated modules contribute no edges. This theorem alone says nothing about whether evaluating an initializer will throw.
 
-The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 1,024 edges and 1 MiB of script. An empty pair of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
+The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 4,096 edges and 1 MiB of script. Beyond 1,024 edges, Lean checks batches of 512 and proves their concatenation satisfies the same decreasing-rank predicate. The theorem covers the entire accepted edge table, including paths crossing batches. `dependency_edges` counts edges to source-checked leaves. The evaluator and its extraction of the edge table remain trusted. An empty pair of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
 
 A certificate can accompany an incomplete or violated report. It excludes unresolved and violated sites, source translation, extraction of the tables, scalar obligations, reducer graphs and the completeness of the inventory. Those remain separate responsibilities. CI must check the intended policy and the overall exit code even when an artifact exists.
 

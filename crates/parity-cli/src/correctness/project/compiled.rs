@@ -37,6 +37,7 @@ pub(super) fn analyze<'a>(
     emitted: &'a Snapshot,
     report: &mut Json,
     options: Option<Options>,
+    deps: &[parity_core::Dependency],
 ) -> Result<CompiledProject<'a>, String> {
     let files = emitted
         .files
@@ -58,7 +59,7 @@ pub(super) fn analyze<'a>(
         BTreeMap::new()
     };
     let result = if let Some(host) = options {
-        parity_core::check_application_policy(
+        parity_core::check_application_dependencies(
             tree.config()?,
             &files,
             &manifests,
@@ -68,6 +69,7 @@ pub(super) fn analyze<'a>(
                 startup: host.startup,
                 closed_collections: host.closed_collections,
             },
+            deps,
         )?
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
@@ -130,7 +132,7 @@ pub(super) fn boundaries(
         return Err("boundary checks accept only --format json".into());
     }
     let emitted = emit(tree, report)?;
-    let result = analyze(tree, &emitted, report, None)?;
+    let result = analyze(tree, &emitted, report, None, &[])?;
     summarize(&result, report);
     Ok(())
 }

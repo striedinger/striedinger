@@ -69,5 +69,8 @@ sample("closed_collections", [*closed, "--require-initialization"])
 host = [*closed, "--framework-startup"]
 sample("framework", [*host, "--require-initialization"])
 sample("deferred", [*host, "--deferred-loaders", "--require-initialization"])
+if len(sys.argv) > 3:
+    dependencies = [word for path in sys.argv[3:] for word in ("--dependency", path)]
+    sample("dependencies", [*host[:3], *dependencies, *host[3:], "--require-initialization"])
 summary["snapshot"] = snapshot
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

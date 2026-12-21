@@ -1,5 +1,6 @@
 mod certificate;
 mod compiled;
+mod dependency;
 use super::{Json, MODELED_INPUTS, Request, aggregate, json, parse_flags};
 use crate::app::{identity, snapshot::Snapshot};
 use std::{
@@ -42,6 +43,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if boundaries {
         return compiled::boundaries(&tree, rest, report);
     }
+    let deps = dependency::inputs(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let certificate = certificate::options(combined, &mut rest);
     let mut reducers = std::collections::BTreeMap::new();
@@ -91,9 +93,12 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if compile {
         if let Some(o) = options {
             compiled::policy(report, o);
+            if !deps.is_empty() {
+                dependency::policy(report);
+            }
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(&tree, &emitted, report, options)?;
+        let project = compiled::analyze(&tree, &emitted, report, options, &deps)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {
