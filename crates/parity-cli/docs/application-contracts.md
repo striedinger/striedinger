@@ -43,6 +43,35 @@ Only `MODEL_CHECKED` **sites** establish the invariant. The analysis considers a
 
 Parity checks supported synchronous lazy initializers and inline, named and forwarded updaters by joining modeled normal exits. An updater receives the prior kind only when established. Conflicting exits, unsupported control flow, escaped setters and unknown input values can leave the site open. The checker indexes simple single-argument [useOptimistic](https://react.dev/reference/react/useOptimistic) calls and their rebase points without inferring a scheduling or reconciliation guarantee. Other hook shapes and dynamic access can prevent indexing.
 
+### Follow a callback to its inputs
+
+Consider this component and two helpers. Selecting the button calls `choose`, which supplies a number to the handler returned by `relay`.
+
+```tsx
+import { useState } from "react";
+
+function choose(receive) {
+  receive(42);
+}
+
+function relay(write) {
+  return (value) => write(value);
+}
+
+export function Picker() {
+  const [selected, setSelected] = useState(0);
+  return <button onClick={() => choose(relay(setSelected))}>{selected}</button>;
+}
+```
+
+Run `parity verify --root src --application` on a project with the supported React pin. Inspect the hook's `state.transitions[0].dispatch[0].via`. The first hop follows the setter into `relay`. The second follows its returned function into `choose`. Changing `42` to a string breaks the numeric invariant. Passing the returned function to an opaque consumer leaves the transition open. This check says nothing about whether the user clicks or React renders again.
+
+For `choose(value => setSelected(value))`, the checker works backwards from the parameter. It requires a consistent kind across the modeled calls. Private named handlers must account for every reference, including direct calls elsewhere. An ordinary callback receives its argument unchanged. Only a React state action can interpret a supplied function as an updater. The returned-handler rule requires a same-module factory with a single tracked use of its first argument that forwards the handler's unchanged parameter. The analysis limits named inputs to 16 references and dispatch searches to eight hops and 64 visits. Exhausting the search leaves the result unresolved.
+
+Look in `state.sources` for `callback` references and, under `--react-events`, `handler` references through component props. Under `--standard-collections`, eligible inline array callbacks can use a numeric index. Dense primitive literals of one kind also supply element kinds to those callbacks and synchronous `for...of` loops. Shared constant arrays require the [closed collection checks](#trace-a-mapped-choice-into-a-setter) and record a `closed_element` source. A typed parameter alone supplies no runtime evidence.
+
+For numeric compound addition, the checker also follows stable bindings, branches and all supported normal returns of synchronous helpers. A possible string result, an unknown exit or an async helper blocks this numeric rule.
+
 ### Replay completed writes
 
 Supply ordered observations from a trusted harness with [the trace schema](../state-trace.schema.json). For example, a run for a slot initialized to null and reset after a numeric write has this shape. Replace the binding and ranges with the values from your report.
@@ -362,7 +391,7 @@ The [mapping analysis](../../parity-core/src/frontend/application_graph/boundari
 
 Adding `--closed-collections` after `--closed-jsx` (or after the other selected collection and browser options) requires `--standard-collections`. It attests that every consumer of the selected arrays is in the emitted graph. The [cross-module use check](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/closed.rs) follows named imports and re-exports of homogeneous primitive array literals. It permits up to 64 uses per binding through selected standard observers. A write in another module, alias, unsupported use, namespace access, unindexed request or dynamic import can revoke the inference. External code must have no hidden access to these arrays. A TypeScript `readonly` annotation cannot justify this assumption.
 
-Follow `state.transitions[].dispatch[].selection.mapping` in the report. Its `source` and `callback` ranges are in the caller that supplied the array. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
+Follow `state.transitions[].dispatch[].selection.mapping` in the report. A synchronous helper can supply the row array directly from a single return, including across a resolved import. In that case `selection.producer` identifies the module and declaration. Interpret the mapping ranges in that module, otherwise use the caller that supplied the array. An optional `filter` range identifies the predicate call before `map`. Filtering removes any fixed length guarantee. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
 
 ### How collection reads are checked
 
@@ -409,7 +438,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v9` in CI. The schema also reads v1 through v8 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v10` in CI. The schema also reads v1 through v9 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 

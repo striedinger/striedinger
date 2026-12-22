@@ -15,7 +15,8 @@ pub(super) enum Term {
     Read(u32, String),
     Initializer(u32),
     Action(u32),
-    Iterated(Range, Box<Self>),
+    Incoming(Range),
+    Iterated(Box<super::iteration::Iteration>),
     Metadata(Range, Box<Self>, Kind),
     Call(u32, Vec<Self>),
     Operator(Kind, Box<(Self, Self)>),
@@ -58,10 +59,10 @@ impl Query {
         use oxc_span::GetSpan;
         let (params, body) = match expr.without_parentheses() {
             Expression::ArrowFunctionExpression(f) if !f.r#async => {
-                (&f.params, f.get_function_body()?)
+                (&f.params, f.get_function_body())
             }
             Expression::FunctionExpression(f) if !f.r#async && !f.generator => {
-                (&f.params, f.body.as_deref()?)
+                (&f.params, f.body.as_deref())
             }
             _ => return None,
         };
@@ -84,7 +85,7 @@ impl Query {
             return Some(Self::new(sem, e, previous, "="));
         }
         let mut exits = vec![];
-        if !block(sem, &body.statements, &mut exits, 0, &mut 128)? || exits.is_empty() {
+        if !block(sem, &body?.statements, &mut exits, 0, &mut 128)? || exits.is_empty() {
             return None;
         }
         Some(Self {

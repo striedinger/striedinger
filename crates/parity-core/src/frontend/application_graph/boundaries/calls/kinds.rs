@@ -11,6 +11,7 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 
 mod heap;
+mod iteration;
 mod lower;
 mod operations;
 mod props;
@@ -51,16 +52,7 @@ impl Bindings {
         if self.profile.is_none() || self.effects.dynamic {
             return;
         }
-        for check in &self.extra {
-            if check.status == "MODEL_CHECKED"
-                && let Some(state) = &check.state
-                && state.initial_empty.is_none()
-                && let Some(slot) = state.symbol
-                && let Some(span) = check.span
-            {
-                self.defs.established.insert(slot, (span, state.invariant));
-            }
-        }
+        self.seed_inputs();
         let exports = self
             .exports
             .values()
@@ -84,6 +76,11 @@ impl Bindings {
                     }
                 }
                 AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
+                AstKind::CallExpression(call)
+                    if self.profile.is_some_and(|p| p.standard_collections) =>
+                {
+                    self.iteration_callback(sem, call);
+                }
                 AstKind::VariableDeclarator(d) => {
                     self.defs.allocation(
                         sem,
@@ -149,6 +146,24 @@ impl Bindings {
         }
     }
 
+    fn seed_inputs(&mut self) {
+        for check in &self.extra {
+            if check.status == "MODEL_CHECKED"
+                && let Some(state) = &check.state
+                && state.initial_empty.is_none()
+                && let Some(slot) = state.symbol
+                && let Some(span) = check.span
+            {
+                self.defs.established.insert(slot, (span, state.invariant));
+            }
+        }
+        for (&slot, &span) in &self.effects.callbacks {
+            self.defs
+                .inputs
+                .insert(slot, vec![(span, Term::Incoming(span))]);
+        }
+    }
+
     fn inputs(
         &mut self,
         sem: &Semantic<'_>,
@@ -162,13 +177,21 @@ impl Bindings {
             return;
         }
         let mut calls = vec![];
+        let mut sends = vec![];
         for r in sem.scoping().get_resolved_references(symbol) {
+            if calls.len() + sends.len() >= 16 {
+                return;
+            }
+            let reference = bytes(sem.nodes().kind(r.node_id()).span());
+            if self.effects.sent(reference) {
+                sends.push(reference);
+                continue;
+            }
             let AstKind::CallExpression(c) = sem.nodes().parent_kind(r.node_id()) else {
                 return;
             };
             if c.optional
                 || c.callee.span() != sem.nodes().kind(r.node_id()).span()
-                || calls.len() >= 16
                 || c.arguments.len() > 16
                 || c.arguments.iter().any(|a| a.as_expression().is_none())
             {
@@ -176,11 +199,11 @@ impl Bindings {
             }
             calls.push(c);
         }
-        if calls.is_empty() {
+        if calls.is_empty() && sends.is_empty() {
             return;
         }
         for (i, param) in params.items.iter().enumerate() {
-            if param.initializer.is_some() {
+            if param.initializer.is_some() || (i > 0 && !sends.is_empty()) {
                 continue;
             }
             let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
@@ -198,6 +221,7 @@ impl Bindings {
                         arg.map_or(Term::Value("undefined"), |e| Term::lower(sem, e)),
                     )
                 })
+                .chain(sends.iter().map(|&s| (s, Term::Incoming(s))))
                 .collect();
             self.defs.inputs.insert(slot, facts);
         }
@@ -353,6 +377,30 @@ impl Evaluation<'_> {
         }
     }
 
+    fn incoming(&mut self, path: &str, span: Range) -> Result<Kind, String> {
+        let writes = self
+            .sites
+            .dispatch(path, span, None, self.index, self.budget, self.trace)?;
+        let Some(first) = writes.first() else {
+            return Ok(UNKNOWN);
+        };
+        if first.output == UNKNOWN
+            || writes
+                .iter()
+                .any(|w| w.output != first.output || w.via.is_empty())
+        {
+            return Ok(UNKNOWN);
+        }
+        for write in &writes {
+            for (provider, reference, rule) in write.origins() {
+                if !self.record(provider, reference, rule)? {
+                    return Ok(UNKNOWN);
+                }
+            }
+        }
+        Ok(first.output)
+    }
+
     fn fulfilled(kind: Kind) -> Kind {
         match kind {
             "number" | "string" | "boolean" | "bigint" | "undefined" | "null" => kind,
@@ -444,6 +492,7 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::Incoming(span) => self.incoming(path, *span),
             Term::Exits(span, exits) => {
                 if !self.record(path, *span, "return")? {
                     return Ok(UNKNOWN);
@@ -459,7 +508,7 @@ impl Evaluation<'_> {
                 Ok(joined.unwrap_or(UNKNOWN))
             }
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
-            Term::Iterated(span, inner) => self.iterated(path, *span, inner, frame, depth),
+            Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
             Term::Metadata(span, inner, key) => {
                 self.metadata(path, *span, inner, key, frame, depth)
             }
@@ -628,7 +677,7 @@ impl Sites {
             "increment" if matches!(prior, "number" | "string" | "boolean") => "number",
             "+" if matches!(prior, "number" | "bigint")
                 && rhs == UNKNOWN
-                && query.term.numeric() =>
+                && engine.numeric(path, &query.term, 0)? =>
             {
                 prior
             }

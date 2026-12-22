@@ -4,6 +4,20 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Callback inputs and state transitions in v10
+
+Compare with `ef6029e` using the same `registrations` profile and Next bundled React as v9. Match state sites by module, check kind and emitted span. All 2,021 accepted sites retained credit. Of 483 sites previously blocked by an unresolved transition, 68 now pass. Five more established the payload and one established the initializer. The two incompatible sites still fail.
+
+| State inventory           |    v9 |   v10 |
+| ------------------------- | ----: | ----: |
+| Accepted mutable bindings |   908 |   910 |
+| Accepted hooks            | 1,113 | 1,185 |
+| Open sites                |   946 |   872 |
+| Preserving writes         | 3,442 | 3,524 |
+| Unresolved writes         | 1,251 | 1,169 |
+
+There are 4,695 indexed transitions across 2,969 sites. A site can have several writes. The [callback rules](../docs/application-contracts.md#follow-a-callback-to-its-inputs) concern completed writes under the selected host assumptions. The whole application still reports `VIOLATED`, with 22,293 of 23,662 boundary checks accepted.
+
 ### State transitions in v9
 
 Use the `registrations` profile in the next section with Next's bundled React and compare with `d85b0cc` on identical app and package sources. Count by emitted module, check kind and site span. All 2,969 state sites matched across both versions.

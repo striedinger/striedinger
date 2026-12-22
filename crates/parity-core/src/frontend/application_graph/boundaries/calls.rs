@@ -650,7 +650,7 @@ impl Sites {
                         state.invariant
                     };
                     *check = state.link(check, |span, trace| {
-                        self.dispatch(path, span, prior, index, budget, trace)
+                        self.dispatch(path, span, Some(prior), index, budget, trace)
                     })?;
                 } else {
                     let [a, b] = check.span.ok_or("missing state range")?;
