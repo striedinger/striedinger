@@ -3000,8 +3000,8 @@ fn provenance_guard_plans_keep_baselines_and_check_every_write() {
         assert_eq!(baseline[field], r[field]);
     }
     let plan = &r["state_guards"];
-    assert_eq!(plan["sites"], 3);
-    assert_eq!(plan["writes"], 4);
+    assert_eq!(plan["sites"], 4);
+    assert_eq!(plan["writes"], 5);
     let m = &plan["modules"]["state.js"];
     assert_ne!(m["original_sha256"], m["candidate_sha256"]);
     assert_eq!(
@@ -3040,4 +3040,159 @@ fn provenance_inline_assertions_require_an_unavoidable_throw_and_stable_binding(
     assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
     assert!(hooks[1..5].iter().all(|h| h["status"] == "UNSUPPORTED"));
     assert_eq!(hooks[5]["status"], "VIOLATED");
+}
+
+#[test]
+fn residual_props_must_exclude_overrides_and_custom_elements() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/app.tsx",
+            r"
+        import {useState} from 'react';
+        function Field(input){
+            const {send,...rest}=input;
+            return <input onChange={e=>{const v=e.currentTarget.value;send(v)}} {...rest}/>;
+        }
+        function Leaky(input){
+            const {send,...rest}=input;
+            mutate(rest);
+            return <input onChange={e=>send(e.currentTarget.value)} {...rest}/>;
+        }
+        function Other({send}){return <input onChange={e=>send(e.currentTarget.valueAsNumber)}/>}
+        export function Form(test,x){
+            const [,a]=useState(''),[,b]=useState(''),[,c]=useState(''),[,d]=useState('');
+            const [,e]=useState(0),[,f]=useState(0),[,g]=useState(0),[,h]=useState(0);
+            return <><Field send={a}/><Field is='custom-input' send={b}/><Field onChange={x} send={c}/>
+                <Leaky send={d}/><Other {...(test?{min:1}:{})} send={e}/>
+                <Other send={f} {...(test?{send:x}:{})}/><Other send={g} {...x}/><Field send={h}/></>
+        }",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application", "--react-events"], 1);
+    for (i, h) in checks(&r, "hook_state").iter().enumerate() {
+        let expected = match i {
+            0 | 4 => "MODEL_CHECKED",
+            7 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(h["status"], expected, "{i} {h}");
+    }
+    assert_eq!(checks(&r, "hook_state").len(), 8);
+}
+
+#[test]
+fn private_result_paths_follow_each_reference_and_preserve_the_factory_identity() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/app.tsx",
+            r"
+        import {useState} from 'react';
+        function build(){
+            const [,a]=useState(''),[,b]=useState(0),[,c]=useState(''),[,d]=useState('');
+            function adapt(cb){return x=>cb(x)}
+            return {first:a,b,c,d,adapt}
+        }
+        function Entry({send}){return <input onChange={e=>send(e.currentTarget.value)}/>}
+        export function Page(flag){
+            const {first:x,b,c,d,adapt:forward}=build();
+            b(2);b('bad');c('ok');escape(c);
+            return <Entry send={forward(flag?x:d)}/>
+        }",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application", "--react-events"], 1);
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 4);
+    for (h, status) in
+        hooks
+            .iter()
+            .zip(["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "MODEL_CHECKED"])
+    {
+        assert_eq!(h["status"], status, "{h}");
+    }
+    let hops = &hooks[0]["state"]["transitions"][0]["dispatch"][0]["via"];
+    assert_eq!(hops[0]["input"]["result"], "first");
+    assert_eq!(hops[1]["input"]["argument"], 0);
+    assert_eq!(hops[2]["input"]["prop"], "send");
+}
+
+#[test]
+fn private_projection_rejects_escapes_rebinding_and_ambiguous_consumers() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/app.ts",
+            r"
+        import {useState} from 'react';
+        function make(){const [,send]=useState(0);return {send}}
+        function other(){const [,send]=useState(0);return {send}}
+        export function shared(){const [,send]=useState(0);return {send}}
+        function ambiguous(flag){
+            const [,send]=useState(0);
+            function use(cb){cb(2)}
+            if(flag)return {send,use:untrusted};
+            return {send,use}
+        }
+        export function run(flag){
+            const {send:a}=make();a(1);escape(make());
+            const {send:b,...rest}=other();b(2);
+            const {send:c}=shared();c(3);
+            const {send:d,use}=ambiguous(flag);use(d)
+        }",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application", "--react-events"], 2);
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 4);
+    for h in hooks {
+        assert_eq!(h["status"], "UNSUPPORTED", "{h}");
+    }
+}
+
+#[test]
+fn selective_dynamic_imports_only_retain_closed_arrays_for_function_exports() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/data.ts",
+            "export function work(){} export const data=['a','b'];",
+        ),
+        (
+            "app/app.tsx",
+            r"
+        import {useState} from 'react';
+        import {data} from './data';
+        function Menu({options,send}){options.map(row=>send(row.value))}
+        export function Page(){const [,send]=useState('');
+            return <Menu options={data.map(v=>{const label=v;return {value:v,label}})} send={send}/>}
+        export async function load(){return (await import('./data')).work}
+        export function run(){return import('./data').then(function({work}){work()})}
+        ",
+        ),
+    ]);
+    let args = [
+        "--application",
+        "--react-events",
+        "--standard-collections",
+        "--closed-collections",
+    ];
+    let r = run(dir.path(), &args, 2);
+    assert_eq!(checks(&r, "hook_state")[0]["status"], "MODEL_CHECKED");
+    for source in [
+        "async function load(){return (await import('./data')).data}",
+        "import('./data').then(function({work}){arguments[0].data.push(1)})",
+        "import('./data').then(({work,...other})=>other.data.push(false))",
+        "import('./data').then(({work})=>work());import('./data').then(x=>leak(x))",
+        "async function load(){return (await import('./data')).work()}",
+    ] {
+        fs::write(dir.path().join("app/other.ts"), source).unwrap();
+        let r = run(dir.path(), &args, 2);
+        assert_eq!(
+            checks(&r, "hook_state")[0]["status"],
+            "UNSUPPORTED",
+            "{source}"
+        );
+    }
 }

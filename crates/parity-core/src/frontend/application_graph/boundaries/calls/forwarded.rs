@@ -181,7 +181,11 @@ impl Bindings {
 }
 
 impl Sites {
-    pub(super) fn opaque_modules<'a>(&self, index: &'a Index) -> BTreeSet<&'a str> {
+    pub(super) fn opaque_modules<'a>(
+        &self,
+        index: &'a Index,
+        collections: bool,
+    ) -> BTreeSet<&'a str> {
         let mut todo = Vec::new();
         for (path, m) in index {
             if m.barriers.iter().any(|b| {
@@ -194,8 +198,15 @@ impl Sites {
             }
             let opaque = &self.modules[path].forwarded.opaque;
             for e in &m.requests {
-                if (e.kind == "dynamic" || opaque.contains(&e.specifier))
-                    && let Some(target) = e.target.as_deref()
+                if let Some(target) = e.target.as_deref()
+                    && (opaque.contains(&e.specifier)
+                        || e.kind == "dynamic"
+                            && !(collections
+                                && self.modules.get(target).is_some_and(|provider| {
+                                    self.modules[path]
+                                        .effects
+                                        .only_functions(&e.specifier, provider)
+                                })))
                 {
                     todo.push(target);
                 }
@@ -236,7 +247,7 @@ impl Sites {
         if table.is_empty() {
             return Ok(());
         }
-        let opaque = self.opaque_modules(index);
+        let opaque = self.opaque_modules(index, false);
         for (path, m) in &self.modules {
             if opaque.contains(path.as_str()) {
                 for &slot in m.exports.values() {

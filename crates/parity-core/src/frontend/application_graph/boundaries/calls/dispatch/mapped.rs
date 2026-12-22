@@ -1,5 +1,5 @@
 use super::{BTreeMap, Effects, Index, Range, Sites, bytes, fields, read, stable, state};
-use crate::frontend::application_graph::boundaries::framework::returned;
+use oxc_ast::ast::{FunctionBody, Statement};
 use oxc_ast::{
     AstKind,
     ast::{BindingPattern, CallExpression, Expression, FormalParameters, VariableDeclarationKind},
@@ -216,6 +216,15 @@ impl Domain {
             helper,
         })
     }
+}
+
+fn returned<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<'a>> {
+    let (last, prefix) = body.statements.split_last()?;
+    if prefix.len()>8 || !prefix.iter().all(|s|matches!(s,Statement::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)){return None}
+    let Statement::ReturnStatement(r) = last else {
+        return None;
+    };
+    r.argument.as_ref()
 }
 
 fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {

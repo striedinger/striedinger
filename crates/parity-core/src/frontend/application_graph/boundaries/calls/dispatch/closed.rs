@@ -140,7 +140,7 @@ impl Sites {
         index: &Index,
         budget: &mut usize,
     ) -> Result<(), String> {
-        let opaque = self.opaque_modules(index);
+        let opaque = self.opaque_modules(index, true);
         let mut invalid = std::collections::BTreeSet::new();
         for (path, m) in &self.modules {
             let exported = m

@@ -4,6 +4,21 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Escaped setters in v12
+
+Compare against `94f1be3` with the same `registrations` profile and Next bundled React. Match state sites by module, kind and emitted span. The v11 group consists of the 85 sites with reason `unresolved_transition` and at least one unknown `escape` write. These sites contain 87 such writes.
+
+| Evidence on that group                                           | Sites |
+| ---------------------------------------------------------------- | ----: |
+| Private result records and forwarded actions                     |    14 |
+| Destructuring, rest props, conditional spreads and event aliases |     9 |
+| Closed array and mapped row analysis                             |     5 |
+| Still open, with a separately rechecked setter adapter           |    57 |
+
+The original application gains 28 accepted hooks, for 2,129 accepted sites, 838 open and two incompatible. Of 4,695 writes, 3,562 preserve their kind, 1,131 remain unresolved and two conflict. The app still reports `VIOLATED` with 22,327 of 23,662 boundary obligations accepted.
+
+The [guard plan](../docs/application-contracts.md#when-a-setter-leaves-its-function) now includes 58 sites with setter adapters. One is outside the original 85 because it previously lacked an established payload. The 69 adapter edits cover 60 escapes, seven direct calls and two explicit updaters. The 272 sites with input guards remain separate. Together those are 330 candidate sites across 211 emitted files. All 330 remain open on the original program.
+
 ### State input contracts in v11
 
 Use the v10 profile below on the same web and package snapshots as `bef013d`. Six additional sites meet the original policy, including five of the 415 sites blocked by unresolved transitions. Ten more writes preserve their kind.

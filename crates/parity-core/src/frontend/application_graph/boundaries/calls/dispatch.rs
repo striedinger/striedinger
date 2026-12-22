@@ -15,6 +15,9 @@ pub(super) mod closed;
 mod collection;
 mod host;
 mod mapped;
+mod namespace;
+mod projection;
+mod residual;
 
 type Range = [u32; 2];
 
@@ -23,6 +26,7 @@ type Range = [u32; 2];
 enum Input {
     Argument(usize),
     Prop(String),
+    Result(String),
 }
 
 #[derive(Clone, Serialize)]
@@ -53,6 +57,8 @@ struct Argument {
 }
 
 enum Use {
+    Project(Range, Range, Input, Vec<Range>),
+    Rest(Range, host::Event),
     Send(u32, Input, Range),
     Invoke(&'static str, Option<host::Event>),
     Copy(u32),
@@ -61,6 +67,10 @@ enum Use {
 
 #[derive(Default)]
 pub(super) struct Effects {
+    selected: BTreeMap<String, Option<BTreeSet<String>>>,
+    projected: BTreeMap<u32, u32>,
+    rest: BTreeMap<Range, Range>,
+    clean_props: BTreeSet<Range>,
     adapters: BTreeMap<Range, u32>,
     pub(super) callbacks: BTreeMap<u32, Range>,
     inputs: BTreeMap<u32, BTreeMap<Input, Vec<Range>>>,
@@ -143,6 +153,13 @@ impl Effects {
             }
             match &p.pattern {
                 BindingPattern::BindingIdentifier(id) => {
+                    if self.react_events
+                        && i == 0
+                        && params.items.len() == 1
+                        && params.rest.is_none()
+                    {
+                        self.destructured(sem, id, span, &mut slots);
+                    }
                     if let Some(uses) = references(sem, id) {
                         let key = Input::Argument(i);
                         self.iterations.register(sem, id);
@@ -232,6 +249,20 @@ impl Effects {
         self.register_callback(sem, expr, slot, input, span);
     }
 
+    fn send_props<'a>(
+        &mut self,
+        sem: &Semantic<'a>,
+        slot: u32,
+        span: Range,
+        props: BTreeMap<&str, &'a Expression<'a>>,
+    ) {
+        for (key, expr) in props {
+            if !matches!(key, "key" | "ref" | "children" | "__self" | "__source") {
+                self.send(sem, expr, slot, Input::Prop(key.to_owned()), span);
+            }
+        }
+    }
+
     pub fn call<'a>(&mut self, sem: &Semantic<'a>, call: &'a CallExpression<'a>, site: &Call) {
         if self.dynamic || call.optional || site.args.is_none() {
             return;
@@ -246,18 +277,32 @@ impl Effects {
             else {
                 return;
             };
-            let Some(props) =
-                fields(obj).filter(|p| p.len() == obj.properties.len() && p.len() <= 64)
-            else {
+            if obj.properties.len() > 64 {
+                return;
+            }
+            let Some(props) = fields(obj).filter(|p| p.len() == obj.properties.len()) else {
+                match &site.target {
+                    Target::Host(tag) => {
+                        self.spread_handler(sem, tag, obj);
+                    }
+                    Target::Slot(slot) => {
+                        if let Some(props) = residual::explicit(obj) {
+                            self.send_props(sem, *slot, site.span, props);
+                        }
+                    }
+                    _ => (),
+                }
                 return;
             };
             match &site.target {
                 Target::Slot(slot) => {
-                    for (key, expr) in props {
-                        if !matches!(key, "key" | "ref" | "children" | "__self" | "__source") {
-                            self.send(sem, expr, *slot, Input::Prop(key.to_owned()), site.span);
-                        }
+                    if !props.contains_key("is")
+                        && !props.contains_key("onChange")
+                        && !props.contains_key("onInput")
+                    {
+                        self.clean_props.insert(site.span);
                     }
+                    self.send_props(sem, *slot, site.span, props);
                 }
                 Target::Host(tag) if !props.contains_key("is") => {
                     for (key, value) in props {
@@ -296,7 +341,7 @@ impl Effects {
             if let Some(output) = state::known_kind(sem, expr) {
                 self.uses.insert(bytes(id.span), Use::Invoke(output, None));
             } else if let Some(input) = read(sem.scoping(), expr) {
-                self.uses.insert(bytes(id.span), Use::Copy(input));
+                self.uses.entry(bytes(id.span)).or_insert(Use::Copy(input));
             } else if let Expression::StaticMemberExpression(m) = expr.without_parentheses()
                 && !m.optional
                 && m.property.name.len() <= 256
@@ -327,7 +372,7 @@ impl<'a> Walk<'a> {
     fn frame(&self, path: &str, slot: u32) -> Option<(&'a Effects, Range, &'a Input)> {
         let (last, prior) = self.via.split_last()?;
         let (declaration, input) = self.sites.modules[path].effects.formals.get(&slot)?;
-        if last.declaration != *declaration {
+        if matches!(last.input, Input::Result(_)) || last.declaration != *declaration {
             return None;
         }
         let caller = prior.last().map_or(self.root, |hop| hop.provider.as_str());
@@ -406,37 +451,31 @@ impl<'a> Walk<'a> {
         Ok(Some((ty, evidence)))
     }
 
-    fn visit(&mut self, path: &str, reference: Range) -> Result<(), String> {
-        if self.remaining == 0 {
-            return Ok(());
-        }
-        self.remaining -= 1;
-        *self.budget = self
-            .budget
-            .checked_sub(1)
-            .ok_or("callback search budget exceeded")?;
-        let mut output = "unknown";
-        let mut event = None;
-        let mut argument = None;
-        let mut selection = None;
-        match self.sites.modules[path].effects.uses.get(&reference) {
-            Some(Use::Invoke(kind, host)) => {
-                output = kind;
-                event.clone_from(host);
-            }
-            Some(Use::Field(item, key)) => {
-                if let Some((ty, evidence)) = self.select(path, *item, key)? {
-                    output = ty;
-                    selection = Some(evidence);
+    fn follow(&mut self, path: &str, usage: Option<&Use>) -> Result<bool, String> {
+        match usage {
+            Some(Use::Project(call, declaration, key, refs)) if self.via.len() < 8 => {
+                for &r in refs {
+                    if self.remaining == 0 {
+                        break;
+                    }
+                    self.via.push(Hop {
+                        call: *call,
+                        input: key.clone(),
+                        provider: path.to_owned(),
+                        declaration: *declaration,
+                        reference: r,
+                    });
+                    self.visit(path, r)?;
+                    self.via.pop();
                 }
-            }
-            Some(Use::Copy(slot)) => {
-                if let Some((kind, source)) = self.argument(path, *slot) {
-                    output = kind;
-                    argument = Some(source);
-                }
+                return Ok(true);
             }
             Some(Use::Send(slot, input, call)) if self.via.len() < 8 => {
+                let slot = self.sites.modules[path]
+                    .effects
+                    .projected
+                    .get(slot)
+                    .unwrap_or(slot);
                 if let Some((provider, id)) =
                     self.sites.locate(path, *slot, self.index, self.budget)?
                 {
@@ -460,10 +499,60 @@ impl<'a> Walk<'a> {
                             }
                             self.via.pop();
                         }
-                        return Ok(());
+                        return Ok(true);
                     }
                 }
             }
+            _ => (),
+        }
+        Ok(false)
+    }
+
+    fn visit(&mut self, path: &str, reference: Range) -> Result<(), String> {
+        if self.remaining == 0 {
+            return Ok(());
+        }
+        self.remaining -= 1;
+        *self.budget = self
+            .budget
+            .checked_sub(1)
+            .ok_or("callback search budget exceeded")?;
+        let mut output = "unknown";
+        let mut event = None;
+        let mut argument = None;
+        let mut selection = None;
+        match self.sites.modules[path].effects.uses.get(&reference) {
+            Some(Use::Rest(decl, host)) => {
+                if let Some((last, prior)) = self.via.split_last()
+                    && last.declaration == *decl
+                    && last.provider == path
+                    && matches!(last.input, Input::Prop(_))
+                    && self.sites.modules[prior.last().map_or(self.root, |h| h.provider.as_str())]
+                        .effects
+                        .clean_props
+                        .contains(&last.call)
+                {
+                    output = host.output();
+                    event = Some(host.clone());
+                }
+            }
+            Some(Use::Invoke(kind, host)) => {
+                output = kind;
+                event.clone_from(host);
+            }
+            Some(Use::Field(item, key)) => {
+                if let Some((ty, evidence)) = self.select(path, *item, key)? {
+                    output = ty;
+                    selection = Some(evidence);
+                }
+            }
+            Some(Use::Copy(slot)) => {
+                if let Some((kind, source)) = self.argument(path, *slot) {
+                    output = kind;
+                    argument = Some(source);
+                }
+            }
+            usage if self.follow(path, usage)? => return Ok(()),
             _ => (),
         }
         if output == "unknown"
