@@ -52,6 +52,7 @@ type Row = (usize, usize, Vec<usize>);
 #[derive(Default)]
 struct Tables {
     guarded: BTreeSet<Row>,
+    setters: BTreeSet<Row>,
     inputs: BTreeSet<(usize, Vec<usize>, Vec<&'static str>)>,
     guard_digest: Option<String>,
     sites: usize,
@@ -133,6 +134,61 @@ impl Tables {
         Ok(())
     }
 
+    fn setter_contract(&mut self, check: &Json, requirements: &[Json]) -> Result<(), String> {
+        let state = &check["state"];
+        let inv = tag(&state["invariant"])?;
+        let empty = state
+            .get("initial_empty")
+            .map(tag)
+            .transpose()?
+            .unwrap_or(0);
+        let mut allowed = vec![&state["invariant"]];
+        if empty != 0 {
+            allowed.push(&state["initial_empty"]);
+        }
+        let mut known = BTreeSet::new();
+        let mut pending = 0;
+        for t in state["transitions"]
+            .as_array()
+            .ok_or("missing setter writes")?
+        {
+            for w in t
+                .get("dispatch")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .chain([t])
+            {
+                let k = tag(&w["output"])?;
+                if k != 0 {
+                    known.insert(k);
+                }
+            }
+            if t["output"] == "unknown" {
+                pending += 1;
+                if !matches!(
+                    t["operation"].as_str(),
+                    Some("escape" | "dispatch" | "update")
+                ) || !requirements
+                    .iter()
+                    .any(|r| r["result_of"] == t["span"] && r["admitted"] == json!(allowed))
+                {
+                    return Err("missing setter postcondition".into());
+                }
+            }
+        }
+        if pending == 0
+            || pending != requirements.len()
+            || check["kind"] != "hook_state"
+            || check["reason"] != "unresolved_transition"
+        {
+            return Err("invalid setter contract".into());
+        }
+        self.setters
+            .insert((inv, empty, known.into_iter().collect()));
+        Ok(())
+    }
+
     fn guarded_evidence(&mut self, report: &Json) -> Result<(), String> {
         if let Some(plan) = report.get("state_guards") {
             let mut guarded = Self::default();
@@ -148,7 +204,14 @@ impl Tables {
                         .iter()
                         .find(|c| c.get("state").is_some() && c["span"] == entry["site"])
                         .ok_or("missing input contract site")?;
-                    self.input_contract(prior)?;
+                    let req = entry["requires"]
+                        .as_array()
+                        .ok_or("missing guard contract")?;
+                    if req.iter().any(|r| r.get("result_of").is_some()) {
+                        self.setter_contract(prior, req)?;
+                    } else {
+                        self.input_contract(prior)?;
+                    }
                     let c = &entry["candidate"];
                     guarded.state(&c["state"], &c["status"])?;
                 }
@@ -253,6 +316,7 @@ impl Tables {
                 + tables.open.len()
                 + tables.guarded.len()
                 + tables.inputs.len()
+                + tables.setters.len()
                 > 1024
         {
             return Err("application certificate table limit exceeded".into());
@@ -341,7 +405,7 @@ impl Tables {
         }
         if let Some(binding) = &self.guard_digest {
             let _ = writeln!(script, "def guardDigest : String := \"{binding}\"");
-            if !self.guarded.is_empty() {
+            if !self.inputs.is_empty() {
                 let inputs = self
                     .inputs
                     .iter()
@@ -353,6 +417,14 @@ impl Tables {
                 let _ = writeln!(script, "def inputSlots : List InputCell := [{inputs}]");
                 script.push_str("theorem sourceUnderInputs : ∀ c ∈ inputSlots, ∀ x, InputReached c x → x = c.initial := inputInvariant inputSlots (by decide)\n#print axioms sourceUnderInputs\n");
                 expected.push_str("'sourceUnderInputs' does not depend on any axioms\n");
+            }
+            if !self.setters.is_empty() {
+                let cells = Self::rows(&self.setters);
+                let _ = writeln!(script, "def setterSlots : List Cell := [{cells}]");
+                script.push_str("theorem sourceUnderActions : ∀ s ∈ setterSlots, ∀ actions : SetterAction → Prop, (∀ a, actions a → a.preserves s) → ∀ k, SetterReached s actions k → s.accepts k = true := setterInvariant setterSlots (by decide)\n#print axioms sourceUnderActions\n");
+                expected.push_str("'sourceUnderActions' does not depend on any axioms\n");
+            }
+            if !self.guarded.is_empty() {
                 let guarded = Self::rows(&self.guarded);
                 let _ = writeln!(script, "def guardedSlots : List Cell := [{guarded}]");
                 script.push_str("theorem guardedPreservation : ∀ s ∈ guardedSlots, ∀ x, Reached s x → s.accepts x = true := invariant guardedSlots (by decide)\n#print axioms guardedPreservation\n");
@@ -427,7 +499,7 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         proof["guard_digest"] = json!(binding);
         let scope = proof["scope"].as_str().unwrap_or_default();
         proof["scope"] = json!(format!(
-            "{scope} Original input contracts require every pending RHS to satisfy InputOp.admits. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
+            "{scope} Input contracts require admitted arguments. Setter contracts require every pending data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
         ));
     }
     if tables.open_sites > 0 || tables.rejected_sites > 0 {

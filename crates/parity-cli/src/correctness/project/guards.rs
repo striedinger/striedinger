@@ -12,26 +12,83 @@ fn span(value: &Json) -> Result<Span, String> {
 struct Edit {
     range: Span,
     prefix: String,
+    suffix: String,
+    adapter: bool,
     site: Span,
     write: Span,
     kind: String,
 }
 
-const SUFFIX: &str = "))";
+fn setters(
+    check: &Json,
+    text: &str,
+    globals: bool,
+    kind: &str,
+    writes: &[Json],
+) -> Result<Vec<Edit>, String> {
+    let site = span(&check["span"])?;
+    let (condition, result) = match kind {
+        "string" | "number" | "boolean" | "bigint" => (format!("typeof v!==\"{kind}\""), "v"),
+        "array" if globals => ("!Array.isArray(v)".into(), "[...v]"),
+        "record" if globals => (
+            "v===null||typeof v!==\"object\"||Array.isArray(v)".into(),
+            "({...v})",
+        ),
+        "set" if globals => ("!(v instanceof Set)".into(), "new Set(v)"),
+        _ => return Ok(vec![]),
+    };
+    let mut pending = vec![];
+    for t in writes.iter().filter(|w| w["output"] == "unknown") {
+        let range = span(&t["span"])?;
+        let name = text.get(range[0]..range[1]).ok_or("invalid setter range")?;
+        if name.len() > 128 || name.contains('\\') || matches!(name, "Set" | "Array") {
+            return Ok(vec![]);
+        }
+        let key = match (t["operation"].as_str(), t["setter_use"].as_str()) {
+            (Some("escape"), Some("shorthand")) if name == "__proto__" => format!("[\"{name}\"]:"),
+            (Some("escape"), Some("shorthand")) => format!("{name}:"),
+            (Some("escape"), Some("value")) | (Some("update" | "dispatch"), _) => String::new(),
+            _ => return Ok(vec![]),
+        };
+        let arg = if name == "a" { "action" } else { "a" };
+        let prefix = format!("{key}({arg}=>");
+        let suffix = format!(
+            "(p=>((v)=>{{if({condition})throw \"Parity expected {kind}\";return {result}}})(typeof {arg}===\"function\"?{arg}(p):{arg})))"
+        );
+        pending.push(Edit {
+            range,
+            site,
+            write: range,
+            kind: kind.to_owned(),
+            prefix,
+            suffix,
+            adapter: true,
+        });
+    }
+    Ok(pending)
+}
 
-fn edits(check: &Json) -> Result<Vec<Edit>, String> {
+fn edits(check: &Json, text: &str, globals: bool) -> Result<Vec<Edit>, String> {
     if check["reason"] != "unresolved_transition" {
         return Ok(vec![]);
     }
     let state = &check["state"];
     let kind = state["invariant"].as_str().unwrap_or_default();
+    let writes = state["transitions"].as_array().ok_or("missing writes")?;
+    if check["kind"] == "hook_state"
+        && writes
+            .iter()
+            .any(|w| w["operation"] == "escape" && w["output"] == "unknown")
+    {
+        return setters(check, text, globals, kind, writes);
+    }
     if state.get("initial_empty").is_some()
         || !matches!(kind, "number" | "bigint" | "string" | "boolean")
     {
         return Ok(vec![]);
     }
     let mut pending = vec![];
-    for t in state["transitions"].as_array().ok_or("missing writes")? {
+    for t in writes {
         if t["output"] != "unknown" {
             continue;
         }
@@ -45,6 +102,8 @@ fn edits(check: &Json) -> Result<Vec<Edit>, String> {
         }
         pending.push(Edit {
             range: span(&t["input_span"])?,
+            suffix: "))".into(),
+            adapter: false,
             site: span(&check["span"])?,
             write: span(&t["span"])?,
             prefix: format!(
@@ -67,7 +126,7 @@ fn apply(text: &str, changes: &[Edit]) -> Result<String, String> {
             .ok_or("invalid guard expression range")?;
         out.push_str(&e.prefix);
         out.push_str(input);
-        out.push_str(SUFFIX);
+        out.push_str(&e.suffix);
         cursor = end;
     }
     out.push_str(&text[cursor..]);
@@ -79,19 +138,27 @@ fn shift([start, end]: Span, changes: &[Edit]) -> Span {
         changes
             .iter()
             .filter(|e| e.range[1] <= pos)
-            .map(|e| e.prefix.len() + SUFFIX.len())
+            .map(|e| e.prefix.len() + e.suffix.len())
             .sum::<usize>()
     };
     [start + offset(start), end + offset(end)]
 }
 
-fn rewrite(snapshot: &mut Snapshot, modules: &Json) -> Result<BTreeMap<String, Vec<Edit>>, String> {
+fn rewrite(
+    snapshot: &mut Snapshot,
+    modules: &Json,
+    globals: bool,
+) -> Result<BTreeMap<String, Vec<Edit>>, String> {
     let mut plan = BTreeMap::new();
     let mut remaining = 4096_usize;
     for (path, module) in modules.as_object().ok_or("missing project modules")? {
+        let file = snapshot.files.get_mut(path).ok_or("missing emitted file")?;
+        let Ok((_, text)) = file.source.as_mut() else {
+            continue;
+        };
         let mut changes = vec![];
         for check in module["checks"].as_array().ok_or("missing checks")? {
-            let group = edits(check)?;
+            let group = edits(check, text, globals)?;
             remaining = remaining
                 .checked_sub(group.len())
                 .ok_or("guard limit exceeded")?;
@@ -101,8 +168,6 @@ fn rewrite(snapshot: &mut Snapshot, modules: &Json) -> Result<BTreeMap<String, V
             continue;
         }
         changes.sort_unstable_by_key(|e| e.range);
-        let file = snapshot.files.get_mut(path).ok_or("missing emitted file")?;
-        let (_, text) = file.source.as_mut().map_err(|e| e.clone())?;
         let candidate = apply(text, &changes)?;
         if candidate.len() > 65536 {
             return Err("guarded module exceeds 64 KiB".into());
@@ -138,12 +203,15 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
             || (c["status"] != "UNSUPPORTED" && c["status"] != next["status"])
             || (next["status"] == "VIOLATED" && c["status"] != "VIOLATED")
         {
-            return Err("guard changed a prior verdict or introduced a policy violation".into());
+            return Err(format!(
+                "guard changed a prior verdict or introduced a policy violation at {pos:?}"
+            ));
         }
         if !changes.iter().any(|e| e.site == pos) {
             continue;
         }
         if next["status"] != "MODEL_CHECKED"
+            || next["state"]["initial_empty"] != c["state"]["initial_empty"]
             || next["state"]["invariant"] != c["state"]["invariant"]
         {
             return Err("guarded site failed reanalysis".into());
@@ -158,7 +226,23 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
             return Err("guard changed the number of writes".into());
         }
         for (old, new) in prior.iter().zip(writes) {
-            let moved = shift(span(&old["span"])?, changes);
+            let write = span(&old["span"])?;
+            let moved = shift(write, changes);
+            if let Some(edit) = changes
+                .iter()
+                .find(|e| e.adapter && e.site == pos && e.write == write)
+            {
+                let raw = [moved[0] + edit.prefix.len(), moved[1] - edit.suffix.len()];
+                if new["span"] != json!(raw)
+                    || new["operation"] != "update"
+                    || new["output"] != c["state"]["invariant"]
+                    || new["status"] != "PRESERVES"
+                    || new["input_span"] != json!([raw[1] + 1, moved[1] - 2])
+                {
+                    return Err("unverified setter adapter".into());
+                }
+                continue;
+            }
             if new["span"] != json!(moved)
                 || new["operation"] != old["operation"]
                 || new["status"] != "PRESERVES"
@@ -176,6 +260,13 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
             .iter()
             .filter(|e| e.site == pos)
             .map(|edit| {
+                if edit.adapter {
+                    let mut admitted = vec![edit.kind.as_str()];
+                    if let Some(empty) = c["state"]["initial_empty"].as_str() {
+                        admitted.push(empty);
+                    }
+                    return json!({"result_of":edit.write,"admitted":admitted});
+                }
                 let addition = prior
                     .iter()
                     .any(|t| t["span"] == json!(edit.write) && t["operation"] == "+=");
@@ -206,7 +297,11 @@ pub(super) fn plan(
         json!("INCONCLUSIVE")
     };
     let original = &report["project"]["modules"];
-    let changes = rewrite(&mut emitted, original)?;
+    let changes = rewrite(
+        &mut emitted,
+        original,
+        report["policy"]["standard_globals"] == true,
+    )?;
     let project = compiled::inspect(
         tree,
         &emitted,
@@ -231,11 +326,14 @@ pub(super) fn plan(
         let mut offset = 0;
         for e in edits {
             let start = e.range[0] + offset;
-            offset += e.prefix.len() + SUFFIX.len();
+            offset += e.prefix.len() + e.suffix.len();
             evidence.push(
                 json!({"site":e.site,"write":e.write,"input":e.range,"kind":e.kind,
-                "candidate_input":[start,e.range[1]+offset],"prefix":e.prefix,"suffix":SUFFIX}),
+                "candidate_input":[start,e.range[1]+offset],"prefix":e.prefix,"suffix":e.suffix}),
             );
+            if e.adapter {
+                evidence.last_mut().ok_or("missing adapter edit")?["mode"] = json!("setter");
+            }
         }
         modules.insert(path,json!({"original_sha256":before["sha256"],"candidate_sha256":file.digest,"edits":evidence,"sites":checks}));
     }
@@ -245,7 +343,7 @@ pub(super) fn plan(
         return Err("guarded module inventory changed".into());
     }
     report["state_guards"] = json!({"scope":"GUARDED_CANDIDATE_ONLY","candidate_sha256":identity(&emitted),"sites":count,"writes":total,"modules":modules,
-        "effect":"Rejects inputs outside the inferred primitive kind by throwing before the write. May reject valid inputs, including React updater functions. No equivalence or original-site credit."});
+        "effect":"Input guards may reject valid values or updaters. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. No equivalence or original-site credit."});
     report["status"] = status;
     Ok(())
 }

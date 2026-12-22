@@ -241,4 +241,33 @@ theorem inputInvariant (cells : List InputCell) (ok : checked InputCell.valid ce
     rw [ih]
     exact admittedResult _ _ _ h
 
+inductive SetterAction where
+  | data (kind : Nat)
+  | updater (run : Nat → Option Nat)
+
+def SetterAction.apply (a : SetterAction) (previous : Nat) : Option Nat :=
+  match a with
+  | .data k => some k
+  | .updater run => run previous
+
+def SetterAction.preserves (a : SetterAction) (s : Cell) : Prop :=
+  ∀ p k, s.accepts p = true → a.apply p = some k → s.accepts k = true
+
+inductive SetterReached (s : Cell) (actions : SetterAction → Prop) : Nat → Prop where
+  | start : SetterReached s actions s.initial
+  | known {p k} : SetterReached s actions p → k ∈ s.writes → SetterReached s actions k
+  | step {p k a} : SetterReached s actions p → actions a →
+      a.apply p = some k → SetterReached s actions k
+
+theorem setterInvariant (cells : List Cell) (ok : checked Cell.valid cells = true) :
+    ∀ s ∈ cells, ∀ actions : SetterAction → Prop,
+      (∀ a, actions a → a.preserves s) →
+      ∀ k, SetterReached s actions k → s.accepts k = true := by
+  intro s member actions safe k path
+  have valid := accepted ok s member
+  induction path with
+  | start => exact (both (both valid).1).2
+  | known _ m _ => exact accepted (both valid).2 _ m
+  | step _ m run ih => exact safe _ m _ _ ih run
+
 end ParityApplication

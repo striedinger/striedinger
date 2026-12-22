@@ -79,6 +79,16 @@ impl Effects {
         span: Range,
     ) {
         let expr = expr.without_parentheses();
+        if let Expression::ConditionalExpression(c) = expr {
+            for arm in [&c.consequent, &c.alternate] {
+                let arm = arm.without_parentheses();
+                if matches!(arm, Expression::Identifier(_)) {
+                    self.uses
+                        .insert(bytes(arm.span()), Use::Send(slot, input.clone(), span));
+                }
+            }
+            return;
+        }
         let pos = bytes(expr.span());
         if let Some(params) = callback_params(sem, expr)
             && let Some(id) = parameter(params)
@@ -100,7 +110,7 @@ impl Write {
         self.via.iter().map(|hop| {
             let rule = match hop.input {
                 Input::Argument(_) => "callback",
-                Input::Prop(_) => "handler",
+                Input::Prop(_) | Input::Result(_) => "handler",
             };
             (hop.provider.as_str(), hop.reference, rule)
         })

@@ -24,10 +24,29 @@ impl Event {
     }
 }
 
-fn single<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<'a>> {
+fn single<'a>(
+    sem: &Semantic<'_>,
+    body: &'a FunctionBody<'a>,
+) -> Option<(&'a Expression<'a>, Option<(u32, &'a Expression<'a>)>)> {
     match body.statements.as_slice() {
-        [Statement::ExpressionStatement(s)] => Some(&s.expression),
-        [Statement::ReturnStatement(s)] => s.argument.as_ref(),
+        [Statement::ExpressionStatement(s)] => Some((&s.expression, None)),
+        [Statement::ReturnStatement(s)] => Some((s.argument.as_ref()?, None)),
+        [Statement::VariableDeclaration(decl), tail]
+            if decl.kind == oxc_ast::ast::VariableDeclarationKind::Const =>
+        {
+            let [d] = decl.declarations.as_slice() else {
+                return None;
+            };
+            let BindingPattern::BindingIdentifier(id) = &d.id else {
+                return None;
+            };
+            let call = match tail {
+                Statement::ExpressionStatement(s) => &s.expression,
+                Statement::ReturnStatement(s) => s.argument.as_ref()?,
+                _ => return None,
+            };
+            Some((call, Some((stable(sem.scoping(), id)?, d.init.as_ref()?))))
+        }
         _ => None,
     }
 }
@@ -55,14 +74,15 @@ pub(super) fn handler(
         }
         other => other,
     };
-    let (params, body) = match expr {
+    let (params, (body, alias)) = match expr {
         Expression::FunctionExpression(f) if !f.generator && !f.r#async => {
-            (&f.params, single(f.body.as_deref()?)?)
+            (&f.params, single(sem, f.body.as_deref()?)?)
         }
         Expression::ArrowFunctionExpression(a) if !a.r#async => (
             &a.params,
             a.get_expression()
-                .or_else(|| single(a.get_function_body()?))?,
+                .map(|e| (e, None))
+                .or_else(|| single(sem, a.get_function_body()?))?,
         ),
         _ => return None,
     };
@@ -84,8 +104,13 @@ pub(super) fn handler(
     let [arg] = call.arguments.as_slice() else {
         return None;
     };
-    let Expression::StaticMemberExpression(property) = arg.as_expression()?.without_parentheses()
-    else {
+    let arg = arg.as_expression()?;
+    let value = match alias {
+        Some((slot, e)) if read(sem.scoping(), arg) == Some(slot) => e,
+        Some(_) => return None,
+        None => arg,
+    };
+    let Expression::StaticMemberExpression(property) = value.without_parentheses() else {
         return None;
     };
     let Expression::StaticMemberExpression(target) = property.object.without_parentheses() else {

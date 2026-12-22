@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v11":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v12":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -493,8 +493,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v11 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v11"
+        raise RuntimeError("v12 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v12"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1019,3 +1019,78 @@ with tempfile.TemporaryDirectory() as temp:
     source.write_text(source.read_text().replace("n+=x", "n+=x.a"))
     if guard_report(plan, "--check-lean", output)["proof_artifacts"]:
         raise RuntimeError("guarded proof reused after input change")
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / 'app'
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    source = app / "entry.ts"
+    source.write_text("""
+        import {useState} from 'react';
+        export function App(){
+            const [,a]=useState(0),[,b]=useState(null),[,c]=useState([]),
+                  [,d]=useState({}),[,e]=useState(new Set()),[,f]=useState(0n);
+            b("seed");
+            consume(a);
+            return {b,c,d,e,f};
+        }
+    """)
+    command = [cli, "verify", "--root", app, "--application", "--standard-globals"]
+    proof = Path(temp) / "setters.lean"
+    original = guard_report()
+    generated = guard_report(plan, "--emit-lean", proof)
+    if generated["project"] != original["project"] or generated["coverage"] != original["coverage"]:
+        raise RuntimeError("candidate changed the original program")
+    if "sourceUnderActions" not in proof.read_text() or "sourceUnderInputs" in proof.read_text():
+        raise RuntimeError("wrong setter theorem")
+    if not guard_report(plan, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("setter proof failed replay")
+    module = generated["state_guards"]["modules"]["entry.js"]
+    if len(module["sites"]) != 6 or len(module["edits"]) != 6:
+        raise RuntimeError(module)
+    for entry in module["sites"]:
+        requirement, = entry["requires"]
+        state = entry["candidate"]["state"]
+        expected = [state["invariant"]] + ([state["initial_empty"]] if "initial_empty" in state else [])
+        if requirement["admitted"] != expected or "result_of" not in requirement:
+            raise RuntimeError(entry)
+    first = module["edits"][0]
+    for obj, key, value in [(generated, "semantic_model", "compiled-application-contracts-v11"),
+                            (first, "mode", "input"), (first, "suffix", "unsafe"),
+                            (requirement, "admitted", ["string", "number"])]:
+        original_value = obj[key]
+        obj[key] = value
+        if combined.is_valid(generated):
+            raise RuntimeError(f"invalid setter evidence accepted for {key}")
+        obj[key] = original_value
+    for edit, name in zip(module["edits"], "abcdef", strict=True):
+        expression = edit["prefix"] + name + edit["suffix"]
+        if name != "a":
+            expression = "({" + expression + "})." + name
+        program = """
+        const initial = {number:0, string:"x", record:{x:1}, array:[1], set:new Set([1]), bigint:1n}[KIND];
+        let state = initial;
+        const NAME = action => {state = action(state)};
+        const send = EXPR;
+        let calls = 0;
+        send(old => {calls++; if (old !== initial) throw Error("previous"); return old});
+        if (calls !== 1 || typeof state !== typeof initial) throw Error("updater");
+        if (typeof initial === "object" && (state === initial || state.constructor !== initial.constructor))
+            throw Error("snapshot");
+        if (KIND === "number") for (const value of [-0,NaN,Infinity,-Infinity]){
+            send(value);
+            if (!Object.is(value,state)) throw Error("numeric identity");
+        }
+        for (const value of [false,undefined,null,Symbol(),()=>false,()=>null,()=>()=>initial]){
+            const before = state;
+            let threw = false;
+            try {send(value)} catch {threw = true}
+            if (!threw || !Object.is(before,state)) throw Error("accepted invalid action");
+        }
+        """
+        program = program.replace("NAME", name).replace("EXPR", expression).replace("KIND", json.dumps(edit["kind"]))
+        for engine in ("node", "bun"):
+            subprocess.run([engine, "-e", program], check=True, timeout=10)
+    proof.write_text(proof.read_text().replace("sourceUnderActions", "weaker"))
+    if guard_report(plan, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("tampered setter proof accepted")

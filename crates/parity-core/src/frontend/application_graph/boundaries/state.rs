@@ -35,6 +35,8 @@ pub(super) struct State {
 #[derive(Serialize, Clone)]
 struct Transition {
     span: [u32; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    setter_use: Option<&'static str>,
     #[serde(skip)]
     query: Option<Query>,
     operation: &'static str,
@@ -298,6 +300,7 @@ impl State {
     ) {
         let (output, boolean_successors) = value.unwrap_or(("unknown", None));
         self.transitions.push(Transition {
+            setter_use: None,
             query,
             operation,
             input_span: input.map(|s| [s.start, s.end]),
@@ -551,6 +554,23 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
             _ => None,
         };
         model.record(span, operation, input, value, query);
+        let scope = nodes.get_node(reference.node_id()).scope_id();
+        if operation == "escape"
+            && ["Array", "Set"]
+                .iter()
+                .all(|key| sem.scoping().find_binding(scope, (*key).into()).is_none())
+        {
+            model.transitions.last_mut()?.setter_use = match nodes.parent_kind(reference.node_id())
+            {
+                AstKind::ObjectProperty(p) if p.value.span() == span => {
+                    Some(if p.shorthand { "shorthand" } else { "value" })
+                }
+                AstKind::CallExpression(c) if c.arguments.iter().any(|a| a.span() == span) => {
+                    Some("value")
+                }
+                _ => None,
+            };
+        }
     }
     Some(model)
 }

@@ -139,7 +139,14 @@ fn immediate(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
     if test.alternate.is_some() || !matches!(&test.consequent, Statement::ThrowStatement(_)) {
         return None;
     }
-    let Expression::Identifier(id) = exit.argument.as_ref()?.without_parentheses() else {
+    let value = exit.argument.as_ref()?.without_parentheses();
+    if let Some(k) = state::known_kind(sem, value) {
+        return Some(Term::Value(k));
+    }
+    if let Expression::NewExpression(n) = value {
+        return super::operations::constructor(sem, n);
+    }
+    let Expression::Identifier(id) = value else {
         return None;
     };
     let (kind, span) = super::super::super::guards::primitive(sem, id)?;
