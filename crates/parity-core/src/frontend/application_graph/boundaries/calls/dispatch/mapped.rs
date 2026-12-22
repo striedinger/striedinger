@@ -14,6 +14,8 @@ type Kind = &'static str;
 pub(super) struct Mapping {
     source: Range,
     rule: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filter: Option<Range>,
     callback: Range,
     #[serde(skip)]
     helper: Option<u32>,
@@ -148,6 +150,21 @@ struct Domain {
 }
 
 impl Domain {
+    fn from_receiver<'a>(
+        sem: &Semantic<'a>,
+        receiver: &'a Expression<'a>,
+        effects: &Effects,
+    ) -> Option<(Self, Option<Range>)> {
+        if let Expression::CallExpression(filter) = receiver
+            && let Some(source) = callee(sem, filter, "filter")
+        {
+            let predicate = filter.arguments[0].as_expression()?;
+            params(predicate, effects)?;
+            return Some((Self::lower(sem, source, effects)?, Some(bytes(filter.span))));
+        }
+        Some((Self::lower(sem, receiver, effects)?, None))
+    }
+
     fn lower<'a>(sem: &Semantic<'a>, e: &'a Expression<'a>, effects: &Effects) -> Option<Self> {
         let Some(expr) = fresh(effects, sem, e) else {
             return effects.closed.then_some(Self {
@@ -233,7 +250,7 @@ impl Mapping {
         if props.len() != record.properties.len() {
             return None;
         }
-        let domain = Domain::lower(sem, receiver, effects)?;
+        let (domain, filter) = Domain::from_receiver(sem, receiver, effects)?;
         let mut slots = BTreeMap::new();
         for (p, kind) in params.items.iter().zip([domain.element, "number"]) {
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
@@ -253,6 +270,7 @@ impl Mapping {
         }
         let mapping = Self {
             source: domain.source,
+            filter,
             rule: domain.rule,
             callback: bytes(f.span()),
             helper: domain.helper,
@@ -260,7 +278,7 @@ impl Mapping {
         };
         Some(super::collection::Rows {
             span: bytes(map.span),
-            size: domain.length,
+            size: domain.length.filter(|_| filter.is_none()),
             fields: data,
             mapping: Some(mapping),
         })
@@ -295,7 +313,7 @@ impl Mapping {
             if *kind == "element" {
                 *kind = array.kind;
             }
-            *length = Some(array.length);
+            *length = self.filter.is_none().then_some(array.length);
             array.span
         } else if m.effects.key_results.contains(&id) {
             m.functions[&id].0

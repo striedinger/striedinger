@@ -66,6 +66,8 @@ impl Rows {
 #[derive(Clone, Serialize)]
 pub(super) struct Selection {
     input: Input,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) producer: Option<(String, Range)>,
     array: Range,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) length: Option<usize>,
@@ -269,6 +271,7 @@ impl Iterations {
         Some((
             kind,
             Selection {
+                producer: None,
                 input: input.clone(),
                 array: rows.span,
                 length: rows.size,

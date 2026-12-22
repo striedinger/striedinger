@@ -31,7 +31,8 @@
         "compiled-application-contracts-v6",
         "compiled-application-contracts-v7",
         "compiled-application-contracts-v8",
-        "compiled-application-contracts-v9"
+        "compiled-application-contracts-v9",
+        "compiled-application-contracts-v10"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -482,7 +483,8 @@
               "compiled-application-contracts-v6",
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
-              "compiled-application-contracts-v9"
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
             ]
           }
         }
@@ -568,7 +570,8 @@
               "compiled-application-contracts-v6",
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
-              "compiled-application-contracts-v9"
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
             ]
           }
         }
@@ -613,7 +616,8 @@
               "compiled-application-contracts-v6",
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
-              "compiled-application-contracts-v9"
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
             ]
           }
         }
@@ -721,7 +725,8 @@
               "compiled-application-contracts-v6",
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
-              "compiled-application-contracts-v9"
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
             ]
           }
         }
@@ -1059,7 +1064,8 @@
               "compiled-application-contracts-v6",
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
-              "compiled-application-contracts-v9"
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
             ]
           }
         }
@@ -1324,7 +1330,11 @@
           {
             "properties": {
               "semantic_model": {
-                "enum": ["compiled-application-contracts-v8", "compiled-application-contracts-v9"]
+                "enum": [
+                  "compiled-application-contracts-v8",
+                  "compiled-application-contracts-v9",
+                  "compiled-application-contracts-v10"
+                ]
               },
               "policy": { "required": ["dependency_startup"] }
             }
@@ -1387,7 +1397,11 @@
       "then": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v8", "compiled-application-contracts-v9"]
+            "enum": [
+              "compiled-application-contracts-v8",
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
+            ]
           },
           "project": { "required": ["react_runtime"] }
         },
@@ -1420,7 +1434,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v8", "compiled-application-contracts-v9"]
+            "enum": [
+              "compiled-application-contracts-v8",
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10"
+            ]
           }
         }
       },
@@ -1435,7 +1453,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v9" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v9", "compiled-application-contracts-v10"]
+          }
+        }
       },
       "then": {
         "allOf": [
@@ -1618,7 +1640,9 @@
       "if": {
         "not": {
           "properties": {
-            "semantic_model": { "const": "compiled-application-contracts-v9" },
+            "semantic_model": {
+              "enum": ["compiled-application-contracts-v9", "compiled-application-contracts-v10"]
+            },
             "policy": {
               "required": ["closed_jsx"],
               "properties": { "closed_jsx": { "const": true } }
@@ -1661,7 +1685,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v9" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v9", "compiled-application-contracts-v10"]
+          }
+        }
       },
       "then": {
         "properties": {
@@ -1678,6 +1706,192 @@
                 "conditional_sites": false,
                 "incompatible_sites": false,
                 "theorems": { "enum": [1, 2] }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": { "semantic_model": { "const": "compiled-application-contracts-v10" } }
+        }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "sources": {
+                            "items": {
+                              "properties": { "rule": { "not": { "enum": ["callback"] } } }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": { "rule": { "not": { "enum": ["callback"] } } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "semantic_model": { "const": "compiled-application-contracts-v10" },
+            "policy": {
+              "required": ["react_events"],
+              "properties": { "react_events": { "const": true } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "sources": {
+                            "items": {
+                              "properties": { "rule": { "not": { "enum": ["handler"] } } }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": { "rule": { "not": { "enum": ["handler"] } } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "semantic_model": { "const": "compiled-application-contracts-v10" },
+            "policy": {
+              "required": ["closed_collections"],
+              "properties": { "closed_collections": { "const": true } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "sources": {
+                            "items": {
+                              "properties": { "rule": { "not": { "enum": ["closed_element"] } } }
+                            }
+                          },
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "rule": { "not": { "enum": ["closed_element"] } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": { "semantic_model": { "const": "compiled-application-contracts-v10" } }
+        }
+      },
+      "then": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "selection": {
+                                            "properties": {
+                                              "producer": false,
+                                              "mapping": { "properties": { "filter": false } }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -2032,11 +2246,19 @@
         "operation": { "enum": ["map", "find", "findIndex"] },
         "iteration": { "$ref": "#/$defs/span" },
         "field": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "mapping": { "$ref": "#/$defs/mapping" }
+        "mapping": { "$ref": "#/$defs/mapping" },
+        "producer": { "$ref": "#/$defs/provider" }
       },
       "if": {
         "required": ["mapping"],
-        "properties": { "mapping": { "properties": { "rule": { "const": "object_keys" } } } }
+        "properties": {
+          "mapping": {
+            "anyOf": [
+              { "properties": { "rule": { "const": "object_keys" } } },
+              { "required": ["filter"] }
+            ]
+          }
+        }
       },
       "then": { "properties": { "length": false } },
       "else": { "required": ["length"] }
@@ -2089,7 +2311,10 @@
               "collection",
               "guard",
               "async_return",
-              "prop"
+              "prop",
+              "callback",
+              "handler",
+              "closed_element"
             ]
           }
         }
@@ -2249,7 +2474,8 @@
         "source": { "$ref": "#/$defs/span" },
         "rule": { "enum": ["object_keys", "literal", "closed_array"] },
         "callback": { "$ref": "#/$defs/span" },
-        "provider": { "$ref": "#/$defs/provider" }
+        "provider": { "$ref": "#/$defs/provider" },
+        "filter": { "$ref": "#/$defs/span" }
       },
       "allOf": [
         {

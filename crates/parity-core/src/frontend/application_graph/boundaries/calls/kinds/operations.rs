@@ -110,51 +110,61 @@ fn collection(receiver: Kind, member: &str) -> Option<Kind> {
     }
 }
 
-impl super::Definitions {
-    pub(super) fn iteration(&mut self, sem: &Semantic<'_>, f: &oxc_ast::ast::ForOfStatement<'_>) {
-        use oxc_ast::ast::{BindingPattern, ForStatementLeft, VariableDeclarationKind};
-        let ForStatementLeft::VariableDeclaration(v) = &f.left else {
-            return;
-        };
-        if v.kind != VariableDeclarationKind::Const {
-            return;
-        }
-        let [d] = v.declarations.as_slice() else {
-            return;
-        };
-        let BindingPattern::BindingIdentifier(id) = &d.id else {
-            return;
-        };
-        if let Some(slot) = super::stable(sem.scoping(), id) {
-            self.constants.insert(
-                slot,
-                (
-                    bytes(d.span),
-                    Term::Iterated(bytes(f.span), Box::new(Term::lower(sem, &f.right))),
-                ),
-            );
-        }
-    }
-}
-
 impl Evaluation<'_> {
-    pub(super) fn iterated(
-        &mut self,
-        path: &str,
-        span: super::Range,
-        inner: &Term,
-        frame: &Frame<'_>,
-        depth: u8,
-    ) -> Result<Kind, String> {
-        if self.sites.modules[path]
-            .profile
-            .is_some_and(|p| p.standard_collections)
-            && self.eval(path, inner, frame, depth + 1)? == "string"
-            && self.record(path, span, "collection")?
-        {
-            return Ok("string");
+    pub(super) fn numeric(&mut self, path: &str, term: &Term, depth: u8) -> Result<bool, String> {
+        if depth >= 24 || self.remaining == 0 {
+            return Ok(false);
         }
-        Ok(UNKNOWN)
+        self.remaining -= 1;
+        *self.budget = self
+            .budget
+            .checked_sub(1)
+            .ok_or("numeric result budget exceeded")?;
+        if term.numeric() {
+            return Ok(true);
+        }
+        match term {
+            Term::Value("number" | "bigint") => Ok(true),
+            Term::Operator("join" | "??" | "+", pair) => {
+                Ok(self.numeric(path, &pair.0, depth + 1)?
+                    && self.numeric(path, &pair.1, depth + 1)?)
+            }
+            Term::Reference(slot) | Term::Call(slot, _) => {
+                let module = &self.sites.modules[path];
+                let (owner, id) = if module.imports.contains_key(slot) {
+                    let Some(pair) = self.sites.locate(path, *slot, self.index, self.budget)?
+                    else {
+                        return Ok(false);
+                    };
+                    pair
+                } else {
+                    (path, *slot)
+                };
+                let provider = &self.sites.modules[owner];
+                if matches!(term, Term::Reference(_)) {
+                    let Some((span, expr)) = provider.defs.constants.get(&id) else {
+                        return Ok(false);
+                    };
+                    return Ok(self.record(owner, *span, "binding")?
+                        && self.numeric(owner, expr, depth + 1)?);
+                }
+                let Some(summary) = provider.defs.functions.get(&id) else {
+                    return Ok(false);
+                };
+                if summary.asynchronous
+                    || !self.record(owner, provider.functions[&id].0, "return")?
+                {
+                    return Ok(false);
+                }
+                for exit in &summary.exits {
+                    if !self.numeric(owner, exit, depth + 1)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(!summary.exits.is_empty())
+            }
+            _ => Ok(false),
+        }
     }
 
     pub(super) fn metadata(

@@ -25,6 +25,8 @@ impl Bindings {
         {
             return;
         }
+        self.effects.adapter(sem, slot, output);
+        self.effects.producer(sem, slot, output);
         if params.items.is_empty()
             && let Some(from) = super::framework::request(output)
         {

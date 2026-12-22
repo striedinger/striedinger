@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v9":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v10":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -493,8 +493,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v9 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v9"
+        raise RuntimeError("v10 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v10"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -905,3 +905,49 @@ with tempfile.TemporaryDirectory() as temp:
     source.write_text(source.read_text()+"\n")
     if "state_trace" in observations(template):
         raise RuntimeError("stale observations accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    (app / "state.tsx").write_text("""
+        import {useState} from 'react';
+        function deliver(cb){cb(1)}
+        function Field({onDone}){return <input onChange={e=>onDone(e.currentTarget.valueAsNumber)}/>}
+        const choices=['a','b'];
+        function options(){return choices.filter(v=>v==='a').map(v=>({id:v}))}
+        function pick(cb,rows){rows.map(row=>cb(row.id))}
+        export function Page(){
+            const [,a]=useState(0);deliver(x=>a(x));
+            const [,b]=useState(0);
+            const [,c]=useState('');for(const x of choices)c(x);
+            const [,d]=useState('');pick(d,options());
+            return <Field onDone={x=>b(x)}/>
+        }
+    """)
+    p = subprocess.run([cli, "verify", "--root", app, "--application", "--react-events",
+                        "--standard-collections", "--closed-collections"], timeout=30, capture_output=True)
+    r = json.loads(p.stdout)
+    combined.validate(r)
+    hooks = sorted((q for q in r["project"]["modules"]["state.js"]["checks"]
+                    if q["kind"] == "hook_state"), key=lambda q:q["span"])
+    if len(hooks) != 4 or any(h["status"] != "MODEL_CHECKED" for h in hooks):
+        raise RuntimeError(hooks)
+    rules = {s["rule"] for h in hooks for s in h["state"].get("sources", [])}
+    if not {"callback", "handler", "closed_element"} <= rules:
+        raise RuntimeError(rules)
+    selection = hooks[3]["state"]["transitions"][0]["dispatch"][0]["selection"]
+    if "producer" not in selection or "filter" not in selection["mapping"]:
+        raise RuntimeError(selection)
+    for obj, key, invalid in [(r, "semantic_model", "compiled-application-contracts-v9"),
+                              (r["policy"], "react_events", False),
+                              (r["policy"], "closed_collections", False),
+                              (selection, "length", 2)]:
+        saved = obj.get(key)
+        obj[key] = invalid
+        if combined.is_valid(r):
+            raise RuntimeError(f"invalid state source evidence accepted for {key}")
+        if saved is None:
+            del obj[key]
+        else:
+            obj[key] = saved

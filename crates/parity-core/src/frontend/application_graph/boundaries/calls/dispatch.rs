@@ -10,7 +10,8 @@ use oxc_span::{GetSpan, Span};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
-mod closed;
+pub(super) mod callback;
+pub(super) mod closed;
 mod collection;
 mod host;
 mod mapped;
@@ -60,12 +61,16 @@ enum Use {
 
 #[derive(Default)]
 pub(super) struct Effects {
+    adapters: BTreeMap<Range, u32>,
+    pub(super) callbacks: BTreeMap<u32, Range>,
     inputs: BTreeMap<u32, BTreeMap<Input, Vec<Range>>>,
     uses: BTreeMap<Range, Use>,
     formals: BTreeMap<u32, (Range, Input)>,
     expressions: BTreeMap<Range, Query>,
     facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
     iterations: collection::Iterations,
+    builders: BTreeMap<Range, BTreeMap<Input, u32>>,
+    producers: BTreeMap<u32, collection::Rows>,
     arrays: BTreeMap<Range, BTreeMap<Input, collection::Rows>>,
     pub(super) arguments: BTreeSet<u32>,
     pub(super) dynamic: bool,
@@ -177,6 +182,24 @@ impl Effects {
         }
     }
 
+    fn rows<'a>(&self, sem: &Semantic<'a>, expr: &'a Expression<'a>) -> Option<collection::Rows> {
+        collection::Rows::lower(sem, expr).or_else(|| {
+            self.collections
+                .then(|| mapped::Mapping::lower(sem, expr, self))?
+        })
+    }
+
+    pub(super) fn producer<'a>(
+        &mut self,
+        sem: &Semantic<'a>,
+        slot: u32,
+        output: &'a Expression<'a>,
+    ) {
+        if let Some(rows) = self.rows(sem, output) {
+            self.producers.insert(slot, rows);
+        }
+    }
+
     fn send<'a>(
         &mut self,
         sem: &Semantic<'a>,
@@ -185,17 +208,19 @@ impl Effects {
         input: Input,
         span: Range,
     ) {
-        if let Some(rows) = collection::Rows::lower(sem, expr).or_else(|| {
-            if self.collections {
-                mapped::Mapping::lower(sem, expr, self)
-            } else {
-                None
-            }
-        }) {
+        if let Some(rows) = self.rows(sem, expr) {
             self.arrays
                 .entry(span)
                 .or_default()
                 .insert(input.clone(), rows);
+        } else if let Expression::CallExpression(call) = expr.without_parentheses()
+            && !call.optional
+            && let Some(builder) = read(sem.scoping(), &call.callee)
+        {
+            self.builders
+                .entry(span)
+                .or_default()
+                .insert(input.clone(), builder);
         }
         if let Some(ty) = state::known_kind(sem, expr) {
             self.facts
@@ -204,10 +229,7 @@ impl Effects {
                 .insert(input, (ty, bytes(expr.span())));
             return;
         }
-        if let Expression::Identifier(id) = expr.without_parentheses() {
-            self.uses
-                .insert(bytes(id.span), Use::Send(slot, input, span));
-        }
+        self.register_callback(sem, expr, slot, input, span);
     }
 
     pub fn call<'a>(&mut self, sem: &Semantic<'a>, call: &'a CallExpression<'a>, site: &Call) {
@@ -298,11 +320,11 @@ struct Walk<'a> {
     remaining: usize,
     root: &'a str,
     trace: &'a mut Vec<Source>,
-    prior: &'static str,
+    prior: Option<&'static str>,
 }
 
-impl Walk<'_> {
-    fn frame(&self, path: &str, slot: u32) -> Option<(&Effects, Range, &Input)> {
+impl<'a> Walk<'a> {
+    fn frame(&self, path: &str, slot: u32) -> Option<(&'a Effects, Range, &'a Input)> {
         let (last, prior) = self.via.split_last()?;
         let (declaration, input) = self.sites.modules[path].effects.formals.get(&slot)?;
         if last.declaration != *declaration {
@@ -331,32 +353,55 @@ impl Walk<'_> {
         key: &str,
     ) -> Result<Option<(&'static str, collection::Selection)>, String> {
         let iterations = &self.sites.modules[path].effects.iterations;
-        let Some((mut ty, mut evidence)) = iterations
-            .source(item)
-            .and_then(|source| self.frame(path, source))
-            .and_then(|(effects, call, input)| {
-                iterations.select(item, key, input, effects.arrays.get(&call)?.get(input)?)
-            })
+        let Some((effects, call, input)) =
+            iterations.source(item).and_then(|s| self.frame(path, s))
         else {
             return Ok(None);
         };
-        if let Some(map) = &mut evidence.mapping {
-            let caller = self
-                .via
-                .iter()
-                .rev()
-                .nth(1)
-                .map_or(self.root, |hop| hop.provider.as_str());
-            if !map.link(
+        let mut caller = self
+            .via
+            .iter()
+            .rev()
+            .nth(1)
+            .map_or(self.root, |hop| hop.provider.as_str());
+        let mut producer = None;
+        let rows = if let Some(rows) = effects.arrays.get(&call).and_then(|a| a.get(input)) {
+            rows
+        } else {
+            let Some(&slot) = effects.builders.get(&call).and_then(|a| a.get(input)) else {
+                return Ok(None);
+            };
+            let Some((owner, id)) = self.sites.locate(caller, slot, self.index, self.budget)?
+            else {
+                return Ok(None);
+            };
+            let module = &self.sites.modules[owner];
+            let Some(rows) = module.effects.producers.get(&id) else {
+                return Ok(None);
+            };
+            *self.budget = self
+                .budget
+                .checked_sub(1 + owner.len())
+                .ok_or("row producer evidence budget exceeded")?;
+            producer = Some((owner.to_owned(), module.functions[&id].0));
+            caller = owner;
+            rows
+        };
+        let Some((mut ty, mut evidence)) = iterations.select(item, key, input, rows) else {
+            return Ok(None);
+        };
+        evidence.producer = producer;
+        if let Some(map) = &mut evidence.mapping
+            && !map.link(
                 self.sites,
                 caller,
                 self.index,
                 self.budget,
                 &mut ty,
                 &mut evidence.length,
-            )? {
-                return Ok(None);
-            }
+            )?
+        {
+            return Ok(None);
         }
         Ok(Some((ty, evidence)))
     }
@@ -408,7 +453,11 @@ impl Walk<'_> {
                                 declaration: owner.functions[&id].0,
                                 reference: r,
                             });
-                            self.visit(provider, r)?;
+                            if provider == path && owner.effects.forwarded_result(r, *call) {
+                                self.visit(provider, *call)?;
+                            } else {
+                                self.visit(provider, r)?;
+                            }
                             self.via.pop();
                         }
                         return Ok(());
@@ -419,17 +468,13 @@ impl Walk<'_> {
         }
         if output == "unknown"
             && !self.via.is_empty()
+            && let Some(prior) = self.prior
             && let Some(expr) = self.sites.modules[path].effects.expressions.get(&reference)
         {
             let before = self.trace.len();
-            output = self.sites.evaluate_kind(
-                path,
-                expr,
-                self.prior,
-                self.index,
-                self.budget,
-                self.trace,
-            )?;
+            output =
+                self.sites
+                    .evaluate_kind(path, expr, prior, self.index, self.budget, self.trace)?;
             if output == "unknown" {
                 self.trace.truncate(before);
             }
@@ -459,7 +504,7 @@ impl Sites {
         &self,
         path: &str,
         reference: Range,
-        prior: &'static str,
+        prior: Option<&'static str>,
         index: &Index,
         budget: &mut usize,
         trace: &mut Vec<Source>,
