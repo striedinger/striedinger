@@ -2863,3 +2863,181 @@ fn incoming_numeric_results_cross_bindings_and_only_synchronous_exits() {
         );
     }
 }
+
+#[test]
+fn provenance_checks_all_private_record_inputs_and_revokes_escaped_fields() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/state.ts",
+            r"
+        import {useState} from 'react';
+        export function draw(unknown){
+            const [,a]=useState(0);function first(p){a(p.value)} first({value:1});first({value:2});
+            const [,b]=useState(0);function clash(p){b(p.value)} clash({value:1});clash({value:'s'});
+            const [,c]=useState(0);function replace(p){p.value='s';c(p.value)} replace({value:1});
+            const [,d]=useState(0);function escape(p){leak(arguments);d(p.value)} escape({value:1});
+            const [,e]=useState(0);function getter(p){e(p.value)} getter({get value(){return 1}});
+            const [,f]=useState(0);function alias(p){mutate(p);f(p.value)} alias({value:1});
+            const [,g]=useState(0);function computed(p){g(p['value'])} computed({value:1});computed(unknown);
+            const [,h]=useState('');function wrong(p){h(p['value'])} wrong({value:1});
+            const [,i]=useState(0);function hidden(p){i(p.value)} hidden({value:1});leak(hidden);
+        }
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 1);
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 9);
+    for (i, h) in hooks.iter().enumerate() {
+        let expected = match i {
+            0 => "MODEL_CHECKED",
+            7 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(h["status"], expected, "{h}");
+    }
+    assert_eq!(
+        hooks[0]["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["rule"] == "field")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn provenance_requires_fresh_matching_and_standard_typed_array_origins() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/state.ts",
+            r"
+        import {useState} from 'react';
+        export function draw(x,other){
+            const [,a]=useState(0);a(crypto.getRandomValues(new Uint32Array(1))[0]);
+            const [,b]=useState(0);b(new Int8Array(0)[0]);
+            const [,c]=useState(0);c(new Uint32Array(x)[0]);
+            const [,d]=useState(0);d(new BigInt64Array(1)[0]);
+            const [,e]=useState(0);e(crypto.getRandomValues(new Uint8Array(1))[1]);
+            const [,f]=useState(0);f(new Float32Array(2)[1]);
+            const [,g]=useState(0);const m=/abc/.exec(x);if(m)g(m.index+m[0].length);
+            const [,h]=useState(0);const n=/abc/.exec(x);if(n){n.index=x;h(n.index)}
+            const [,i]=useState('');const q=/(a)?/.exec(x);if(q)i(q[1]);
+            const [,j]=useState('');j('x'.replace(other,''));
+            const [,k]=useState('');k('x'.replace(/x/,''));
+            const [,l]=useState('');const t=other.exec(x);l(t[0]);
+            const [,u]=useState(0);function shadow(crypto){u(crypto.getRandomValues(new Uint8Array(1))[0])} shadow(other);
+        }
+    ",
+        ),
+    ]);
+    let r = run(
+        dir.path(),
+        &["--application", "--standard-globals", "--browser-globals"],
+        1,
+    );
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks.len(), 13);
+    for (i, h) in hooks.iter().enumerate() {
+        let expected = match i {
+            0 | 5 | 6 | 10 => "MODEL_CHECKED",
+            3 => "VIOLATED",
+            _ => "UNSUPPORTED",
+        };
+        assert_eq!(h["status"], expected, "{i} {h}");
+    }
+    for flags in [
+        ["--application", "--browser-globals"],
+        ["--application", "--standard-globals"],
+    ] {
+        let report = run(
+            dir.path(),
+            &flags,
+            if flags[1] == "--standard-globals" {
+                1
+            } else {
+                2
+            },
+        );
+        assert_eq!(checks(&report, "hook_state")[0]["status"], "UNSUPPORTED");
+    }
+}
+
+#[test]
+fn provenance_guard_plans_keep_baselines_and_check_every_write() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/state.ts",
+            r"
+        import {useState} from 'react';
+        export function draw(x){
+            const unicode='🌐';
+            let count=0; count+=x.value; count=x.value;
+            const [,set]=useState('');set(x.text);
+            const [,keep]=useState(0);keep(1);
+            const [,escape]=useState(0);leak(escape);
+            const [,reject]=useState(0);reject('oops');
+            const [,maybe]=useState(null);maybe(1);maybe(x);
+            const [,write]=useState(true);write(x===1 ? x.a : x.b);
+            const [,up]=useState('');up(p=>x(p));
+        }",
+        ),
+    ]);
+    let baseline = run(dir.path(), &["--application"], 1);
+    let r = run(dir.path(), &["--application", "--plan-state-guards"], 1);
+    for field in [
+        "status",
+        "coverage",
+        "project",
+        "state_binding",
+        "snapshot",
+        "emitted_snapshot",
+    ] {
+        assert_eq!(baseline[field], r[field]);
+    }
+    let plan = &r["state_guards"];
+    assert_eq!(plan["sites"], 3);
+    assert_eq!(plan["writes"], 4);
+    let m = &plan["modules"]["state.js"];
+    assert_ne!(m["original_sha256"], m["candidate_sha256"]);
+    assert_eq!(
+        m["original_sha256"],
+        r["project"]["modules"]["state.js"]["sha256"]
+    );
+    for change in m["sites"].as_array().unwrap() {
+        assert_eq!(change["candidate"]["status"], "MODEL_CHECKED");
+    }
+    assert_eq!(
+        plan,
+        &run(dir.path(), &["--application", "--plan-state-guards"], 1)["state_guards"]
+    );
+}
+
+#[test]
+fn provenance_inline_assertions_require_an_unavoidable_throw_and_stable_binding() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/state.ts",
+            r"
+        import {useState} from 'react';
+        export function draw(x){
+            const [,a]=useState(0);a((v=>{if(typeof v!=='number')throw 0;return v})(x));
+            const [,b]=useState(0);b((v=>{if(typeof v!=='number')warn();return v})(x));
+            const [,c]=useState(0);c((v=>{if(typeof v!=='number')throw 0;return x})(x));
+            const [,d]=useState(0);d((v=>{if(typeof v!=='number')throw 0;v=x;return v})(x));
+            const [,e]=useState(0);e((async v=>{if(typeof v!=='number')throw 0;return v})(x));
+            const [,f]=useState(0);f((v=>{if(typeof v!=='string')throw 0;return v})(x));
+        }",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 1);
+    let hooks = checks(&r, "hook_state");
+    assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
+    assert!(hooks[1..5].iter().all(|h| h["status"] == "UNSUPPORTED"));
+    assert_eq!(hooks[5]["status"], "VIOLATED");
+}

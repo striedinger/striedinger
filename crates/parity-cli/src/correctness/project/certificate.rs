@@ -51,6 +51,9 @@ type Row = (usize, usize, Vec<usize>);
 
 #[derive(Default)]
 struct Tables {
+    guarded: BTreeSet<Row>,
+    inputs: BTreeSet<(usize, Vec<usize>, Vec<&'static str>)>,
+    guard_digest: Option<String>,
     sites: usize,
     cells: BTreeSet<Row>,
     open: BTreeSet<Row>,
@@ -91,6 +94,75 @@ impl Tables {
                 let seed = if empty == 0 { inv } else { empty };
                 self.open.insert((seed, inv, writes.into_iter().collect()));
             }
+        }
+        Ok(())
+    }
+
+    fn input_contract(&mut self, check: &Json) -> Result<(), String> {
+        let state = &check["state"];
+        let initial = tag(&state["invariant"])?;
+        if check["reason"] != "unresolved_transition" || state.get("initial_empty").is_some() {
+            return Err("invalid input contract origin".into());
+        }
+        let mut known = BTreeSet::new();
+        let mut pending = BTreeSet::new();
+        for t in state["transitions"]
+            .as_array()
+            .ok_or("missing input contract writes")?
+        {
+            let kind = tag(&t["output"])?;
+            if kind == 0 {
+                pending.insert(match t["operation"].as_str() {
+                    Some("=") => ".assign",
+                    Some("dispatch") => ".dispatch",
+                    Some("+=") => ".add",
+                    _ => return Err("unsupported contract operation".into()),
+                });
+            } else {
+                known.insert(kind);
+            }
+        }
+        if pending.is_empty() {
+            return Err("empty input contract".into());
+        }
+        self.inputs.insert((
+            initial,
+            known.into_iter().collect(),
+            pending.into_iter().collect(),
+        ));
+        Ok(())
+    }
+
+    fn guarded_evidence(&mut self, report: &Json) -> Result<(), String> {
+        if let Some(plan) = report.get("state_guards") {
+            let mut guarded = Self::default();
+            let modules = plan["modules"]
+                .as_object()
+                .ok_or("missing guarded modules")?;
+            for (path, m) in modules {
+                let original = report["project"]["modules"][path]["checks"]
+                    .as_array()
+                    .ok_or("missing guard baseline")?;
+                for entry in m["sites"].as_array().ok_or("missing guarded sites")? {
+                    let prior = original
+                        .iter()
+                        .find(|c| c.get("state").is_some() && c["span"] == entry["site"])
+                        .ok_or("missing input contract site")?;
+                    self.input_contract(prior)?;
+                    let c = &entry["candidate"];
+                    guarded.state(&c["state"], &c["status"])?;
+                }
+            }
+            if plan["sites"] != guarded.sites
+                || guarded.open_sites != 0
+                || guarded.rejected_sites != 0
+            {
+                return Err("incomplete guarded candidate evidence".into());
+            }
+            self.guarded = guarded.cells;
+            self.guard_digest = Some(sha256(
+                &serde_json::to_vec(plan).map_err(|e| e.to_string())?,
+            ));
         }
         Ok(())
     }
@@ -174,8 +246,14 @@ impl Tables {
                 return Err("unmatched external edge".into());
             }
         }
+        tables.guarded_evidence(report)?;
         if tables.edges.len() > 8192
-            || tables.cells.len() + tables.rejected.len() + tables.open.len() > 1024
+            || tables.cells.len()
+                + tables.rejected.len()
+                + tables.open.len()
+                + tables.guarded.len()
+                + tables.inputs.len()
+                > 1024
         {
             return Err("application certificate table limit exceeded".into());
         }
@@ -261,6 +339,26 @@ impl Tables {
             script.push_str("theorem preservation : ∀ s ∈ slots, ∀ x, Reached s x → s.accepts x = true := invariant slots (by decide)\n#print axioms preservation\n");
             expected.push_str("'preservation' does not depend on any axioms\n");
         }
+        if let Some(binding) = &self.guard_digest {
+            let _ = writeln!(script, "def guardDigest : String := \"{binding}\"");
+            if !self.guarded.is_empty() {
+                let inputs = self
+                    .inputs
+                    .iter()
+                    .map(|(initial, known, pending)| {
+                        format!("⟨{initial},{known:?},[{}]⟩", pending.join(","))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let _ = writeln!(script, "def inputSlots : List InputCell := [{inputs}]");
+                script.push_str("theorem sourceUnderInputs : ∀ c ∈ inputSlots, ∀ x, InputReached c x → x = c.initial := inputInvariant inputSlots (by decide)\n#print axioms sourceUnderInputs\n");
+                expected.push_str("'sourceUnderInputs' does not depend on any axioms\n");
+                let guarded = Self::rows(&self.guarded);
+                let _ = writeln!(script, "def guardedSlots : List Cell := [{guarded}]");
+                script.push_str("theorem guardedPreservation : ∀ s ∈ guardedSlots, ∀ x, Reached s x → s.accepts x = true := invariant guardedSlots (by decide)\n#print axioms guardedPreservation\n");
+                expected.push_str("'guardedPreservation' does not depend on any axioms\n");
+            }
+        }
         self.partial(&mut script, &mut expected);
         if !self.edges.is_empty() {
             self.links(&mut script);
@@ -323,6 +421,14 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         report["proof_artifacts"][0]["scope"] = json!(
             "Accepted kind preservation and acyclic static edges. Rank zero represents host assumptions and rank one checked ESM leaves. Source translation, dependency evaluation, table extraction and completeness remain trusted."
         );
+    }
+    if let Some(binding) = tables.guard_digest {
+        let proof = &mut report["proof_artifacts"][0];
+        proof["guard_digest"] = json!(binding);
+        let scope = proof["scope"].as_str().unwrap_or_default();
+        proof["scope"] = json!(format!(
+            "{scope} Original input contracts require every pending RHS to satisfy InputOp.admits. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
+        ));
     }
     if tables.open_sites > 0 || tables.rejected_sites > 0 {
         let scope = report["proof_artifacts"][0]["scope"]

@@ -18,6 +18,8 @@ Run `parity verify --root apps/web --boundaries --packages packages` to check lo
 
 To investigate an unresolved state update, [follow a callback to its inputs](docs/application-contracts.md#follow-a-callback-to-its-inputs). Start with `coverage.transitions`, then inspect the hook’s `state.sources` and each write’s `dispatch` path. A passing kind invariant still allows two different numbers to be stored. Use an explicit contract to check which number is correct.
 
+For an unknown primitive write, add [`--plan-state-guards`](docs/application-contracts.md#plan-runtime-guards-for-unresolved-writes). This generates and rechecks an in-memory candidate. Guards can throw on inputs your app currently accepts. The original verdict stays in force.
+
 To [check module startup](docs/application-contracts.md#check-startup-across-imports), add `--require-initialization`. Inspect `coverage.initialization.local` for individual modules and `coverage.initialization.closure` for complete static dependency chains. Append `--emit-lean /tmp/app.lean` with an unused path to certify accepted state and dependency tables. Replay with `--check-lean /tmp/app.lean`. An artifact can cover part of a failing report. Always inspect the overall verdict.
 
 If an external import blocks startup, [check its installed ESM entry and factory calls](docs/application-contracts.md#check-a-package-entry-without-executing-it) with `--dependency DIR`. The report includes source hashes, the checked exports and any startup work that remains unsupported.

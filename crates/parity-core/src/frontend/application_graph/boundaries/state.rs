@@ -185,7 +185,7 @@ fn outcome(
         Expression::BinaryExpression(b)
             if matches!(
                 b.operator.as_str(),
-                "===" | "!==" | "==" | "!=" | "<" | ">" | "<=" | ">="
+                "===" | "!==" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "in" | "instanceof"
             ) =>
         {
             ("boolean", None)
