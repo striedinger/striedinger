@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v10":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v11":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -493,8 +493,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v10 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v10"
+        raise RuntimeError("v11 state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v11"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -951,3 +951,71 @@ with tempfile.TemporaryDirectory() as temp:
             del obj[key]
         else:
             obj[key] = saved
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    source = app / "total.ts"
+    source.write_text("export function total(x){const icon='🔍';let n=0;n+=x;return n}")
+    output = Path(temp) / "guards.lean"
+    command = [cli, "verify", "--root", app, "--application"]
+
+    def guard_report(*options):
+        proc = subprocess.run([*command, *options], capture_output=True, timeout=40)
+        result = json.loads(proc.stdout)
+        combined.validate(result)
+        if proc.returncode == 0 or result["status"] == "MODEL_CHECKED":
+            raise RuntimeError("guard credited to original")
+        return result
+
+    plan = "--plan-state-guards"
+    baseline = guard_report()
+    generated = guard_report(plan, "--emit-lean", output)
+    guards = generated["state_guards"]
+    if guards["sites"] != 1 or generated["project"] != baseline["project"]:
+        raise RuntimeError(guards)
+    requirement = guards["modules"]["total.js"]["sites"][0]["requires"][0]
+    if requirement["admitted"] != ["number", "boolean", "null", "undefined"]:
+        raise RuntimeError(requirement)
+    if "sourceUnderInputs" not in output.read_text() or "guardedPreservation" not in output.read_text():
+        raise RuntimeError("missing candidate theorem")
+    checked = guard_report(plan, "--check-lean", output)
+    if not checked["proof_artifacts"] or checked["state_guards"] != guards:
+        raise RuntimeError("guard replay failed")
+    if guard_report("--check-lean", output)["proof_artifacts"]:
+        raise RuntimeError("guarded proof reused without the plan")
+    edit = guards["modules"]["total.js"]["edits"][0]
+    for obj, key, invalid in [(generated, "semantic_model", "compiled-application-contracts-v10"),
+                              (guards, "scope", "MODEL_CHECKED"), (edit, "kind", "object"),
+                              (edit, "suffix", "unsafe"), (guards, "writes", -1),
+                              (requirement, "admitted", ["number", "string"])]:
+        old = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(generated):
+            raise RuntimeError(f"invalid candidate report accepted for {key}")
+        obj[key] = old
+    for engine in ("node", "bun"):
+        test = """
+        let reads = 0;
+        const checked = x => PREFIX(++reads,x)SUFFIX;
+        for (const n of [0,-0,NaN,Infinity,-Infinity,2**53]) {
+          if (!Object.is(n,checked(n))) throw Error("changed number");
+        }
+        for (const x of ["0",0n,undefined,null,false,{},Symbol(),()=>1]) {
+          let rejected = false;
+          try { checked(x); } catch { rejected = true; }
+          if (!rejected) throw Error("expected guard rejection");
+        }
+        if (reads !== 14) throw Error("wrong read count");
+        for (const n of [NaN,Infinity,-0,0,Number.MAX_VALUE]) {
+          for (const arg of [1,-0,true,false,null,undefined]) {
+            if (typeof (n + arg) !== "number") throw Error("invalid addition precondition");
+          }
+          if (typeof (n + "1") === "number") throw Error("string counterexample missing");
+        }
+        """
+        subprocess.run([engine, "-e", test.replace("PREFIX", edit["prefix"]).replace("SUFFIX", edit["suffix"])],
+                       check=True, timeout=10)
+    source.write_text(source.read_text().replace("n+=x", "n+=x.a"))
+    if guard_report(plan, "--check-lean", output)["proof_artifacts"]:
+        raise RuntimeError("guarded proof reused after input change")

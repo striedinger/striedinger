@@ -26,6 +26,7 @@ const UNKNOWN: Kind = "unknown";
 pub(super) struct Definitions {
     aliases: BTreeMap<u32, u32>,
     allocations: BTreeMap<u32, heap::Allocation>,
+    arguments: BTreeMap<u32, Vec<heap::Allocation>>,
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
     established: BTreeMap<u32, (Range, Kind)>,
@@ -212,6 +213,10 @@ impl Bindings {
             let Some(slot) = stable(sem.scoping(), binding) else {
                 continue;
             };
+            let [start, end] = self.functions[&id.span.start].0;
+            if sends.is_empty() && self.effects.arguments.range(start..end).next().is_none() {
+                self.defs.object_inputs(sem, binding, &calls, i);
+            }
             let facts = calls
                 .iter()
                 .map(|c| {
@@ -462,16 +467,50 @@ impl Evaluation<'_> {
         for arg in args.iter().take(summary.params.len()) {
             child.args.push(self.eval(path, arg, frame, depth + 1)?);
         }
+        let ty = self.join(provider, &summary.exits, &child, depth)?;
+        Ok(if awaited { Self::fulfilled(ty) } else { ty })
+    }
+
+    fn join(
+        &mut self,
+        path: &str,
+        exits: &[Term],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
         let mut joined = None;
-        for exit in &summary.exits {
-            let next = self.eval(provider, exit, &child, depth + 1)?;
+        for exit in exits {
+            let next = self.eval(path, exit, frame, depth + 1)?;
             if next == UNKNOWN || joined.is_some_and(|ty| ty != next) {
                 return Ok(UNKNOWN);
             }
             joined = Some(next);
         }
-        let ty = joined.unwrap_or(UNKNOWN);
-        Ok(if awaited { Self::fulfilled(ty) } else { ty })
+        Ok(joined.unwrap_or(UNKNOWN))
+    }
+
+    fn operator(
+        &mut self,
+        path: &str,
+        op: Kind,
+        pair: &(Term, Term),
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let left = self.eval(path, &pair.0, frame, depth + 1)?;
+        if op == "??" && !matches!(left, UNKNOWN | "null" | "undefined") {
+            return Ok(left);
+        }
+        let right = self.eval(path, &pair.1, frame, depth + 1)?;
+        Ok(match op {
+            "??" if matches!(left, "null" | "undefined") => right,
+            "join" if left == right => left,
+            "numeric" if left == "bigint" => "bigint",
+            "numeric" if matches!(left, "string" | "number" | "boolean" | "null" | "undefined") => {
+                "number"
+            }
+            _ => state::binary(op, left, right),
+        })
     }
 
     fn eval(
@@ -494,18 +533,11 @@ impl Evaluation<'_> {
             Term::Value(k) => Ok(k),
             Term::Incoming(span) => self.incoming(path, *span),
             Term::Exits(span, exits) => {
-                if !self.record(path, *span, "return")? {
-                    return Ok(UNKNOWN);
+                if self.record(path, *span, "return")? {
+                    self.join(path, exits, frame, depth)
+                } else {
+                    Ok(UNKNOWN)
                 }
-                let mut joined = None;
-                for exit in exits {
-                    let ty = self.eval(path, exit, frame, depth + 1)?;
-                    if ty == UNKNOWN || joined.is_some_and(|k| k != ty) {
-                        return Ok(UNKNOWN);
-                    }
-                    joined = Some(ty);
-                }
-                Ok(joined.unwrap_or(UNKNOWN))
             }
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
             Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
@@ -537,28 +569,20 @@ impl Evaluation<'_> {
                     Ok(Self::fulfilled(self.eval(path, inner, frame, depth + 1)?))
                 }
             }
-            Term::Operator(op, pair) => {
-                let left = self.eval(path, &pair.0, frame, depth + 1)?;
-                if *op == "??" && !matches!(left, UNKNOWN | "null" | "undefined") {
-                    return Ok(left);
-                }
-                let right = self.eval(path, &pair.1, frame, depth + 1)?;
-                Ok(match *op {
-                    "??" if matches!(left, "null" | "undefined") => right,
-                    "join" if left == right => left,
-                    "numeric" if left == "bigint" => "bigint",
-                    "numeric"
-                        if matches!(
-                            left,
-                            "string" | "number" | "boolean" | "null" | "undefined"
-                        ) =>
-                    {
-                        "number"
-                    }
-                    _ => state::binary(op, left, right),
-                })
-            }
+            Term::Operator(op, pair) => self.operator(path, op, pair, frame, depth),
             Term::Method(m) => self.method(path, m, frame, depth),
+            Term::Random(span, output) => {
+                if module
+                    .profile
+                    .is_some_and(|p| p.browser_globals && p.standard_globals)
+                    && self.record(path, *span, "global")?
+                    && self.record(path, *span, "browser")?
+                {
+                    Ok(output)
+                } else {
+                    Ok(UNKNOWN)
+                }
+            }
             Term::Browser(span, output) => {
                 if module.profile.is_some_and(|p| p.browser_globals)
                     && self.record(path, *span, "browser")?

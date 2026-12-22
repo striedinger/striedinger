@@ -107,7 +107,7 @@ impl Effects {
     }
 }
 
-fn fresh<'a>(
+pub(super) fn fresh<'a>(
     effects: &Effects,
     sem: &Semantic<'a>,
     e: &'a Expression<'a>,

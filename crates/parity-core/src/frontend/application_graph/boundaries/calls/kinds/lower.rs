@@ -26,6 +26,7 @@ pub(super) enum Term {
     Exits(Range, Vec<Self>),
     Global(Range, Kind),
     Browser(Range, Kind),
+    Random(Range, Kind),
     Method(Box<Method>),
 }
 
@@ -34,6 +35,7 @@ pub(super) struct Method {
     pub(super) span: Range,
     pub(super) receiver: Term,
     pub(super) name: String,
+    pub(super) plain_search: bool,
 }
 
 impl Query {
@@ -116,6 +118,34 @@ impl Query {
     }
 }
 
+fn immediate(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
+    let Expression::ArrowFunctionExpression(f) = c.callee.without_parentheses() else {
+        return None;
+    };
+    if f.r#async
+        || !matches!(f.params.items.as_slice(), [p] if p.initializer.is_none())
+        || f.params.rest.is_some()
+    {
+        return None;
+    }
+    let body = f.get_function_body()?;
+    let [
+        Statement::IfStatement(test),
+        Statement::ReturnStatement(exit),
+    ] = body.statements.as_slice()
+    else {
+        return None;
+    };
+    if test.alternate.is_some() || !matches!(&test.consequent, Statement::ThrowStatement(_)) {
+        return None;
+    }
+    let Expression::Identifier(id) = exit.argument.as_ref()?.without_parentheses() else {
+        return None;
+    };
+    let (kind, span) = super::super::super::guards::primitive(sem, id)?;
+    Some(Term::Guard(span, kind))
+}
+
 fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
     let (base, key) = match call.callee.without_parentheses() {
         Expression::Identifier(id) => (id.as_ref(), None),
@@ -155,7 +185,8 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
         ("Boolean" | "isFinite" | "isNaN", None)
         | ("Number", Some("isFinite" | "isSafeInteger" | "isNaN" | "isInteger"))
         | ("Array", Some("isArray"))
-        | ("Object", Some("is" | "hasOwn")) => Some("boolean"),
+        | ("Object", Some("is" | "hasOwn" | "isFrozen" | "isSealed" | "isExtensible"))
+        | ("ArrayBuffer", Some("isView")) => Some("boolean"),
         (
             "String" | "Date" | "decodeURI" | "encodeURI" | "decodeURIComponent"
             | "encodeURIComponent",
@@ -167,7 +198,7 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
             "Object",
             Some("keys" | "values" | "entries" | "getOwnPropertyNames" | "getOwnPropertySymbols"),
         ) => Some("array"),
-        ("Object", Some("fromEntries")) => Some("record"),
+        ("Object", Some("fromEntries" | "create")) => Some("record"),
         _ => None,
     }
 }
@@ -189,6 +220,9 @@ impl Term {
 
     fn call(sem: &Semantic<'_>, c: &CallExpression<'_>, depth: u8, left: &mut usize) -> Self {
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
+        if let Some(term) = immediate(sem, c) {
+            return term;
+        }
         if let Some(browser) = super::operations::browser(sem, c) {
             return browser;
         }
@@ -213,6 +247,16 @@ impl Term {
                 span: bytes(c.span),
                 receiver: sub(&m.object),
                 name: m.property.name.to_string(),
+                plain_search: c.arguments.is_empty()
+                    || c.arguments
+                        .first()
+                        .and_then(|a| a.as_expression())
+                        .is_some_and(|arg| {
+                            matches!(
+                                arg.without_parentheses(),
+                                Expression::StringLiteral(_) | Expression::RegExpLiteral(_)
+                            )
+                        }),
             }));
         }
         Self::Value(UNKNOWN)
@@ -241,10 +285,12 @@ impl Term {
                 }
                 Self::Value(UNKNOWN)
             }
+            Expression::RegExpLiteral(_) => Self::Value("regexp"),
             Expression::NewExpression(n) => {
                 super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
             }
-            Expression::CallExpression(c) if !c.optional => Self::call(sem, c, depth, left),
+            Expression::CallExpression(c) if !c.optional => super::operations::typed(sem, e, None)
+                .unwrap_or_else(|| Self::call(sem, c, depth, left)),
             Expression::ConditionalExpression(c) => {
                 Self::Operator("join", Box::new((sub(&c.consequent), sub(&c.alternate))))
             }
@@ -266,7 +312,9 @@ impl Term {
                 )
             }
             Expression::ComputedMemberExpression(m) if !m.optional => {
-                if let Some(slot) = read(sem.scoping(), &m.object)
+                if let Some(term) = super::operations::typed(sem, &m.object, Some(&m.expression)) {
+                    term
+                } else if let Some(slot) = read(sem.scoping(), &m.object)
                     && let Some(k) = super::heap::key(&m.expression)
                 {
                     Self::Read(slot, k)

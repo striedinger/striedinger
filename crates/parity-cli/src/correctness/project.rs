@@ -1,6 +1,7 @@
 mod certificate;
 mod compiled;
 mod dependency;
+mod guards;
 use super::{Json, MODELED_INPUTS, Request, aggregate, json, parse_flags};
 use crate::app::{identity, snapshot::Snapshot};
 use std::{
@@ -41,6 +42,21 @@ fn parse_reducers<'a>(
     Ok(reducers)
 }
 
+fn packages(tree: &mut Snapshot, report: &mut Json, rest: &mut &[String]) -> Result<(), String> {
+    if let [flag, path, remaining @ ..] = *rest
+        && flag == "--packages"
+        && !path.is_empty()
+        && !path.starts_with("--")
+    {
+        let extra = Snapshot::worktree(path)?;
+        report["packages"] =
+            json!({"root":path,"sha256":identity(&extra),"files":extra.files.len()});
+        tree.attach_packages(extra)?;
+        *rest = remaining;
+    }
+    Ok(())
+}
+
 pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let (root, rest) = args.split_first().ok_or("expected Git worktree root")?;
     if root.is_empty() || root.starts_with("--") {
@@ -52,17 +68,8 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let compile = combined || rest.first().is_some_and(|s| s == "--compiler");
     let boundaries = rest.first().is_some_and(|s| s == "--boundaries");
     let mut rest = &rest[usize::from(compile || boundaries)..];
-    if (compile || boundaries)
-        && let [flag, path, remaining @ ..] = rest
-        && flag == "--packages"
-        && !path.is_empty()
-        && !path.starts_with("--")
-    {
-        let extra = Snapshot::worktree(path)?;
-        report["packages"] =
-            json!({"root":path,"sha256":identity(&extra),"files":extra.files.len()});
-        tree.attach_packages(extra)?;
-        rest = remaining;
+    if compile || boundaries {
+        packages(&mut tree, report, &mut rest)?;
     }
     if boundaries {
         return compiled::boundaries(&tree, rest, report);
@@ -70,6 +77,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let deps = dependency::inputs(combined, &mut rest)?;
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
+    let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
     let certificate = certificate::options(combined, &mut rest);
     let trace = compiled::trace_option(combined, &mut rest)?;
     let reducers = parse_reducers(combined, &mut rest)?;
@@ -111,22 +119,27 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             }
         }
         let emitted = compiled::emit(&tree, report)?;
-        let project = compiled::analyze(
-            &tree,
-            &emitted,
-            report,
-            options,
-            parity_core::ApplicationRuntime {
-                dependencies: &deps,
-                react: react.as_ref(),
-            },
-        )?;
+        let runtime = parity_core::ApplicationRuntime {
+            dependencies: &deps,
+            react: react.as_ref(),
+        };
+        let project = compiled::analyze(&tree, &emitted, report, options, runtime)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {
             compiled::reducers(&tree, &emitted, &reducers, request.flags.intrinsics, report);
             compiled::combine(&project, report);
             compiled::transitions(&project, trace, report)?;
+            if guard_plan {
+                drop(project);
+                guards::plan(
+                    &tree,
+                    emitted,
+                    report,
+                    options.ok_or("missing application policy")?,
+                    runtime,
+                )?;
+            }
             if let Some((path, check)) = certificate {
                 certificate::audit(path, check, report)?;
             }

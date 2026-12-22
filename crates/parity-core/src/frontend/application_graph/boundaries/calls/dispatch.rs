@@ -208,7 +208,7 @@ impl Effects {
         input: Input,
         span: Range,
     ) {
-        if let Some(rows) = self.rows(sem, expr) {
+        if let Some(rows) = mapped::fresh(self, sem, expr).and_then(|e| self.rows(sem, e)) {
             self.arrays
                 .entry(span)
                 .or_default()

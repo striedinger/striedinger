@@ -158,4 +158,87 @@ theorem rejected (cells : List Cell) (ok : checked Cell.conflict cells = true) :
   | false => rfl
   | true => exact False.elim (incompatibleEmpty p s.empty hp s.writes mismatch (both h).2)
 
+inductive InputOp where
+  | assign
+  | dispatch
+  | add
+
+structure InputCell where
+  initial : Nat
+  known : List Nat
+  pending : List InputOp
+
+def InputCell.valid (c : InputCell) : Bool :=
+  (c.initial == 3 || c.initial == 4 || c.initial == 5 || c.initial == 8) &&
+    checked (fun k => k == c.initial) c.known &&
+    checked (fun op => match op with
+      | .add => c.initial == 3 || c.initial == 8
+      | .assign => true
+      | .dispatch => true) c.pending
+
+def numericScalar (k : Nat) : Bool := k == 1 || k == 2 || k == 3 || k == 5
+
+def InputOp.admits (op : InputOp) (prior arg : Nat) : Bool :=
+  match op with
+  | .assign | .dispatch => arg == prior
+  | .add => (prior == 3 && numericScalar arg) || (prior == 8 && arg == 8)
+
+def InputOp.result (op : InputOp) (prior arg : Nat) : Nat :=
+  match op with
+  | .assign | .dispatch => arg
+  | .add =>
+      if prior == 4 || arg == 4 then 4
+      else if numericScalar prior && numericScalar arg then 3
+      else if prior == 8 && arg == 8 then 8
+      else 0
+
+inductive InputReached (c : InputCell) : Nat → Prop where
+  | start : InputReached c c.initial
+  | known {k prev} : InputReached c prev → k ∈ c.known → InputReached c k
+  | supplied {op : InputOp} {arg prev} :
+      InputReached c prev → op ∈ c.pending → op.admits c.initial arg = true →
+      InputReached c (op.result prev arg)
+
+theorem eitherTrue {a b : Bool} (h : (a || b) = true) : a = true ∨ b = true := by
+  cases a <;> cases b <;> first | contradiction | exact Or.inl rfl | exact Or.inr rfl
+
+theorem admittedResult (op : InputOp) (p x : Nat) (h : op.admits p x = true) :
+    op.result p x = p := by
+  cases op with
+  | assign => exact Nat.eq_of_beq_eq_true (n := x) h
+  | dispatch => exact Nat.eq_of_beq_eq_true (n := x) h
+  | add =>
+    have admitted : ((p == 3 && numericScalar x) || (p == 8 && x == 8)) = true := h
+    cases eitherTrue admitted with
+    | inr big =>
+      have hp := Nat.eq_of_beq_eq_true (both big).1
+      have hx := Nat.eq_of_beq_eq_true (both big).2
+      rw [hp, hx]
+      rfl
+    | inl num =>
+      have hp := Nat.eq_of_beq_eq_true (both num).1
+      rw [hp]
+      have scalar : (((x == 1 || x == 2) || x == 3) || x == 5) = true := (both num).2
+      cases eitherTrue scalar with
+      | inr k => rw [Nat.eq_of_beq_eq_true k]; rfl
+      | inl rest =>
+        cases eitherTrue rest with
+        | inr k => rw [Nat.eq_of_beq_eq_true k]; rfl
+        | inl pair =>
+          cases eitherTrue pair with
+          | inr k => rw [Nat.eq_of_beq_eq_true k]; rfl
+          | inl k => rw [Nat.eq_of_beq_eq_true k]; rfl
+
+theorem inputInvariant (cells : List InputCell) (ok : checked InputCell.valid cells = true) :
+    ∀ c ∈ cells, ∀ x, InputReached c x → x = c.initial := by
+  intro c member x path
+  have good := accepted ok c member
+  have writes := (both (both good).1).2
+  induction path with
+  | start => rfl
+  | known _ m _ => exact Nat.eq_of_beq_eq_true (accepted writes _ m)
+  | supplied _ _ h ih =>
+    rw [ih]
+    exact admittedResult _ _ _ h
+
 end ParityApplication

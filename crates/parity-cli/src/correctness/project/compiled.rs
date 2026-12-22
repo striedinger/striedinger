@@ -39,6 +39,27 @@ pub(super) fn analyze<'a>(
     options: Option<Options>,
     runtime: parity_core::ApplicationRuntime<'_>,
 ) -> Result<CompiledProject<'a>, String> {
+    let packages = report.get("packages").is_some();
+    if packages {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Package directories supplied explicitly. Workspace imports follow self references and workspace:* dependencies through exact or wildcard exports. No implicit path remapping inside a package."));
+    }
+    let result = inspect(tree, emitted, packages, options, runtime)?;
+    report["policy"]["config_sha256"] = json!(tree.files.get("tsconfig.json").map(|f| &f.digest));
+    Ok(result)
+}
+
+pub(super) fn inspect<'a>(
+    tree: &'a Snapshot,
+    emitted: &'a Snapshot,
+    packages: bool,
+    options: Option<Options>,
+    runtime: parity_core::ApplicationRuntime<'_>,
+) -> Result<CompiledProject<'a>, String> {
+    let manifests = if packages {
+        tree.manifests()?
+    } else {
+        BTreeMap::new()
+    };
     let files = emitted
         .files
         .iter()
@@ -52,12 +73,6 @@ pub(super) fn analyze<'a>(
             ))
         })
         .collect::<Result<_, String>>()?;
-    let manifests = if report.get("packages").is_some() {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Package directories supplied explicitly. Workspace imports follow self references and workspace:* dependencies through exact or wildcard exports. No implicit path remapping inside a package."));
-        tree.manifests()?
-    } else {
-        BTreeMap::new()
-    };
     let result = if let Some(host) = options {
         parity_core::check_application_runtime(
             tree.config()?,
@@ -74,7 +89,6 @@ pub(super) fn analyze<'a>(
     } else {
         check_boundaries(tree.config()?, &files, &manifests)?
     };
-    report["policy"]["config_sha256"] = json!(tree.files.get("tsconfig.json").map(|f| &f.digest));
     Ok(result)
 }
 
@@ -243,7 +257,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         report["assumptions"].as_array_mut().expect("array").push(json!("For state input inference and forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
     }
     if browser_globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder, Crypto.getRandomValues and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
     }
     if standard_collections {
         report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration and species. String iteration and the size, length and byte metadata of recognized Maps, Sets, typed arrays and ArrayBuffers use standard built-ins. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
@@ -278,7 +292,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v10");
+    report["semantic_model"] = json!("compiled-application-contracts-v11");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

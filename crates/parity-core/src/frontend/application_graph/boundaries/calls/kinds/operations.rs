@@ -1,5 +1,6 @@
 use super::{Evaluation, Expression, Frame, Kind, Semantic, Term, UNKNOWN, bytes};
 use oxc_ast::ast::{CallExpression, NewExpression, StaticMemberExpression};
+use oxc_span::GetSpan;
 
 fn unbound<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a str> {
     let Expression::Identifier(id) = e.without_parentheses() else {
@@ -32,6 +33,69 @@ pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<T
         _ => return None,
     };
     Some(Term::Global(bytes(n.span), kind))
+}
+
+pub(super) fn typed(
+    sem: &Semantic<'_>,
+    e: &Expression<'_>,
+    index: Option<&Expression<'_>>,
+) -> Option<Term> {
+    let (ctor, browser) = match e.without_parentheses() {
+        Expression::NewExpression(c) if index.is_some() => (c, false),
+        Expression::CallExpression(c) if !c.optional => {
+            let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+                return None;
+            };
+            if m.optional
+                || m.property.name != "getRandomValues"
+                || unbound(sem, &m.object)? != "crypto"
+            {
+                return None;
+            }
+            let [arg] = c.arguments.as_slice() else {
+                return None;
+            };
+            let Expression::NewExpression(n) = arg.as_expression()?.without_parentheses() else {
+                return None;
+            };
+            (n, true)
+        }
+        _ => return None,
+    };
+    let element = match unbound(sem, &ctor.callee)? {
+        "Uint8Array" | "Uint8ClampedArray" | "Int8Array" | "Uint16Array" | "Int16Array"
+        | "Uint32Array" | "Int32Array" => "number",
+        "BigInt64Array" | "BigUint64Array" => "bigint",
+        "Float32Array" | "Float64Array" if !browser => "number",
+        _ => return None,
+    };
+    let kind = if let Some(key) = index {
+        let Expression::NumericLiteral(i) = key.without_parentheses() else {
+            return None;
+        };
+        let [arg] = ctor.arguments.as_slice() else {
+            return None;
+        };
+        let Expression::NumericLiteral(n) = arg.as_expression()?.without_parentheses() else {
+            return None;
+        };
+        if !(i.value >= 0.0
+            && i.value.fract() == 0.0
+            && i.value < n.value
+            && n.value.fract() == 0.0
+            && n.value <= 9_007_199_254_740_991.0)
+        {
+            return None;
+        }
+        element
+    } else {
+        "typed_array"
+    };
+    Some(if browser {
+        Term::Random(bytes(e.span()), kind)
+    } else {
+        Term::Global(bytes(e.span()), kind)
+    })
 }
 
 pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
@@ -80,15 +144,16 @@ pub(super) fn constant(sem: &Semantic<'_>, m: &StaticMemberExpression<'_>) -> Op
 
 fn primitive(receiver: Kind, member: &str) -> Option<Kind> {
     match (receiver, member) {
-        ("number" | "boolean" | "string" | "bigint", "toString")
+        ("number" | "boolean" | "string" | "bigint", "toString" | "toLocaleString")
         | ("number", "toFixed" | "toExponential" | "toPrecision")
         | (
             "string",
-            "charAt" | "concat" | "normalize" | "padEnd" | "padStart" | "repeat" | "slice"
-            | "substring" | "toLowerCase" | "toUpperCase" | "trim" | "trimEnd" | "trimStart",
+            "charAt" | "concat" | "toWellFormed" | "normalize" | "padEnd" | "padStart" | "repeat"
+            | "slice" | "substring" | "toLowerCase" | "toUpperCase" | "trim" | "trimEnd"
+            | "trimStart",
         ) => Some("string"),
         ("string", "charCodeAt" | "indexOf" | "lastIndexOf" | "localeCompare") => Some("number"),
-        ("string", "includes" | "endsWith" | "startsWith") => Some("boolean"),
+        ("string", "includes" | "endsWith" | "startsWith" | "isWellFormed") => Some("boolean"),
         _ => None,
     }
 }
@@ -206,6 +271,14 @@ impl Evaluation<'_> {
         depth: u8,
     ) -> Result<Kind, String> {
         let receiver = self.eval(path, &method.receiver, frame, depth + 1)?;
+        if receiver == "string" && method.plain_search {
+            match method.name.as_str() {
+                "replace" | "replaceAll" => return Ok("string"),
+                "split" => return Ok("array"),
+                "search" => return Ok("number"),
+                _ => (),
+            }
+        }
         if let Some(ty) = primitive(receiver, &method.name) {
             return Ok(ty);
         }

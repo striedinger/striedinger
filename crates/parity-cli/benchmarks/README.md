@@ -4,6 +4,21 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### State input contracts in v11
+
+Use the v10 profile below on the same web and package snapshots as `bef013d`. Six additional sites meet the original policy, including five of the 415 sites blocked by unresolved transitions. Ten more writes preserve their kind.
+
+| Original state inventory  |   v10 |   v11 |
+| ------------------------- | ----: | ----: |
+| Accepted mutable bindings |   910 |   912 |
+| Accepted hooks            | 1,185 | 1,189 |
+| Open sites                |   872 |   866 |
+| Incompatible sites        |     2 |     2 |
+| Preserving writes         | 3,524 | 3,534 |
+| Unresolved writes         | 1,169 | 1,159 |
+
+Add [`--plan-state-guards`](../docs/application-contracts.md#plan-runtime-guards-for-unresolved-writes) before the proof options for a separate experiment. Of the 410 sites still blocked by a transition, 272 have sufficient primitive input conditions on every pending write. These cover 149 mutable bindings and 123 hooks. The candidate checks 359 inputs across 181 emitted modules, including 170 dispatches, 105 assignments and 84 additions. The other 138 sites require further modeling. The original report still rejects the same two state policies with 22,299 of 23,662 boundary checks accepted. Guarded results cannot be counted toward that total.
+
 ### Callback inputs and state transitions in v10
 
 Compare with `ef6029e` using the same `registrations` profile and Next bundled React as v9. Match state sites by module, check kind and emitted span. All 2,021 accepted sites retained credit. Of 483 sites previously blocked by an unresolved transition, 68 now pass. Five more established the payload and one established the initializer. The two incompatible sites still fail.

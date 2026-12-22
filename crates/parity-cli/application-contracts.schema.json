@@ -32,7 +32,8 @@
         "compiled-application-contracts-v7",
         "compiled-application-contracts-v8",
         "compiled-application-contracts-v9",
-        "compiled-application-contracts-v10"
+        "compiled-application-contracts-v10",
+        "compiled-application-contracts-v11"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -325,7 +326,7 @@
           "binding": { "$ref": "#/$defs/hash" },
           "sha256": { "$ref": "#/$defs/hash" },
           "axioms": { "const": [] },
-          "theorems": { "enum": [1, 2, 3, 4] },
+          "theorems": { "enum": [1, 2, 3, 4, 5, 6] },
           "scope": { "type": "string" },
           "path": { "type": "string" },
           "state_sites": { "$ref": "#/$defs/count" },
@@ -335,7 +336,8 @@
           "host_edges": { "$ref": "#/$defs/count" },
           "dependency_edges": { "$ref": "#/$defs/count" },
           "conditional_sites": { "$ref": "#/$defs/count" },
-          "incompatible_sites": { "$ref": "#/$defs/count" }
+          "incompatible_sites": { "$ref": "#/$defs/count" },
+          "guard_digest": { "$ref": "#/$defs/hash" }
         }
       }
     },
@@ -374,6 +376,107 @@
           "conflicts": { "const": 0 },
           "first_failure": { "const": null }
         }
+      }
+    },
+    "state_guards": {
+      "type": "object",
+      "required": ["scope", "candidate_sha256", "sites", "writes", "modules", "effect"],
+      "additionalProperties": false,
+      "properties": {
+        "scope": { "const": "GUARDED_CANDIDATE_ONLY" },
+        "candidate_sha256": { "$ref": "#/$defs/hash" },
+        "sites": { "type": "integer", "minimum": 0, "maximum": 4096 },
+        "writes": { "type": "integer", "minimum": 0, "maximum": 4096 },
+        "modules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["original_sha256", "candidate_sha256", "edits", "sites"],
+            "additionalProperties": false,
+            "properties": {
+              "original_sha256": { "$ref": "#/$defs/hash" },
+              "candidate_sha256": { "$ref": "#/$defs/hash" },
+              "edits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4096,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "site",
+                    "write",
+                    "input",
+                    "candidate_input",
+                    "kind",
+                    "prefix",
+                    "suffix"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "site": { "$ref": "#/$defs/span" },
+                    "write": { "$ref": "#/$defs/span" },
+                    "input": { "$ref": "#/$defs/span" },
+                    "candidate_input": { "$ref": "#/$defs/span" },
+                    "kind": { "enum": ["number", "bigint", "boolean", "string"] },
+                    "prefix": { "type": "string", "maxLength": 128 },
+                    "suffix": { "const": "))" }
+                  }
+                }
+              },
+              "sites": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4096,
+                "items": {
+                  "type": "object",
+                  "required": ["site", "candidate", "requires"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "site": { "$ref": "#/$defs/span" },
+                    "candidate": {
+                      "allOf": [
+                        { "$ref": "#/$defs/check" },
+                        {
+                          "required": ["state"],
+                          "properties": {
+                            "status": { "const": "MODEL_CHECKED" },
+                            "kind": { "enum": ["hook_state", "binding_state"] }
+                          }
+                        }
+                      ]
+                    },
+                    "requires": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 4096,
+                      "items": {
+                        "type": "object",
+                        "required": ["input", "write", "admitted"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "input": { "$ref": "#/$defs/span" },
+                          "write": { "$ref": "#/$defs/span" },
+                          "admitted": {
+                            "oneOf": [
+                              { "const": ["number", "boolean", "null", "undefined"] },
+                              {
+                                "minItems": 1,
+                                "maxItems": 1,
+                                "type": "array",
+                                "items": { "enum": ["number", "bigint", "boolean", "string"] }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "effect": { "type": "string", "minLength": 1 }
       }
     }
   },
@@ -484,7 +587,8 @@
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           }
         }
@@ -571,7 +675,8 @@
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           }
         }
@@ -617,7 +722,8 @@
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           }
         }
@@ -726,7 +832,8 @@
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           }
         }
@@ -1065,7 +1172,8 @@
               "compiled-application-contracts-v7",
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           }
         }
@@ -1333,7 +1441,8 @@
                 "enum": [
                   "compiled-application-contracts-v8",
                   "compiled-application-contracts-v9",
-                  "compiled-application-contracts-v10"
+                  "compiled-application-contracts-v10",
+                  "compiled-application-contracts-v11"
                 ]
               },
               "policy": { "required": ["dependency_startup"] }
@@ -1400,7 +1509,8 @@
             "enum": [
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           },
           "project": { "required": ["react_runtime"] }
@@ -1437,7 +1547,8 @@
             "enum": [
               "compiled-application-contracts-v8",
               "compiled-application-contracts-v9",
-              "compiled-application-contracts-v10"
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
             ]
           }
         }
@@ -1455,7 +1566,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v9", "compiled-application-contracts-v10"]
+            "enum": [
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
+            ]
           }
         }
       },
@@ -1641,7 +1756,11 @@
         "not": {
           "properties": {
             "semantic_model": {
-              "enum": ["compiled-application-contracts-v9", "compiled-application-contracts-v10"]
+              "enum": [
+                "compiled-application-contracts-v9",
+                "compiled-application-contracts-v10",
+                "compiled-application-contracts-v11"
+              ]
             },
             "policy": {
               "required": ["closed_jsx"],
@@ -1687,7 +1806,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v9", "compiled-application-contracts-v10"]
+            "enum": [
+              "compiled-application-contracts-v9",
+              "compiled-application-contracts-v10",
+              "compiled-application-contracts-v11"
+            ]
           }
         }
       },
@@ -1715,7 +1838,11 @@
     {
       "if": {
         "not": {
-          "properties": { "semantic_model": { "const": "compiled-application-contracts-v10" } }
+          "properties": {
+            "semantic_model": {
+              "enum": ["compiled-application-contracts-v10", "compiled-application-contracts-v11"]
+            }
+          }
         }
       },
       "then": {
@@ -1757,7 +1884,9 @@
       "if": {
         "not": {
           "properties": {
-            "semantic_model": { "const": "compiled-application-contracts-v10" },
+            "semantic_model": {
+              "enum": ["compiled-application-contracts-v10", "compiled-application-contracts-v11"]
+            },
             "policy": {
               "required": ["react_events"],
               "properties": { "react_events": { "const": true } }
@@ -1804,7 +1933,9 @@
       "if": {
         "not": {
           "properties": {
-            "semantic_model": { "const": "compiled-application-contracts-v10" },
+            "semantic_model": {
+              "enum": ["compiled-application-contracts-v10", "compiled-application-contracts-v11"]
+            },
             "policy": {
               "required": ["closed_collections"],
               "properties": { "closed_collections": { "const": true } }
@@ -1852,7 +1983,11 @@
     {
       "if": {
         "not": {
-          "properties": { "semantic_model": { "const": "compiled-application-contracts-v10" } }
+          "properties": {
+            "semantic_model": {
+              "enum": ["compiled-application-contracts-v10", "compiled-application-contracts-v11"]
+            }
+          }
         }
       },
       "then": {
@@ -1894,6 +2029,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["state_guards"] },
+      "then": {
+        "required": ["project", "state_binding"],
+        "properties": {
+          "semantic_model": { "const": "compiled-application-contracts-v11" },
+          "proof_artifacts": { "items": { "required": ["guard_digest"] } }
+        }
+      },
+      "else": {
+        "properties": {
+          "proof_artifacts": {
+            "items": { "properties": { "guard_digest": false, "theorems": { "maximum": 4 } } }
           }
         }
       }

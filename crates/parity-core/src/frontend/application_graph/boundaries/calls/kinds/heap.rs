@@ -41,6 +41,9 @@ fn read_only(parent: AstKind<'_>, span: Span) -> bool {
         | AstKind::VariableDeclarator(_)
         | AstKind::IfStatement(_) => true,
         AstKind::CallExpression(c) => c.callee.span() != span,
+        AstKind::StaticMemberExpression(m) => {
+            m.object.span() == span && m.property.name == "length"
+        }
         AstKind::AssignmentExpression(a) => a.right.span() == span,
         AstKind::ObjectProperty(p) => p.value.span() == span,
         AstKind::UnaryExpression(u) => u.operator.as_str() != "delete",
@@ -70,6 +73,8 @@ fn aliases<'a>(
             remaining = remaining.checked_sub(1)?;
             let span = nodes.kind(r.node_id()).span();
             match nodes.parent_kind(r.node_id()) {
+                AstKind::IfStatement(i) if i.test.span() == span => {}
+                AstKind::UnaryExpression(u) if u.operator.as_str() == "!" => {}
                 AstKind::StaticMemberExpression(m)
                     if m.object.span() == span
                         && shape.data.contains_key(m.property.name.as_str())
@@ -127,6 +132,37 @@ fn frozen<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a Expressio
 }
 
 impl Allocation {
+    fn match_result(expr: &Expression<'_>) -> Option<Self> {
+        let Expression::CallExpression(c) = expr.without_parentheses() else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+            return None;
+        };
+        if c.optional
+            || m.optional
+            || m.property.name != "exec"
+            || !matches!(m.object.without_parentheses(), Expression::RegExpLiteral(_))
+        {
+            return None;
+        }
+        let span = bytes(c.span);
+        let data = [
+            ("0", "string"),
+            ("index", "number"),
+            ("input", "string"),
+            ("length", "number"),
+        ]
+        .into_iter()
+        .map(|(key, kind)| (key.to_owned(), (span, Term::Value(kind))))
+        .collect();
+        Some(Self {
+            span,
+            frozen: false,
+            data,
+        })
+    }
+
     fn lower(sem: &Semantic<'_>, expr: &Expression<'_>, frozen: bool) -> Option<Self> {
         let mut data = BTreeMap::new();
         let mut add = |key: String, e: &Expression<'_>| {
@@ -158,6 +194,28 @@ impl Allocation {
 }
 
 impl Definitions {
+    pub(super) fn object_inputs<'a>(
+        &mut self,
+        sem: &Semantic<'a>,
+        binding: &'a BindingIdentifier<'a>,
+        calls: &[&'a oxc_ast::ast::CallExpression<'a>],
+        position: usize,
+    ) -> Option<()> {
+        let slot = stable(sem.scoping(), binding)?;
+        let mut shapes = vec![];
+        for call in calls {
+            let value = call.arguments.get(position)?.as_expression()?;
+            let shape = Allocation::lower(sem, value, false)?;
+            let slots = aliases(sem, binding, &BTreeSet::new(), &shape)?;
+            if slots.len() != 1 {
+                return None;
+            }
+            shapes.push(shape);
+        }
+        self.arguments.insert(slot, shapes);
+        Some(())
+    }
+
     pub(super) fn allocation<'a>(
         &mut self,
         sem: &Semantic<'a>,
@@ -193,13 +251,12 @@ impl Definitions {
         };
         let frozen = if globals { frozen(sem, init) } else { None };
         let expr = frozen.unwrap_or(init);
-        if !matches!(
-            expr.without_parentheses(),
-            Expression::ObjectExpression(_) | Expression::ArrayExpression(_)
-        ) {
-            return None;
-        }
-        let shape = Allocation::lower(sem, expr, frozen.is_some())?;
+        let shape = Allocation::lower(sem, expr, frozen.is_some()).or_else(|| {
+            if frozen.is_some() {
+                return None;
+            }
+            Allocation::match_result(expr)
+        })?;
         let slots = if frozen.is_some() {
             vec![stable(sem.scoping(), id)?]
         } else {
@@ -231,9 +288,41 @@ impl Evaluation<'_> {
             (path, slot)
         };
         let defs = &self.sites.modules[owner].defs;
+        if let Some(shapes) = defs.arguments.get(&id) {
+            let mut joined = None;
+            for shape in shapes {
+                if !self.record(owner, shape.span, "argument")? {
+                    return Ok(UNKNOWN);
+                }
+                let ty = self.field(owner, shape, key, &Frame::default(), depth)?;
+                if ty == UNKNOWN || joined.is_some_and(|previous| previous != ty) {
+                    return Ok(UNKNOWN);
+                }
+                joined = Some(ty);
+            }
+            return Ok(joined.unwrap_or(UNKNOWN));
+        }
         let Some(shape) = defs.aliases.get(&id).and_then(|s| defs.allocations.get(s)) else {
             return Ok(UNKNOWN);
         };
+        let empty = Frame::default();
+        self.field(
+            owner,
+            shape,
+            key,
+            if owner == path { frame } else { &empty },
+            depth,
+        )
+    }
+
+    fn field(
+        &mut self,
+        owner: &str,
+        shape: &Allocation,
+        key: &str,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
         let Some((span, term)) = shape.data.get(key) else {
             return Ok(UNKNOWN);
         };
@@ -243,10 +332,6 @@ impl Evaluation<'_> {
         {
             return Ok(UNKNOWN);
         }
-        if owner == path {
-            self.eval(owner, term, frame, depth + 1)
-        } else {
-            self.eval(owner, term, &Frame::default(), depth + 1)
-        }
+        self.eval(owner, term, frame, depth + 1)
     }
 }
