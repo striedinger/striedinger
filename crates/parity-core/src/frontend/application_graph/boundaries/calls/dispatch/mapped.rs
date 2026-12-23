@@ -23,7 +23,7 @@ pub(super) struct Mapping {
     provider: Option<(String, Range)>,
 }
 
-pub(super) fn callee<'a>(
+pub(in super::super) fn callee<'a>(
     sem: &Semantic<'_>,
     call: &'a CallExpression<'a>,
     method: &str,
@@ -49,7 +49,7 @@ fn global(sem: &Semantic<'_>, e: &Expression<'_>, name: &str) -> bool {
     matches!(e.without_parentheses(),Expression::Identifier(id) if id.name==name && id.reference_id.get().is_some_and(|r|sem.scoping().get_reference(r).symbol_id().is_none()))
 }
 
-pub(super) fn params<'a>(
+pub(in super::super) fn params<'a>(
     f: &'a Expression<'a>,
     effects: &Effects,
 ) -> Option<&'a FormalParameters<'a>> {
@@ -227,7 +227,7 @@ fn returned<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<'a>> {
     r.argument.as_ref()
 }
 
-pub(super) fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+pub(in super::super) fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     match expr.without_parentheses() {
         Expression::ArrowFunctionExpression(a) => a
             .get_expression()
@@ -335,4 +335,56 @@ impl Mapping {
         self.provider = Some((owner.to_owned(), span));
         Ok(true)
     }
+}
+
+pub(super) fn choices(
+    sem: &Semantic<'_>,
+    expression: &Expression<'_>,
+    effects: &Effects,
+) -> Option<BTreeMap<String, std::collections::BTreeSet<String>>> {
+    let Expression::CallExpression(map) = expression.without_parentheses() else {
+        return None;
+    };
+    let Expression::ArrayExpression(list) = callee(sem, map, "map")? else {
+        return None;
+    };
+    if !(1..=32).contains(&list.elements.len()) {
+        return None;
+    }
+    let values = list
+        .elements
+        .iter()
+        .map(|v| {
+            let Expression::StringLiteral(s) = v.as_expression()?.without_parentheses() else {
+                return None;
+            };
+            s.value
+                .as_str()
+                .filter(|k| k.len() <= 128)
+                .map(str::to_owned)
+        })
+        .collect::<Option<std::collections::BTreeSet<_>>>()?;
+    let callback = map.arguments[0].as_expression()?;
+    let param = params(callback, effects)?.items.first()?;
+    let BindingPattern::BindingIdentifier(id) = &param.pattern else {
+        return None;
+    };
+    let source = stable(sem.scoping(), id)?;
+    let Expression::ObjectExpression(row) = result(callback)?.without_parentheses() else {
+        return None;
+    };
+    if row.properties.len() > 16 {
+        return None;
+    }
+    let fields = fields(row)?;
+    if fields.len() != row.properties.len() {
+        return None;
+    }
+    Some(
+        fields
+            .into_iter()
+            .filter(|(_, expr)| read(sem.scoping(), expr) == Some(source))
+            .map(|(key, _)| (key.to_owned(), values.clone()))
+            .collect(),
+    )
 }

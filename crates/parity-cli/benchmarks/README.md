@@ -4,6 +4,21 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Array origins in v14
+
+Compare against `879381e` with the same `registrations` inputs and switches as v13. Inspect [the additional assumptions](../docs/application-contracts.md#where-the-array-comes-from) about Promise resolution, object prototypes and fulfilled browser sequences before comparing results.
+
+| Original application                            |   v13 |   v14 |
+| ----------------------------------------------- | ----: | ----: |
+| Accepted sites from the 21 selected row setters |    16 |    18 |
+| All accepted state sites                        | 2,148 | 2,154 |
+| Open state sites                                |   819 |   813 |
+| Preserving writes                               | 3,581 | 3,590 |
+| Unresolved writes                               | 1,112 | 1,103 |
+| Incompatible writes                             |     2 |     2 |
+
+The microphone and codec selectors and four related state sites gained evidence. Three CSV setters still read arrays originating in external data. The ordinary application report remains `VIOLATED`. With `--plan-state-guards` the separate candidate has 401 edits for 306 sites in 197 modules. Two receiver edits cover all three CSV setters. The guard plan can change behavior and gives the original no credit.
+
 ### Selected row writes in v13
 
 Use the same `registrations` inputs as v12, including the Next runtime, and compare against `7acc8b6`. Join hook and binding checks by emitted module and half-open byte range. The [selected field rule](../docs/application-contracts.md#check-a-selected-field-against-an-event) requires ordinary collection prototypes with no inherited indexed properties. The CLI now makes this part of the host assumption explicit.

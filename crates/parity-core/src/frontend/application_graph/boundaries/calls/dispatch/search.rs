@@ -7,7 +7,7 @@ use oxc_ast::ast::Expression;
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use predicate::Predicate;
-use rows::{Keys, Origin, Rows, Shared};
+use rows::{Keys, Origin, Receiver, Rows, Shared};
 use serde::Serialize;
 
 type Destination = (u32, Input);
@@ -82,6 +82,7 @@ struct Resolver<'a> {
     via: &'a [Hop],
     root: &'a str,
     budget: &'a mut usize,
+    pending: Option<Range>,
     sources: Vec<Step>,
 }
 
@@ -125,14 +126,32 @@ impl<'a> Resolver<'a> {
             if !module.effects.search.readers.contains(formal) {
                 return Ok(false);
             }
-            let Some((_, _, Origin::Local(parent))) = self.origin(i, slot) else {
+            let Some((_, _, origin)) = self.origin(i, slot) else {
                 return Ok(false);
             };
             path = self.caller(i);
             self.step(path, self.via[i].call, "forward")?;
-            slot = *parent;
+            match origin {
+                Origin::Local(parent) => slot = *parent,
+                Origin::Field(record, key) => {
+                    let Some((owner, span, array)) =
+                        self.sites
+                            .record_array(path, *record, key, self.index, self.budget)?
+                    else {
+                        return Ok(false);
+                    };
+                    self.step(owner, span, "record")?;
+                    self.step(owner, array, "array_field")?;
+                    return Ok(true);
+                }
+                _ => return Ok(false),
+            }
         }
         let m = &self.sites.modules[path];
+        if let Some(&span) = m.origins.filtered.get(&slot) {
+            self.step(path, span, "finite_lookup")?;
+            return Ok(true);
+        }
         if m.effects.search.states.contains(&slot)
             && let Some(span) = m.defs.array(slot)
         {
@@ -154,6 +173,28 @@ impl<'a> Resolver<'a> {
         Ok(true)
     }
 
+    fn field(&mut self, path: &'a str, id: u32, key: &str) -> Result<bool, String> {
+        if let Some(history) = self.sites.modules[path].origins.histories.get(&id)
+            && history.fields.contains(key)
+            && self.sources.len() + history.writes.len() < 32
+        {
+            self.step(path, history.span, "history")?;
+            for &write in &history.writes {
+                self.step(path, write, "snapshot")?;
+            }
+            return Ok(true);
+        }
+        if let Some((owner, span, source)) =
+            self.sites
+                .record_array(path, id, key, self.index, self.budget)?
+        {
+            self.step(owner, span, "record")?;
+            self.step(owner, source, "array_field")?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     fn verify(&mut self, mut depth: usize, mut slot: u32, mut keys: Keys) -> Result<bool, String> {
         loop {
             let Some((input, target, mut origin)) = self.origin(depth, slot) else {
@@ -161,7 +202,12 @@ impl<'a> Resolver<'a> {
             };
             let mut path = self.caller(depth);
             let registry = &self.sites.modules[path].effects.search;
-            if let Origin::Local(id) = origin {
+            if let Origin::Extended(_, prefix) = origin
+                && !keys.is_subset(prefix)
+            {
+                return Ok(false);
+            }
+            if let Origin::Local(id) | Origin::Extended(id, _) = origin {
                 if registry.forwards.contains(id) && depth > 0 {
                     self.step(path, self.via[depth].call, "forward")?;
                     slot = *id;
@@ -200,16 +246,44 @@ impl<'a> Resolver<'a> {
                     self.step(path, m.functions[&id].0, "builder")?;
                     (rows, None)
                 }
-                Origin::Local(_) => return Ok(false),
+                Origin::Local(_) | Origin::Extended(..) | Origin::Field(..) => return Ok(false),
             };
             if !keys.is_subset(&rows.common) {
                 return Ok(false);
             }
             self.step(path, rows.span, rows.rule)?;
-            for &receiver in &rows.receivers {
-                if !self.receiver(path, receiver, frame)? {
-                    return Ok(false);
+            for receiver in &rows.receivers {
+                let missing = match receiver {
+                    Receiver::Fresh(at) => {
+                        self.step(path, *at, "fresh")?;
+                        continue;
+                    }
+                    Receiver::Local(slot, at) => {
+                        if self.receiver(path, *slot, frame)? {
+                            continue;
+                        }
+                        *at
+                    }
+                    Receiver::Field(id, key, at) => {
+                        if self.field(path, *id, key)? {
+                            continue;
+                        }
+                        *at
+                    }
+                };
+                if depth == 0
+                    && self.via.len() == 1
+                    && path == self.root
+                    && rows.can_guard
+                    && rows.receivers.len() == 1
+                    && matches!(origin, Origin::Fresh(_))
+                {
+                    self.pending = Some(missing);
                 }
+                return Ok(false);
+            }
+            if self.sources.len() > 32 {
+                return Ok(false);
             }
             return Ok(true);
         }
@@ -223,6 +297,7 @@ impl Walk<'_> {
         reference: Range,
         item: u32,
         key: &str,
+        pending: &mut Option<Range>,
     ) -> Result<Option<Evidence>, String> {
         let effects = &self.sites.modules[path].effects;
         let Some(predicate) = effects.search.predicates.get(&reference) else {
@@ -249,9 +324,11 @@ impl Walk<'_> {
             via: &self.via,
             root: self.root,
             budget: self.budget,
+            pending: None,
             sources: vec![],
         };
         if !resolver.verify(self.via.len() - 1, slot, keys.clone())? {
+            *pending = resolver.pending;
             return Ok(None);
         }
         Ok(Some(Evidence {

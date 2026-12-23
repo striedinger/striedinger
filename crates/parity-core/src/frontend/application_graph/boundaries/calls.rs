@@ -2,6 +2,7 @@ pub(super) mod dispatch;
 mod flow;
 mod forwarded;
 pub(super) mod kinds;
+mod origins;
 pub(super) mod startup;
 use super::super::{Index, links};
 use super::{
@@ -33,6 +34,7 @@ pub(super) struct Sites {
 struct Bindings {
     effects: dispatch::Effects,
     defs: kinds::Definitions,
+    origins: origins::Facts,
     plan: startup::Plan,
     forwarded: forwarded::Forwarded,
     statements: usize,
@@ -440,6 +442,7 @@ impl Sites {
         bindings.search_rows(sem);
         bindings.forwarded(sem);
         bindings.definitions(sem);
+        bindings.collect_origins(sem);
         if profile.is_some() {
             bindings.plan(sem);
         }

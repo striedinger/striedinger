@@ -9,14 +9,60 @@ fn span(value: &Json) -> Result<Span, String> {
     serde_json::from_value(value.clone()).map_err(|_| "missing guard range".into())
 }
 
+#[derive(PartialEq, Eq)]
+enum Mode {
+    Input,
+    Setter,
+    Receiver,
+}
+
 struct Edit {
     range: Span,
     prefix: String,
     suffix: String,
-    adapter: bool,
+    mode: Mode,
+    shared: Vec<(Span, Span)>,
     site: Span,
     write: Span,
     kind: String,
+}
+
+impl Edit {
+    fn target(&self, site: Span) -> Option<Span> {
+        if self.site == site {
+            return Some(self.write);
+        }
+        self.shared
+            .iter()
+            .find_map(|(s, w)| (*s == site).then_some(*w))
+    }
+}
+
+fn materialize(site: Span, writes: &[Json]) -> Result<Option<Edit>, String> {
+    let mut pending = writes.iter().filter(|w| w["output"] == "unknown");
+    let Some(write) = pending.next() else {
+        return Ok(None);
+    };
+    if pending.next().is_some() || write["operation"] != "escape" {
+        return Ok(None);
+    }
+    let Some([dispatch]) = write["dispatch"].as_array().map(Vec::as_slice) else {
+        return Ok(None);
+    };
+    let Some(input) = dispatch.get("array_input") else {
+        return Ok(None);
+    };
+    Ok(Some(Edit {
+        range: span(input)?,
+        site,
+        write: span(&write["span"])?,
+        kind: "array".to_owned(),
+        mode: Mode::Receiver,
+        shared: vec![],
+        prefix: r#"[...((v)=>{if(!Array.isArray(v))throw "Parity expected array";return v})(("#
+            .to_owned(),
+        suffix: "))]".into(),
+    }))
 }
 
 fn setters(
@@ -27,6 +73,12 @@ fn setters(
     writes: &[Json],
 ) -> Result<Vec<Edit>, String> {
     let site = span(&check["span"])?;
+    if globals
+        && kind == "string"
+        && let Some(edit) = materialize(site, writes)?
+    {
+        return Ok(vec![edit]);
+    }
     let (condition, result) = match kind {
         "string" | "number" | "boolean" | "bigint" => (format!("typeof v!==\"{kind}\""), "v"),
         "array" if globals => ("!Array.isArray(v)".into(), "[...v]"),
@@ -62,7 +114,8 @@ fn setters(
             kind: kind.to_owned(),
             prefix,
             suffix,
-            adapter: true,
+            mode: Mode::Setter,
+            shared: vec![],
         });
     }
     Ok(pending)
@@ -103,7 +156,8 @@ fn edits(check: &Json, text: &str, globals: bool) -> Result<Vec<Edit>, String> {
         pending.push(Edit {
             range: span(&t["input_span"])?,
             suffix: "))".into(),
-            adapter: false,
+            mode: Mode::Input,
+            shared: vec![],
             site: span(&check["span"])?,
             write: span(&t["span"])?,
             prefix: format!(
@@ -168,6 +222,16 @@ fn rewrite(
             continue;
         }
         changes.sort_unstable_by_key(|e| e.range);
+        changes.dedup_by(|next, first| {
+            if first.mode != Mode::Receiver
+                || next.mode != Mode::Receiver
+                || next.range != first.range
+            {
+                return false;
+            }
+            first.shared.push((next.site, next.write));
+            true
+        });
         let candidate = apply(text, &changes)?;
         if candidate.len() > 65536 {
             return Err("guarded module exceeds 64 KiB".into());
@@ -189,6 +253,25 @@ fn states(module: &Json) -> Result<BTreeMap<Span, &Json>, String> {
     Ok(states)
 }
 
+fn validate_receiver(old: &Json, new: &Json, edit: &Edit, changes: &[Edit]) -> Result<(), String> {
+    let Some([dispatch]) = new["dispatch"].as_array().map(Vec::as_slice) else {
+        return Err("ambiguous guarded dispatch".into());
+    };
+    let expected = shift(edit.range, changes);
+    let sources = dispatch["matched_row"]["sources"]
+        .as_array()
+        .ok_or("missing guarded row sources")?;
+    if old["dispatch"][0]["array_input"] != json!(edit.range)
+        || new["output"] != "string"
+        || !sources
+            .iter()
+            .any(|step| step[1] == json!(expected) && step[2] == "fresh")
+    {
+        return Err("missing regenerated array witness".into());
+    }
+    Ok(())
+}
+
 fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<Json>, String> {
     let before = states(original)?;
     let after = states(candidate)?;
@@ -207,7 +290,7 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
                 "guard changed a prior verdict or introduced a policy violation at {pos:?}"
             ));
         }
-        if !changes.iter().any(|e| e.site == pos) {
+        if !changes.iter().any(|e| e.target(pos).is_some()) {
             continue;
         }
         if next["status"] != "MODEL_CHECKED"
@@ -230,7 +313,7 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
             let moved = shift(write, changes);
             if let Some(edit) = changes
                 .iter()
-                .find(|e| e.adapter && e.site == pos && e.write == write)
+                .find(|e| e.mode == Mode::Setter && e.site == pos && e.write == write)
             {
                 let raw = [moved[0] + edit.prefix.len(), moved[1] - edit.suffix.len()];
                 if new["span"] != json!(raw)
@@ -249,6 +332,13 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
             {
                 return Err("lost guarded write".into());
             }
+            if let Some(edit) = changes
+                .iter()
+                .find(|e| e.mode == Mode::Receiver && e.target(pos) == Some(write))
+            {
+                validate_receiver(old, new, edit, changes)?;
+                continue;
+            }
             if old["output"] == "unknown" {
                 let input = shift(span(&old["input_span"])?, changes);
                 if new["input_span"] != json!(input) || new["output"] != c["state"]["invariant"] {
@@ -258,14 +348,14 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
         }
         let obligations = changes
             .iter()
-            .filter(|e| e.site == pos)
-            .map(|edit| {
-                if edit.adapter {
-                    let mut admitted = vec![edit.kind.as_str()];
-                    if let Some(empty) = c["state"]["initial_empty"].as_str() {
-                        admitted.push(empty);
+            .filter_map(|edit| edit.target(pos).map(|write| (edit, write)))
+            .map(|(edit, write)| {
+                if edit.mode != Mode::Input {
+                    let mut admitted = vec![&c["state"]["invariant"]];
+                    if c["state"]["initial_empty"].is_string() {
+                        admitted.push(&c["state"]["initial_empty"]);
                     }
-                    return json!({"result_of":edit.write,"admitted":admitted});
+                    return json!({"result_of":write,"admitted":admitted});
                 }
                 let addition = prior
                     .iter()
@@ -331,8 +421,14 @@ pub(super) fn plan(
                 json!({"site":e.site,"write":e.write,"input":e.range,"kind":e.kind,
                 "candidate_input":[start,e.range[1]+offset],"prefix":e.prefix,"suffix":e.suffix}),
             );
-            if e.adapter {
-                evidence.last_mut().ok_or("missing adapter edit")?["mode"] = json!("setter");
+            let edit = evidence.last_mut().ok_or("missing guard edit")?;
+            match e.mode {
+                Mode::Setter => edit["mode"] = json!("setter"),
+                Mode::Receiver => {
+                    edit["mode"] = json!("receiver");
+                    edit["shared"] = json!(e.shared);
+                }
+                Mode::Input => (),
             }
         }
         modules.insert(path,json!({"original_sha256":before["sha256"],"candidate_sha256":file.digest,"edits":evidence,"sites":checks}));
@@ -343,7 +439,7 @@ pub(super) fn plan(
         return Err("guarded module inventory changed".into());
     }
     report["state_guards"] = json!({"scope":"GUARDED_CANDIDATE_ONLY","candidate_sha256":identity(&emitted),"sites":count,"writes":total,"modules":modules,
-        "effect":"Input guards may reject valid values or updaters. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. No equivalence or original-site credit."});
+        "effect":"Input guards may reject valid values or updaters. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. Receiver guards require an array and materialize a fresh copy. They can change iteration, holes, allocation and error behavior. No equivalence or original-site credit."});
     report["status"] = status;
     Ok(())
 }

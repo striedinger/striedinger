@@ -11,6 +11,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 #[derive(Clone)]
 pub(super) enum Term {
     Value(Kind),
+    FreshArray,
     Reference(u32),
     Read(u32, String),
     Initializer(u32),
@@ -23,6 +24,8 @@ pub(super) enum Term {
     Guard(Range, Kind),
     NumberTest(Range, u32),
     Await(Box<Self>),
+    MediaSequence(Range),
+    Present(Range, u32),
     Exits(Range, Vec<Self>),
     Global(Range, Kind),
     Browser(Range, Kind),
@@ -269,29 +272,48 @@ impl Term {
         Self::Value(UNKNOWN)
     }
 
+    fn identifier(
+        sem: &Semantic<'_>,
+        e: &Expression<'_>,
+        id: &oxc_ast::ast::IdentifierReference<'_>,
+    ) -> Self {
+        if let Some((kind, span)) = super::super::super::guards::primitive(sem, id) {
+            return Self::Guard(span, kind);
+        }
+        if let Some(slot) = read(sem.scoping(), e) {
+            if let Some(span) = super::super::super::guards::number_test(sem, id) {
+                return Self::NumberTest(span, slot);
+            }
+            if let Some(span) = super::super::super::guards::nonnull(sem, id)
+                && super::super::origins::find_binding(sem, e)
+            {
+                return Self::Present(span, slot);
+            }
+            return Self::Reference(slot);
+        }
+        Self::Value(UNKNOWN)
+    }
+
     fn build(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Self {
         if depth >= 10 || *left == 0 {
             return Self::Value(UNKNOWN);
         }
         *left -= 1;
+        if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
+            return Self::FreshArray;
+        }
         if let Some(kind) = state::known_kind(sem, e) {
             return Self::Value(kind);
         }
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
         match e.without_parentheses() {
-            Expression::AwaitExpression(a) => Self::Await(Box::new(sub(&a.argument))),
-            Expression::Identifier(id) => {
-                if let Some((kind, span)) = super::super::super::guards::primitive(sem, id) {
-                    return Self::Guard(span, kind);
-                }
-                if let Some(slot) = read(sem.scoping(), e) {
-                    if let Some(span) = super::super::super::guards::number_test(sem, id) {
-                        return Self::NumberTest(span, slot);
-                    }
-                    return Self::Reference(slot);
-                }
-                Self::Value(UNKNOWN)
+            Expression::AwaitExpression(a)
+                if super::operations::media_sequence(sem, &a.argument) =>
+            {
+                Self::MediaSequence(bytes(a.span))
             }
+            Expression::AwaitExpression(a) => Self::Await(Box::new(sub(&a.argument))),
+            Expression::Identifier(id) => Self::identifier(sem, e, id),
             Expression::RegExpLiteral(_) => Self::Value("regexp"),
             Expression::NewExpression(n) => {
                 super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
