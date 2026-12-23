@@ -260,7 +260,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder, Crypto.getRandomValues and URL operations have their standard Web IDL results. No replacement, interception, named property override or Node timer handles."));
     }
     if standard_collections {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration and species. String iteration and the size, length and byte metadata of recognized Maps, Sets, typed arrays and ArrayBuffers use standard built-ins. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration, prototypes and species, with no inherited indexed properties. String iteration and the size, length and byte metadata of recognized Maps, Sets, typed arrays and ArrayBuffers use standard built-ins. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
     }
     report["assumptions"].as_array_mut().expect("array").push(json!("The target implements the parsed ECMAScript grammar including accepted RegExp literals. Module evaluation has sufficient implementation resources. Class instance initialization and method bodies are deferred until construction or invocation."));
     report["resource_budget"]["startup_nodes"] = json!(8192);
@@ -292,7 +292,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v12");
+    report["semantic_model"] = json!("compiled-application-contracts-v13");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

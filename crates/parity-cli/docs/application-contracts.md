@@ -474,6 +474,41 @@ Adding `--closed-collections` after `--closed-jsx` (or after the other selected 
 
 Follow `state.transitions[].dispatch[].selection.mapping` in the report. A synchronous helper can supply the row array directly from a single return, including across a resolved import. In that case `selection.producer` identifies the module and declaration. Interpret the mapping ranges in that module, otherwise use the caller that supplied the array. An optional `filter` range identifies the predicate call before `map`. Filtering removes any fixed length guarantee. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
 
+### Check a selected field against an event
+
+A choice can contain a field of unknown kind. Sometimes the comparison that selects the row gives a stronger fact about the write.
+
+```tsx
+function Choice({ rows, send }) {
+  return (
+    <select
+      onChange={(event) => {
+        const found = rows.find((row) => row.id === event.currentTarget.value);
+        if (found) send(found.id);
+      }}
+    >
+      {rows.map((row) => (
+        <option value={row.id} key={row.id} />
+      ))}
+    </select>
+  );
+}
+```
+
+Consider a caller that passes `rows={entries.map(item => ({ id: item.code }))}` and a string setter as `send`. With `--react-events --standard-collections --closed-collections`, a normal call to that setter requires all of the following.
+
+1. The host supplies a genuine synchronous [select change event](#what-the-event-contract-assumes). The HTML select value is a string.
+2. Standard [Array.prototype.find](https://tc39.es/ecma262/#sec-array.prototype.find) returns the row for which the predicate succeeded. [Strict equality](https://tc39.es/ecma262/#sec-isstrictlyequal) cannot match a number or an object to that string. When no row matches, the handler skips the write.
+3. The second read gets the same value. The [row analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/search/rows.rs) checks fresh object literals, own data properties and read-only uses. A getter could return a string for the comparison and a number for the write. A loose comparison could select a numeric field. Both defeat this rule.
+
+The [receiver analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/search/receivers.rs) tracks constant arrays across named imports and re-exports, direct read-only consumers and established array state. A mapped source element can have unknown fields. The returned record must be fresh. The standard collection assumption includes ordinary prototypes without inherited indexed properties, throughout callbacks. Code that replaces a method, exposes an array through a namespace or passes it to an unknown consumer can block the check.
+
+The [resolver](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/search.rs) pairs the setter with the exact input at each call. It can follow a single-use prop, a private constant shared with the same component input, a synchronous builder with one return, and a restricted loop that appends fresh records. It checks up to 16 uses of a shared row array, 64 literal elements, eight spread maps, 16 fields per record and 64 uses per element binding. Open receivers, mismatched fields, escaped rows and unrecognized exits remain unresolved.
+
+Inspect `state.transitions[].dispatch[].matched_row` when this rule supplies the string kind. `input.prop` names the collection. The handler, search and comparison ranges in `predicate` belong to the last provider in `via`. Each `sources` entry lists a module, an emitted UTF-8 byte range and the rule used there. A `state` source points to a separately established invariant. A `builder` step names a helper declaration. `forward` and `shared` identify call sites. The remaining steps locate arrays and row construction.
+
+This result only constrains completed writes. It leaves the possible choices, the validity of each identifier, handler termination and the reachability of a match open. Lean checks the resulting state tables. The event, alias and control-flow analyses remain trusted Rust code.
+
 ### How collection reads are checked
 
 For the direct literal rule the caller must supply a fresh dense array literal of 1 to 64 fresh record literals with up to 16 plain fields each. Each field read must be an own data property of every row. All values of the selected field must share a known kind. Parity uses the standard [ECMAScript array operations](https://tc39.es/ecma262/#sec-array.prototype.map) under the reported unmodified-prototype assumption. It inspects all uses of the collection and element bindings, including captures. Supported uses include read-only length, inline single-parameter callbacks to `map`, `find` and `findIndex`, and a stable local holding the result of `find`. A missing match may throw on an unguarded access. The state check only concerns completed writes.
@@ -519,7 +554,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v12` in CI. The schema also reads v1 through v11 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v13` in CI. The schema also reads v1 through v12 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 

@@ -709,3 +709,10 @@ impl Sites {
         })
     }
 }
+
+impl Definitions {
+    pub(super) fn array(&self, slot: u32) -> Option<Range> {
+        let &(span, kind) = self.established.get(&slot)?;
+        (kind == "array").then_some(span)
+    }
+}

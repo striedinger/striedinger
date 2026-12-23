@@ -34,7 +34,8 @@
         "compiled-application-contracts-v9",
         "compiled-application-contracts-v10",
         "compiled-application-contracts-v11",
-        "compiled-application-contracts-v12"
+        "compiled-application-contracts-v12",
+        "compiled-application-contracts-v13"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -663,7 +664,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -752,7 +754,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -800,7 +803,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -911,7 +915,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -1252,7 +1257,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -1522,7 +1528,8 @@
                   "compiled-application-contracts-v9",
                   "compiled-application-contracts-v10",
                   "compiled-application-contracts-v11",
-                  "compiled-application-contracts-v12"
+                  "compiled-application-contracts-v12",
+                  "compiled-application-contracts-v13"
                 ]
               },
               "policy": { "required": ["dependency_startup"] }
@@ -1591,7 +1598,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           },
           "project": { "required": ["react_runtime"] }
@@ -1630,7 +1638,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -1652,7 +1661,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -1843,7 +1853,8 @@
                 "compiled-application-contracts-v9",
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
-                "compiled-application-contracts-v12"
+                "compiled-application-contracts-v12",
+                "compiled-application-contracts-v13"
               ]
             },
             "policy": {
@@ -1894,7 +1905,8 @@
               "compiled-application-contracts-v9",
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
-              "compiled-application-contracts-v12"
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
             ]
           }
         }
@@ -1928,7 +1940,8 @@
               "enum": [
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
-                "compiled-application-contracts-v12"
+                "compiled-application-contracts-v12",
+                "compiled-application-contracts-v13"
               ]
             }
           }
@@ -1977,7 +1990,8 @@
               "enum": [
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
-                "compiled-application-contracts-v12"
+                "compiled-application-contracts-v12",
+                "compiled-application-contracts-v13"
               ]
             },
             "policy": {
@@ -2030,7 +2044,8 @@
               "enum": [
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
-                "compiled-application-contracts-v12"
+                "compiled-application-contracts-v12",
+                "compiled-application-contracts-v13"
               ]
             },
             "policy": {
@@ -2085,7 +2100,8 @@
               "enum": [
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
-                "compiled-application-contracts-v12"
+                "compiled-application-contracts-v12",
+                "compiled-application-contracts-v13"
               ]
             }
           }
@@ -2140,7 +2156,11 @@
         "required": ["project", "state_binding"],
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v11", "compiled-application-contracts-v12"]
+            "enum": [
+              "compiled-application-contracts-v11",
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13"
+            ]
           },
           "proof_artifacts": { "items": { "required": ["guard_digest"] } }
         }
@@ -2155,7 +2175,11 @@
     },
     {
       "if": {
-        "properties": { "semantic_model": { "const": "compiled-application-contracts-v12" } }
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v12", "compiled-application-contracts-v13"]
+          }
+        }
       },
       "else": {
         "properties": {
@@ -2208,6 +2232,88 @@
                       "items": {
                         "properties": {
                           "requires": { "items": { "properties": { "result_of": false } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["semantic_model", "policy"],
+        "properties": {
+          "semantic_model": { "const": "compiled-application-contracts-v13" },
+          "policy": {
+            "required": ["react_events", "standard_collections", "closed_collections"],
+            "properties": {
+              "react_events": { "const": true },
+              "standard_collections": { "const": true },
+              "closed_collections": { "const": true }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": { "properties": { "matched_row": false } }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": {
+                              "state": {
+                                "properties": {
+                                  "transitions": {
+                                    "items": {
+                                      "properties": {
+                                        "dispatch": {
+                                          "items": { "properties": { "matched_row": false } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }
@@ -2528,7 +2634,58 @@
           "required": ["input", "span"],
           "properties": { "input": { "$ref": "#/$defs/input" }, "span": { "$ref": "#/$defs/span" } }
         },
-        "selection": { "$ref": "#/$defs/selection" }
+        "selection": { "$ref": "#/$defs/selection" },
+        "matched_row": {
+          "type": "object",
+          "required": ["input", "predicate", "sources"],
+          "additionalProperties": false,
+          "properties": {
+            "input": {
+              "type": "object",
+              "required": ["prop"],
+              "additionalProperties": false,
+              "properties": { "prop": { "type": "string", "minLength": 1 } }
+            },
+            "predicate": {
+              "type": "object",
+              "required": ["handler", "iteration", "comparison", "field"],
+              "additionalProperties": false,
+              "properties": {
+                "handler": { "$ref": "#/$defs/span" },
+                "iteration": { "$ref": "#/$defs/span" },
+                "comparison": { "$ref": "#/$defs/span" },
+                "field": { "type": "string", "minLength": 1 }
+              }
+            },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "prefixItems": [
+                  { "type": "string", "minLength": 1 },
+                  { "$ref": "#/$defs/span" },
+                  {
+                    "enum": [
+                      "literal",
+                      "spread",
+                      "map",
+                      "push",
+                      "array",
+                      "state",
+                      "shared",
+                      "forward",
+                      "builder"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       },
       "allOf": [
         { "if": { "properties": { "via": { "maxItems": 0 } } }, "then": { "required": ["event"] } },
@@ -2560,6 +2717,18 @@
               "event": false,
               "argument": false,
               "output": { "not": { "const": "unknown" } }
+            }
+          }
+        },
+        {
+          "if": { "required": ["matched_row"] },
+          "then": {
+            "properties": {
+              "event": false,
+              "selection": false,
+              "argument": false,
+              "output": { "const": "string" },
+              "via": { "minItems": 1 }
             }
           }
         }

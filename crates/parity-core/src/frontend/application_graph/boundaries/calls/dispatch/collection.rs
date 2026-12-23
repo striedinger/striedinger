@@ -103,7 +103,7 @@ fn read_only(sem: &Semantic<'_>, member: &StaticMemberExpression<'_>) -> bool {
     }
 }
 
-fn element_reads(
+pub(super) fn element_reads(
     sem: &Semantic<'_>,
     id: &BindingIdentifier<'_>,
     reads: &mut BTreeSet<String>,
@@ -242,6 +242,10 @@ impl Iterations {
             self.elements.extend(elements);
         }
         Some(())
+    }
+
+    pub(super) fn reads(&self, item: u32) -> Option<&BTreeSet<String>> {
+        self.reads.get(&self.source(item)?)
     }
 
     pub(super) fn source(&self, item: u32) -> Option<u32> {

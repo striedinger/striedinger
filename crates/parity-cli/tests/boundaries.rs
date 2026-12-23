@@ -3196,3 +3196,162 @@ fn selective_dynamic_imports_only_retain_closed_arrays_for_function_exports() {
         );
     }
 }
+
+const SEARCH_POLICY: [&str; 4] = [
+    "--application",
+    "--react-events",
+    "--standard-collections",
+    "--closed-collections",
+];
+
+const SELECTOR: &str = r"
+    import {useState} from 'react';
+    import {entries} from './data';
+    function Pick({rows, send}){
+        return <select onChange={event=>{
+            const found=rows.find(row=>row.id===event.currentTarget.value);
+            if(found)send(found.id);
+        }}>{rows.map(row=><option value={row.id}/>)}</select>;
+    }
+    export function Page(){
+        const [,set]=useState('');
+        const options=entries.map(item=>({id:item.key}));
+        return <Pick rows={options} send={set}/>;
+    }";
+
+#[test]
+fn matched_row_requires_a_stable_field_and_the_same_genuine_event() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/data.ts", "export const entries=[{key:1},{key:'a'}]"),
+        ("app/page.tsx", SELECTOR),
+    ]);
+    let before = run(dir.path(), &SEARCH_POLICY[..3], 2);
+    assert_eq!(checks(&before, "hook_state")[0]["status"], "UNSUPPORTED");
+    let report = run(dir.path(), &SEARCH_POLICY, 2);
+    let hook = checks(&report, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED", "{hook}");
+    let write = &hook["state"]["transitions"][0]["dispatch"][0];
+    assert_eq!(write["output"], "string");
+    assert_eq!(write["matched_row"]["predicate"]["field"], "id");
+    assert_eq!(write["matched_row"]["sources"][2][0], "data.js");
+    for (old, new) in [
+        ("===", "=="),
+        ("row.id===", "row.label==="),
+        ("found.id", "found.label"),
+        ("row=>row.id", "async row=>row.id"),
+        ("event.currentTarget", "event.target"),
+        (
+            "event.currentTarget.value",
+            "event.currentTarget.selectedIndex",
+        ),
+        ("event=>", "async event=>"),
+        ("<select ", "<select is='custom-select' "),
+        ("if(found)", "if(!found)"),
+        ("if(found)", "if(found){found.id=1}if(found)"),
+        (
+            "row=>row.id===event.currentTarget.value",
+            "row=>{escape(row);return row.id===event.currentTarget.value}",
+        ),
+        (
+            "item=>({id:item.key})",
+            "item=>({get id(){return item.key}})",
+        ),
+        ("item=>({id:item.key})", "item=>new Proxy({id:item.key},{})"),
+        ("item=>({id:item.key})", "(item,i,all)=>({id:item.key})"),
+        ("entries.map", "unknown.map"),
+        ("return <Pick", "escape(options);return <Pick"),
+        ("return <Pick", "const alias=options;return <Pick"),
+        ("return <Pick", "options.some(r=>escape(r));return <Pick"),
+        (
+            "return <Pick",
+            "options.some(function(r){return arguments[2].pop()});return <Pick",
+        ),
+        (
+            "return <Pick",
+            "const other=<Other rows={options}/>;return <Pick",
+        ),
+        (
+            "return <Pick",
+            "const other=<Pick extra={options}/>;return <Pick",
+        ),
+        ("return <Pick", "eval('options[0]=null');return <Pick"),
+    ] {
+        let mutated = SELECTOR.replace(old, new);
+        fs::write(dir.path().join("app/page.tsx"), mutated).unwrap();
+        let result = run(dir.path(), &SEARCH_POLICY, 2);
+        let state = checks(&result, "hook_state")[0];
+        assert_eq!(state["status"], "UNSUPPORTED", "{new} {state}");
+    }
+}
+
+#[test]
+fn matched_row_follows_the_receiver_across_calls_and_revokes_escaped_arrays() {
+    let page = SELECTOR
+        .replace(
+            "export function Page(){",
+            r"
+        function Forward({values,commit}){
+            return <Pick rows={values.map(item=>({id:item.key}))} send={commit}/>
+        }
+        export function Page(){",
+        )
+        .replace("const options=entries.map(item=>({id:item.key}));", "")
+        .replace(
+            "<Pick rows={options} send={set}",
+            "<Forward values={entries} commit={set}",
+        );
+    let dir = tree(&[
+        ("app/page.tsx", &page),
+        ("app/package.json", PINS),
+        ("app/data.ts", "export {entries} from './list'"),
+        ("app/list.ts", "export const entries=[{key:null},{key:'a'}]"),
+        ("app/loader.ts", "export const page=()=>import('./page');"),
+    ]);
+    let report = run(dir.path(), &SEARCH_POLICY, 2);
+    let hook = checks(&report, "hook_state")[0];
+    assert_eq!(hook["status"], "MODEL_CHECKED", "{hook}");
+    let sources = &hook["state"]["transitions"][0]["dispatch"][0]["matched_row"]["sources"];
+    assert_eq!(sources[1][2], "forward");
+    assert_eq!(sources[2][0], "list.js");
+    for source in [
+        "import {entries as x} from './data';x.map=other;",
+        "import {entries} from './list';unknown(entries);",
+        "import {entries} from './data';function pass(input){escape(input)}pass(entries)",
+        "import {entries} from './data';entries.filter(function(x){return escape(arguments[2])});",
+        "import * as data from './data';escape(data.entries);",
+        "import('./data').then(m=>escape(m.entries));",
+    ] {
+        fs::write(dir.path().join("app/other.ts"), source).unwrap();
+        let after = run(dir.path(), &SEARCH_POLICY, 2);
+        let row = checks(&after, "hook_state")[0];
+        assert_eq!(row["status"], "UNSUPPORTED", "{source} {row}");
+    }
+}
+
+#[test]
+fn matched_row_checks_every_builder_exit_and_append() {
+    let dir = tree(&[("app/package.json", PINS)]);
+    let page = SELECTOR.replace(
+        "entries.map(item=>({id:item.key}))",
+        "entries().filter(r=>r.id!==null)",
+    );
+    fs::write(dir.path().join("app/page.tsx"), page).unwrap();
+    for (body, status) in [
+        ("if(x)rows.push({id:x})", "MODEL_CHECKED"),
+        ("if(x)return arbitrary", "UNSUPPORTED"),
+        ("rows.push(x)", "UNSUPPORTED"),
+        ("rows.push({id:x},{id:other})", "UNSUPPORTED"),
+        ("rows.push({get id(){return x}})", "UNSUPPORTED"),
+        ("rows[0]=x", "UNSUPPORTED"),
+        ("escape(rows)", "UNSUPPORTED"),
+    ] {
+        let source = format!(
+            "export function entries(){{const rows=[{{id:unknown}}];for(const x of inputs){{{body}}}return rows}}"
+        );
+        fs::write(dir.path().join("app/data.ts"), source).unwrap();
+        let report = run(dir.path(), &SEARCH_POLICY, 2);
+        let row = checks(&report, "hook_state")[0];
+        assert_eq!(row["status"], status, "{body} {row}");
+    }
+}

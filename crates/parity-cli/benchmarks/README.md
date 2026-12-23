@@ -4,6 +4,22 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Selected row writes in v13
+
+Use the same `registrations` inputs as v12, including the Next runtime, and compare against `7acc8b6`. Join hook and binding checks by emitted module and half-open byte range. The [selected field rule](../docs/application-contracts.md#check-a-selected-field-against-an-event) requires ordinary collection prototypes with no inherited indexed properties. The CLI now makes this part of the host assumption explicit.
+
+| Original application                             |    v12 |    v13 |
+| ------------------------------------------------ | -----: | -----: |
+| Accepted sites from the original 85 setter sites |     28 |     44 |
+| All accepted state sites                         |  2,129 |  2,148 |
+| Open state sites                                 |    838 |    819 |
+| Preserving writes                                |  3,562 |  3,581 |
+| Unresolved writes                                |  1,131 |  1,112 |
+| Incompatible writes                              |      2 |      2 |
+| Accepted boundary obligations                    | 22,327 | 22,346 |
+
+Sixteen of the 21 pending selectors now have a direct `matched_row` witness. The other five still require array origins through table history, media device enumeration or a computed codec lookup. The additional three accepted sites use the matched value as a callback input. For those, follow `state.sources` from the argument to the handler. The application still reports `VIOLATED`. These totals exclude all proposed guard edits.
+
 ### Escaped setters in v12
 
 Compare against `94f1be3` with the same `registrations` profile and Next bundled React. Match state sites by module, kind and emitted span. The v11 group consists of the 85 sites with reason `unresolved_transition` and at least one unknown `escape` write. These sites contain 87 such writes.
