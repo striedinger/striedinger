@@ -41,6 +41,7 @@ struct Bindings {
     profile: Option<Profile>,
     extra: Vec<Check>,
     imports_returned: BTreeMap<u32, String>,
+    members: BTreeMap<u32, (u32, String)>,
     wrappers: BTreeMap<u32, usize>,
     loaders: Vec<(Span, Loader)>,
     returns: BTreeMap<u32, (usize, flow::Summary)>,
@@ -59,6 +60,7 @@ struct Call {
 
 enum Target {
     Slot(u32),
+    Member(u32, String),
     Fragment,
     Host(String),
     Unknown,
@@ -77,6 +79,13 @@ fn tag(sem: &Semantic<'_>, expr: &Expression<'_>) -> Target {
     }
     if imported(sem, expr) == Some(("react/jsx-runtime", "Fragment")) {
         return Target::Fragment;
+    }
+    if let Expression::StaticMemberExpression(m) = expr.without_parentheses()
+        && !m.optional
+        && m.property.name.len() <= 256
+        && let Some(slot) = read(sem.scoping(), &m.object)
+    {
+        return Target::Member(slot, m.property.name.to_string());
     }
     read(sem.scoping(), expr).map_or(Target::Unknown, Target::Slot)
 }
@@ -364,6 +373,14 @@ impl Bindings {
                         continue;
                     };
                     match d.init.as_ref().map(Expression::without_parentheses) {
+                        Some(Expression::StaticMemberExpression(m))
+                            if !m.optional && m.property.name.len() <= 256 =>
+                        {
+                            if let Some(object) = read(scope, &m.object) {
+                                self.members
+                                    .insert(slot, (object, m.property.name.to_string()));
+                            }
+                        }
                         Some(Expression::ArrowFunctionExpression(f)) => {
                             self.function(sem, slot, f.span, &f.params);
                             if !f.r#async {
@@ -528,10 +545,56 @@ impl Sites {
             .map(|slot| (provider, *slot)))
     }
 
+    fn namespace_component(
+        &self,
+        path: &str,
+        site: &Call,
+        id: u32,
+        key: &str,
+        interfaces: &super::interface::Interfaces,
+    ) -> Option<Check> {
+        let module = &self.modules[path];
+        if !site.jsx
+            || module.effects.dynamic
+            || !matches!(
+                site.args.as_deref(),
+                Some([Data::Object(_) | Data::SpreadProps])
+            )
+        {
+            return None;
+        }
+        let (spec, namespace) = module.imports.get(&id)?;
+        let provider = interfaces.component(path, spec, namespace, key)?;
+        let mut check = Check::new("jsx_component", "MODEL_CHECKED", "esm_namespace_component");
+        check.provider = Some(provider);
+        Some(check)
+    }
+
+    fn react_builtin(&self, path: &str, site: &Call, slot: u32) -> Option<Check> {
+        if site.jsx
+            && self.modules[path].profile.is_some_and(|p| p.react)
+            && let Some((from, name)) = self.modules[path].imports.get(&slot)
+            && from == "react"
+            && matches!(
+                name.as_str(),
+                "Fragment" | "Suspense" | "StrictMode" | "Activity"
+            )
+        {
+            let known = site.plain_config();
+            return Some(if known {
+                Check::new("jsx_builtin", "MODEL_CHECKED", "react_data_config")
+            } else {
+                Check::new("jsx_builtin", "UNSUPPORTED", "unknown_component_config")
+            });
+        }
+        None
+    }
+
     fn evaluate(
         &self,
         path: &str,
         site: &Call,
+        interfaces: &super::interface::Interfaces,
         index: &Index,
         budget: &mut usize,
     ) -> Result<Option<Check>, String> {
@@ -555,26 +618,27 @@ impl Sites {
                     Check::new("jsx_fragment", "UNSUPPORTED", "unknown_fragment_config")
                 }));
             }
+            Target::Member(id, key) => {
+                return Ok(Some(
+                    self.namespace_component(path, site, *id, key, interfaces)
+                        .unwrap_or_else(|| unknown("dynamic_tag")),
+                ));
+            }
             Target::Unknown => return Ok(Some(unknown("dynamic_tag"))),
             Target::Slot(slot) => *slot,
         };
-        if site.jsx
-            && self.modules[path].profile.is_some_and(|p| p.react)
-            && let Some((from, name)) = self.modules[path].imports.get(&slot)
-            && from == "react"
-            && matches!(
-                name.as_str(),
-                "Fragment" | "Suspense" | "StrictMode" | "Activity"
-            )
-        {
-            let known = site.plain_config();
-            return Ok(Some(if known {
-                Check::new("jsx_builtin", "MODEL_CHECKED", "react_data_config")
-            } else {
-                Check::new("jsx_builtin", "UNSUPPORTED", "unknown_component_config")
-            }));
+        if let Some(check) = self.react_builtin(path, site, slot) {
+            return Ok(Some(check));
         }
         let mut location = self.locate(path, slot, index, budget)?;
+        if site.jsx && !interfaces.empty() && !self.modules[path].effects.dynamic {
+            let (owner, id) = location.unwrap_or((path, slot));
+            if let Some((object, key)) = self.modules[owner].members.get(&id)
+                && let Some(check) = self.namespace_component(owner, site, *object, key, interfaces)
+            {
+                return Ok(Some(check));
+            }
+        }
         if site.jsx
             && let Some((owner, id)) = location
             && let Some(wrapper) = self.modules[owner].wrappers.get(&id)
@@ -639,6 +703,7 @@ impl Sites {
         path: &str,
         index: &Index,
         budget: &mut usize,
+        interfaces: &super::interface::Interfaces,
     ) -> Result<Vec<Check>, String> {
         let mut out = self.modules[path].extra.clone();
         for check in &mut out {
@@ -676,7 +741,7 @@ impl Sites {
         }
         let mut factories = 0;
         for call in &self.modules[path].calls {
-            if let Some(mut check) = self.evaluate(path, call, index, budget)? {
+            if let Some(mut check) = self.evaluate(path, call, interfaces, index, budget)? {
                 check.span = Some(call.span);
                 out.push(check);
                 factories += usize::from(call.jsx);

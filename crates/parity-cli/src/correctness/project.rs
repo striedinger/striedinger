@@ -57,6 +57,18 @@ fn packages(tree: &mut Snapshot, report: &mut Json, rest: &mut &[String]) -> Res
     Ok(())
 }
 
+fn describe_scope(report: &mut Json) {
+    let assumptions = report["assumptions"].as_array_mut().expect("assumptions");
+    assumptions.push(json!(MODELED_INPUTS));
+    assumptions.push(json!("Initialized stable declaration and helper bindings"));
+    assumptions.push(json!("Closed relative ESM graph with paths resolved exactly as reported and no loader hooks or package remapping"));
+    report["scope"] = json!(
+        "Normal return and selected postconditions for isolated runtime exports linked within one Git worktree. JSX, unverified imports and empty export sets block success. No claim about host initialization, callers or unspecified business rules."
+    );
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Git snapshot, runtime path mapping, Oxc binding resolution and scalar import substitution"));
+    report["resource_budget"]["analysis_start_deadline_seconds"] = json!(90);
+}
+
 pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let (root, rest) = args.split_first().ok_or("expected Git worktree root")?;
     if root.is_empty() || root.starts_with("--") {
@@ -75,6 +87,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         return compiled::boundaries(&tree, rest, report);
     }
     let deps = dependency::inputs(combined, &mut rest)?;
+    let interfaces = dependency::interfaces(combined, &mut rest)?;
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
@@ -91,15 +104,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         .map(|p| super::load(p, "specification", flags.intrinsics, report))
         .transpose()?;
 
-    let assumptions = report["assumptions"].as_array_mut().expect("assumptions");
-    assumptions.push(json!(MODELED_INPUTS));
-    assumptions.push(json!("Initialized stable declaration and helper bindings"));
-    assumptions.push(json!("Closed relative ESM graph with paths resolved exactly as reported and no loader hooks or package remapping"));
-    report["scope"] = json!(
-        "Normal return and selected postconditions for isolated runtime exports linked within one Git worktree. JSX, unverified imports and empty export sets block success. No claim about host initialization, callers or unspecified business rules."
-    );
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Git snapshot, runtime path mapping, Oxc binding resolution and scalar import substitution"));
-    report["resource_budget"]["analysis_start_deadline_seconds"] = json!(90);
+    describe_scope(report);
     report["policy"] = json!({"finite_number_required":opts.finite,"contracts_required":specs.is_some(),"resolution":"relative .js and .mjs imports with .ts and .mts mapped to emitted paths"});
     let request = Request {
         specs,
@@ -111,6 +116,9 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     if compile {
         if let Some(o) = options {
             compiled::policy(report, o);
+            if !interfaces.is_empty() {
+                dependency::interface_policy(report);
+            }
             if !deps.is_empty() {
                 dependency::policy(report);
             }
@@ -119,9 +127,14 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             }
         }
         let emitted = compiled::emit(&tree, report)?;
-        let runtime = parity_core::ApplicationRuntime {
-            dependencies: &deps,
-            react: react.as_ref(),
+        let runtime = parity_core::ApplicationLinks {
+            interfaces: &interfaces,
+            bundler_urls: options.is_some_and(|o| o.bundler_urls),
+            node_builtins: options.is_some_and(|o| o.node_builtins),
+            runtime: parity_core::ApplicationRuntime {
+                dependencies: &deps,
+                react: react.as_ref(),
+            },
         };
         let project = compiled::analyze(&tree, &emitted, report, options, runtime)?;
         let app = project.application(request.flags.intrinsics);

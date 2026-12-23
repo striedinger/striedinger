@@ -2,7 +2,7 @@ use super::{Evaluation, Expression, Frame, Kind, Semantic, Term, UNKNOWN, bytes}
 use oxc_ast::ast::{CallExpression, NewExpression, StaticMemberExpression};
 use oxc_span::GetSpan;
 
-fn unbound<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a str> {
+pub(super) fn unbound<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a str> {
     let Expression::Identifier(id) = e.without_parentheses() else {
         return None;
     };

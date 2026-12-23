@@ -1,9 +1,10 @@
 mod boundaries;
 pub use boundaries::{
-    ApplicationOptions, ApplicationPolicy, ApplicationRuntime, CompiledProject, Dependency,
-    ReactRuntime, StartupPolicy, check_application, check_application_dependencies,
-    check_application_options, check_application_policy, check_application_profile,
-    check_application_runtime, check_application_with, check_boundaries,
+    ApplicationLinks, ApplicationOptions, ApplicationPolicy, ApplicationRuntime, CompiledProject,
+    Dependency, EsmInterface, ReactRuntime, StartupPolicy, check_application,
+    check_application_dependencies, check_application_links, check_application_options,
+    check_application_policy, check_application_profile, check_application_runtime,
+    check_application_with, check_boundaries,
 };
 mod consumption;
 mod discarded;

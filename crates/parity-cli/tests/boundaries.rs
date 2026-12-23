@@ -3000,8 +3000,8 @@ fn provenance_guard_plans_keep_baselines_and_check_every_write() {
         assert_eq!(baseline[field], r[field]);
     }
     let plan = &r["state_guards"];
-    assert_eq!(plan["sites"], 4);
-    assert_eq!(plan["writes"], 5);
+    assert_eq!(plan["sites"], 6);
+    assert_eq!(plan["writes"], 7);
     let m = &plan["modules"]["state.js"];
     assert_ne!(m["original_sha256"], m["candidate_sha256"]);
     assert_eq!(
@@ -3563,4 +3563,347 @@ fn array_origins_share_one_guard_without_crediting_the_original() {
             edit["input"]
         );
     }
+}
+
+const INTERFACE_POLICY: [&str; 4] = ["--application", "--esm-interface", "library", "menu"];
+const INTERFACE_ENTRY: &str = r#"{"name":"library","version":"1.2.3","exports":{"./menu":{"import":{"types":"./index.d.mts","default":"./index.mjs"}}}}"#;
+const INTERFACE_OWNER: &str = r#"{"dependencies":{"library":"^1.2.3","react":"19.3.1"}}"#;
+
+#[test]
+fn application_links_resolve_immutable_namespace_members_and_wrappers() {
+    let root = tree(&[
+        ("app/package.json", INTERFACE_OWNER),
+        ("library/package.json", INTERFACE_ENTRY),
+        ("library/index.mjs", "export * as Menu from './items.mjs'"),
+        (
+            "library/items.mjs",
+            "export {Widget as Title,Root} from './parts/index.mjs'",
+        ),
+        (
+            "library/parts/index.mjs",
+            r"
+            import * as R from 'react';
+            export const Widget=R.memo(R.forwardRef(function render(props,ref){}));
+            export function Root(props){}
+            throw Error('package startup must remain open')
+        ",
+        ),
+        (
+            "app/alias.ts",
+            "import {Menu as M} from 'library/menu';export const Title=M.Title;",
+        ),
+        (
+            "app/page.tsx",
+            r"
+            import {Menu as M} from 'library/menu';
+            import {Title} from './alias';
+            export function Page(props){return <M.Root {...props}><Title/><M.Title/></M.Root>}
+        ",
+        ),
+    ]);
+    let closed = run(root.path(), &["--application"], 2);
+    reason(&closed, "dynamic_tag");
+    let report = run(root.path(), &INTERFACE_POLICY, 2);
+    let tags = checks(&report, "jsx_component");
+    assert_eq!(tags.len(), 3);
+    assert!(
+        tags.iter().all(|c| c["reason"] == "esm_namespace_component"
+            && c["provider"][0] == "library/parts/index.mjs"),
+        "{tags:?}"
+    );
+    let namespace =
+        &report["project"]["interfaces"]["modules"]["library/menu"]["namespaces"]["Menu"];
+    assert_eq!(namespace["Title"]["kind"], "memo_forward_ref");
+    assert_eq!(namespace["Root"]["kind"], "function");
+    assert_eq!(
+        report["project"]["modules"]["alias.js"]["initialization"]["closure"],
+        "UNSUPPORTED"
+    );
+    let changed = "export function Root(props){};export function Widget({nested:{value}}){}";
+    fs::write(root.path().join("library/parts/index.mjs"), changed).unwrap();
+    let drift = run(root.path(), &INTERFACE_POLICY, 2);
+    assert_ne!(report["state_binding"], drift["state_binding"]);
+    assert_eq!(
+        checks(&drift, "jsx_component")
+            .iter()
+            .filter(|c| c["status"] == "UNSUPPORTED")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn application_links_reject_ambiguous_or_untrusted_namespace_sources() {
+    let root = tree(&[
+        ("app/package.json", INTERFACE_OWNER),
+        ("library/package.json", INTERFACE_ENTRY),
+        ("library/index.mjs", "export * as Menu from './items.mjs'"),
+        (
+            "library/items.mjs",
+            r"
+            import * as R from 'other';
+            export function Known(props){}
+            export const Fake=R.forwardRef(function render(props,ref){});
+            export let Changing=()=>{};
+            export function Bad(x=fail()){}
+            export function* Generator(){}
+            export async function Async(){}
+            export {Outside} from '../escape.mjs';
+            export {Cycle} from './items.mjs'
+        ",
+        ),
+        (
+            "app/page.tsx",
+            r"
+            import {Menu} from 'library/menu';
+            export function Page(){return <><Menu.Known/><Menu.Fake/><Menu.Bad/><Menu.Missing/><Menu.Changing/><Menu.Generator/><Menu.Async/><Menu.Outside/><Menu.Cycle/></>}
+            export function Shadow(Menu){return <Menu.Known/>}
+        ",
+        ),
+    ]);
+    let report = run(root.path(), &INTERFACE_POLICY, 2);
+    let checks = checks(&report, "jsx_component");
+    assert_eq!(checks.len(), 10);
+    assert_eq!(
+        checks
+            .iter()
+            .filter(|c| c["status"] == "MODEL_CHECKED")
+            .count(),
+        1
+    );
+    for manifest in [
+        INTERFACE_ENTRY.replace("1.2.3", "1.2.4"),
+        INTERFACE_ENTRY.replace("\"./menu\":", "\"default\":\"./other.mjs\",\"./menu\":"),
+        INTERFACE_ENTRY.replace("./index.mjs", "../outside.mjs"),
+        INTERFACE_ENTRY.replace("1.2.3", "1.2.3-beta"),
+        INTERFACE_ENTRY.replace("\"import\":", "\"browser\":\"./web.mjs\",\"import\":"),
+    ] {
+        fs::write(root.path().join("library/package.json"), manifest).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_parity"))
+            .current_dir(root.path())
+            .args(["verify", "--root", "app"])
+            .args(INTERFACE_POLICY)
+            .output()
+            .unwrap();
+        let rejected: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(rejected["status"], "UNSUPPORTED");
+        assert!(rejected.get("project").is_none());
+    }
+}
+
+#[test]
+fn application_links_require_exact_url_source_and_builtin_name() {
+    let root = tree(&[
+        ("app/target.ts", "export const n=1"),
+        (
+            "app/a.ts",
+            "import {join} from 'node:path';export const worker=()=>new URL('./target.ts',import.meta.url)",
+        ),
+        (
+            "app/b.ts",
+            "import {unknown} from 'node:path';export const worker=()=>new URL('./target.js',import.meta.url)",
+        ),
+        (
+            "app/c.ts",
+            "export const worker=(URL)=>new URL('./target.ts',import.meta.url)",
+        ),
+        (
+            "app/d.ts",
+            "export const worker=()=>new URL('package/binary.js',import.meta.url)",
+        ),
+    ]);
+    let baseline = run(root.path(), &["--application"], 2);
+    reason(&baseline, "module_url");
+    let report = run(
+        root.path(),
+        &[
+            "--application",
+            "--browser-globals",
+            "--bundler-urls",
+            "--node-builtins",
+        ],
+        2,
+    );
+    let modules = &report["project"]["modules"];
+    let accepted = checks(&report, "module")
+        .into_iter()
+        .filter(|c| c["status"] == "MODEL_CHECKED")
+        .collect::<Vec<_>>();
+    assert_eq!(accepted.len(), 2, "{accepted:?}");
+    assert!(
+        modules["a.js"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["status"] == "MODEL_CHECKED")
+    );
+    reason(&report, "unresolved_or_external");
+    reason(&report, "module_url");
+    reason(&report, "import_meta");
+}
+
+#[test]
+fn application_links_unpack_dense_fresh_arrays_under_standard_iteration() {
+    let root = tree(&[(
+        "app/pair.ts",
+        r"
+        export function pair(a,b){let x=Math.abs(a),y=Math.abs(b);[x,y]=[y,x%y]}
+        export function change(){let s='';[s]=[42]}
+        export function open(input){let s='';[s]=input}
+        export function spread(input){let n=1;[n]=[...input]}
+        export function defaults(){let n=1;[n=0]=[undefined]}
+    ",
+    )]);
+    let baseline = run(root.path(), &["--application", "--standard-globals"], 2);
+    assert!(
+        checks(&baseline, "binding_state")
+            .iter()
+            .all(|s| s["status"] == "UNSUPPORTED")
+    );
+    let report = run(
+        root.path(),
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+        ],
+        1,
+    );
+    let slots = checks(&report, "binding_state");
+    assert_eq!(
+        slots
+            .iter()
+            .map(|s| s["status"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "MODEL_CHECKED",
+            "MODEL_CHECKED",
+            "VIOLATED",
+            "UNSUPPORTED",
+            "UNSUPPORTED",
+            "UNSUPPORTED"
+        ],
+        "{slots:?}"
+    );
+}
+
+#[test]
+fn application_links_guard_structured_and_nullable_writes_without_shadowing() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/state.js",
+            r"
+    import {useState} from 'react';
+    export function change(x){
+        let list=[];list=x;
+        let label;label='';label=x;
+        const [,put]=useState(null);put(1);put(x);
+        const [,set]=useState('');set(p=>x(p));
+    }
+    export function shadow(x,Array){let items=[];items=x;}
+    export function other(x,Set){let value={};value=x;}
+    ",
+        ),
+    ]);
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+            "--plan-state-guards",
+        ],
+        2,
+    );
+    let plan = &r["state_guards"];
+    assert_eq!(plan["sites"], 4, "{plan}");
+    let changes = &plan["modules"]["state.js"];
+    let modes = changes["edits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["mode"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(modes, ["assignment", "assignment", "setter", "setter"]);
+    assert!(
+        changes["sites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["candidate"]["status"] == "MODEL_CHECKED")
+    );
+    assert_eq!(
+        r["coverage"]["sites"]["by_kind"]["binding_state"]["unresolved"],
+        4
+    );
+}
+
+#[test]
+fn application_links_recheck_joint_writes_and_both_numeric_states() {
+    let dir = tree(&[
+        (
+            "app/pair.js",
+            "export function read(x){let a='',b; b=''; [a,b]=x; let n; n=0;n+=x}",
+        ),
+        (
+            "app/mixed.js",
+            "export function read(x){let a='',b=1;[a,b]=x}",
+        ),
+        ("app/repeat.js", "export function read(x){let a='';[a,a]=x}"),
+    ]);
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+            "--plan-state-guards",
+        ],
+        2,
+    );
+    let plan = &r["state_guards"];
+    assert_eq!(plan["sites"], 3, "{plan}");
+    assert_eq!(plan["writes"], 2);
+    let edits = &plan["modules"]["pair.js"]["edits"];
+    assert_eq!(edits[0]["mode"], "pair");
+    assert_eq!(edits[0]["shared"].as_array().unwrap().len(), 1);
+    assert_eq!(edits[1]["mode"], "assignment");
+    assert_eq!(
+        r["coverage"]["sites"]["by_kind"]["binding_state"]["verified"],
+        0
+    );
+}
+
+#[test]
+fn application_links_require_unshadowed_receiver_checks_and_the_same_returned_binding() {
+    let dir = tree(&[(
+        "app/test.js",
+        r"
+        export function f(x){
+            let a=new Uint8Array();a=((v)=>{Uint8Array.prototype.values.call(v);return v})(x);
+            let b=new Uint8Array();b=((v)=>{Uint8Array.prototype.values.call(v);return x})(x);
+            let c=new Uint8Array();c=((v)=>{Uint8Array.prototype.values.call(v,v=1);return v})(x);
+            let d=new Uint8Array();d=((v)=>{Uint8Array.prototype.values.call?.(v);return v})(x);
+            let e=new Uint8Array();e=((v)=>{Uint8Array.prototype.values.call(x);return v})(x);
+            let g=Promise.resolve();g=((v)=>{Promise.prototype.then.call(v);return v})(x);
+            let h=new Blob();h=((v)=>{Blob.prototype.slice.call(v,0,0);return v})(x);
+            let i=new Blob();i=((v)=>{Blob.prototype.slice.call(v,0,0);return v=0})(x);
+            let j=new Uint8Array();{const Uint8Array=x;j=((v)=>{Uint8Array.prototype.values.call(v);return v})(x)}
+        }
+    ",
+    )]);
+    let r = run(
+        dir.path(),
+        &["--application", "--standard-globals", "--browser-globals"],
+        2,
+    );
+    let slots = checks(&r, "binding_state");
+    let accepted: Vec<_> = slots
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| (s["status"] == "MODEL_CHECKED").then_some(i))
+        .collect();
+    assert_eq!(accepted, [0, 5, 6], "{slots:?}");
 }

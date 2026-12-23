@@ -1,6 +1,8 @@
 mod dependency;
 pub use dependency::Dependency;
+mod interface;
 mod runtime;
+pub use interface::{ApplicationLinks, EsmInterface};
 pub use runtime::{ApplicationRuntime, ReactRuntime};
 mod calls;
 mod framework;
@@ -29,6 +31,8 @@ pub struct CompiledProject<'a> {
     dependencies: dependency::Registry,
     #[serde(skip_serializing_if = "Option::is_none")]
     react_runtime: Option<ReactRuntime>,
+    #[serde(skip_serializing_if = "interface::Interfaces::empty")]
+    interfaces: interface::Interfaces,
     modules: BTreeMap<String, BoundaryModule>,
 }
 
@@ -146,6 +150,17 @@ impl CompiledProject<'_> {
         module.barriers.remove("unsupported_external");
         for edge in &mut module.requests {
             if edge.kind == "module_url" {
+                if !module.barriers.contains("module_url_host_required")
+                    && let Some(target) = &edge.target
+                    && (self.packages.owner(path) != self.packages.owner(target)
+                        || project::request_path(&BTreeMap::new(), path, &edge.specifier)
+                            .ok()
+                            .as_deref()
+                            != Some(files[target].path))
+                {
+                    edge.target = None;
+                    module.barriers.insert("unresolved_module_url");
+                }
                 continue;
             }
             let spec = &edge.specifier;
@@ -189,14 +204,24 @@ fn collect(
     mut checks: Vec<Check>,
     profile: framework::Profile,
     dependencies: &dependency::Registry,
+    interfaces: &interface::Interfaces,
 ) -> BoundaryModule {
     for (i, edge) in module.requests.iter().enumerate() {
         let mut check = if edge.kind == "module_url" {
-            Check::new("module", "UNSUPPORTED", "module_url")
+            if !module.barriers.contains("module_url_host_required")
+                && edge.target.is_some()
+                && !module.barriers.contains("dynamic_code_or_commonjs")
+            {
+                Check::new("module", "MODEL_CHECKED", "bundled_local_url")
+            } else {
+                Check::new("module", "UNSUPPORTED", "module_url")
+            }
         } else if let Some(reason) = profile.external(&module, edge) {
             Check::new("module", "MODEL_CHECKED", reason)
         } else if dependencies.linked(source, edge) {
             Check::new("module", "MODEL_CHECKED", "dependency_export")
+        } else if interfaces.linked(source, edge) {
+            Check::new("module", "MODEL_CHECKED", "esm_namespace_export")
         } else if edge.target.is_none() {
             Check::new("module", "UNSUPPORTED", "unresolved_or_external")
         } else if module
@@ -249,7 +274,7 @@ pub fn check_boundaries<'a>(
         files,
         manifests,
         None,
-        ApplicationRuntime::default(),
+        ApplicationLinks::default(),
         None,
     )
 }
@@ -391,6 +416,32 @@ pub fn check_application_runtime<'a>(
     policy: ApplicationPolicy,
     runtime: ApplicationRuntime<'_>,
 ) -> Result<CompiledProject<'a>, String> {
+    check_application_links(
+        config,
+        files,
+        manifests,
+        root,
+        options,
+        policy,
+        ApplicationLinks {
+            runtime,
+            ..ApplicationLinks::default()
+        },
+    )
+}
+
+#[doc = "# Errors
+Checks the supplied ESM interfaces and explicit host link policies in addition to the runtime conditions. Conflicting ownership, aliases or missing prerequisites are rejected."]
+pub fn check_application_links<'a>(
+    config: Option<&str>,
+    files: &Files<'a>,
+    manifests: &BTreeMap<String, &str>,
+    root: Option<&str>,
+    options: ApplicationOptions,
+    policy: ApplicationPolicy,
+    links: ApplicationLinks<'_>,
+) -> Result<CompiledProject<'a>, String> {
+    let runtime = links.runtime;
     let dependencies = runtime.dependencies;
     if !(dependencies.is_empty() || options.standard_globals && options.standard_collections) {
         return Err("dependency startup requires standard globals and collections".into());
@@ -428,13 +479,20 @@ pub fn check_application_runtime<'a>(
                 .into(),
         );
     }
+    if links.bundler_urls && !browser_globals {
+        return Err("bundler URLs require browser globals".into());
+    }
+    if !links.interfaces.is_empty() && !profile.react {
+        return Err("component interfaces require the root React pin".into());
+    }
+    profile.node_builtins = links.node_builtins;
     profile.startup = startup;
     profile.react_events = react_events;
     profile.standard_globals = standard_globals;
     profile.browser_globals = browser_globals;
     profile.closed_jsx = closed_jsx;
     profile.standard_collections = standard_collections;
-    analyze(config, files, manifests, Some(profile), runtime, root)
+    analyze(config, files, manifests, Some(profile), links, root)
 }
 
 fn sources<'a>(result: &mut CompiledProject<'a>, files: &Files<'a>) -> Result<(), String> {
@@ -470,23 +528,33 @@ fn analyze<'a>(
     files: &Files<'a>,
     manifests: &BTreeMap<String, &str>,
     application: Option<framework::Profile>,
-    runtime: ApplicationRuntime<'_>,
+    links: ApplicationLinks<'_>,
     root_manifest: Option<&str>,
 ) -> Result<CompiledProject<'a>, String> {
+    let runtime = links.runtime;
     let (aliases, source_extensions, inherited) = options(config)?;
-    if application.is_some() && aliases.keys().any(|k| framework::overlaps(k)) {
+    if application.is_some()
+        && aliases.keys().any(|k| {
+            framework::overlaps(k)
+                || links.node_builtins && ("node:".starts_with(k) || k.starts_with("node:"))
+        })
+    {
         return Err("framework alias unsupported".into());
     }
+    let dependencies =
+        dependency::Registry::build(runtime.dependencies, manifests, root_manifest, &aliases)?;
     let mut result = CompiledProject {
         sources: BTreeMap::new(),
         packages: packages::Packages::new(manifests)?,
         react_runtime: runtime.react.cloned(),
-        dependencies: dependency::Registry::build(
-            runtime.dependencies,
+        interfaces: interface::Interfaces::build(
+            links.interfaces,
             manifests,
             root_manifest,
             &aliases,
+            &dependencies,
         )?,
+        dependencies,
         aliases,
         source_extensions,
         inherited,
@@ -508,7 +576,10 @@ fn analyze<'a>(
                 let index = index_with(
                     files,
                     &Assets::new(),
-                    ApplicationHost::default(),
+                    ApplicationHost {
+                        bundler_urls: links.bundler_urls,
+                        ..ApplicationHost::default()
+                    },
                     |path, module, sem, record| {
                         result.resolve(files, path, module);
                         if module
@@ -536,7 +607,10 @@ fn analyze<'a>(
                 };
                 let mut checks = BTreeMap::new();
                 for path in index.keys() {
-                    checks.insert(path.clone(), sites.check(path, &index, &mut budget)?);
+                    checks.insert(
+                        path.clone(),
+                        sites.check(path, &index, &mut budget, &result.interfaces)?,
+                    );
                 }
                 for (path, module) in index {
                     let mut row = collect(
@@ -545,6 +619,7 @@ fn analyze<'a>(
                         checks.remove(&path).ok_or("missing boundary checks")?,
                         profile(&path),
                         &result.dependencies,
+                        &result.interfaces,
                     );
                     row.initialization = startup.remove(&path);
                     result.modules.insert(path, row);
