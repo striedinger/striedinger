@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v12":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v13":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -493,8 +493,8 @@ with tempfile.TemporaryDirectory() as temp:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v12 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v12"
+        raise RuntimeError("current state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v13"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -947,6 +947,42 @@ with tempfile.TemporaryDirectory() as temp:
         obj[key] = invalid
         if combined.is_valid(r):
             raise RuntimeError(f"invalid state source evidence accepted for {key}")
+        if saved is None:
+            del obj[key]
+        else:
+            obj[key] = saved
+
+    (app / "state.tsx").write_text("""
+        import {useState} from 'react';
+        function Menu({rows,commit}){
+            return <select onChange={e=>{
+                const found=rows.find(row=>row.id===e.currentTarget.value);
+                if(found)commit(found.id);
+            }}/>;
+        }
+        export function Page({key}){
+            const [,set]=useState('');
+            return <Menu rows={[{id:key}]} commit={set}/>;
+        }
+    """)
+    result = subprocess.run(p.args, capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    combined.validate(report)
+    hook, = (c for c in report["project"]["modules"]["state.js"]["checks"] if c["kind"] == "hook_state")
+    matched = hook["state"]["transitions"][0]["dispatch"][0]
+    evidence = matched["matched_row"]
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v12"),
+                              (report["policy"], "closed_collections", False),
+                              (report["policy"], "react_events", False),
+                              (report["policy"], "standard_collections", False),
+                              (evidence, "sources", []),
+                              (evidence["predicate"], "field", ""),
+                              (matched, "output", "number"),
+                              (matched, "selection", selection)]:
+        saved = obj.get(key)
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"invalid matched row evidence accepted for {key}")
         if saved is None:
             del obj[key]
         else:

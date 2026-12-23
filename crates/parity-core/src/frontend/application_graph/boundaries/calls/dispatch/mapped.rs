@@ -23,7 +23,7 @@ pub(super) struct Mapping {
     provider: Option<(String, Range)>,
 }
 
-fn callee<'a>(
+pub(super) fn callee<'a>(
     sem: &Semantic<'_>,
     call: &'a CallExpression<'a>,
     method: &str,
@@ -227,7 +227,7 @@ fn returned<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<'a>> {
     r.argument.as_ref()
 }
 
-fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+pub(super) fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     match expr.without_parentheses() {
         Expression::ArrowFunctionExpression(a) => a
             .get_expression()

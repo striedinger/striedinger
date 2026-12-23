@@ -69,7 +69,7 @@ pub(in super::super) fn iterates(method: &str) -> bool {
 }
 
 impl Bindings {
-    fn observer(&self, sem: &Semantic<'_>, node: oxc_syntax::node::NodeId) -> bool {
+    pub(super) fn observer(&self, sem: &Semantic<'_>, node: oxc_syntax::node::NodeId) -> bool {
         let nodes = sem.nodes();
         if let AstKind::ForOfStatement(f) = nodes.parent_kind(node)
             && !f.r#await
@@ -141,6 +141,7 @@ impl Sites {
         budget: &mut usize,
     ) -> Result<(), String> {
         let opaque = self.opaque_modules(index, true);
+        self.connect_receivers(index, budget, &opaque)?;
         let mut invalid = std::collections::BTreeSet::new();
         for (path, m) in &self.modules {
             let exported = m

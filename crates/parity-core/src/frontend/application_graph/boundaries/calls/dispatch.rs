@@ -18,6 +18,7 @@ mod mapped;
 mod namespace;
 mod projection;
 mod residual;
+mod search;
 
 type Range = [u32; 2];
 
@@ -48,6 +49,8 @@ pub(in crate::frontend::application_graph::boundaries) struct Write {
     argument: Option<Argument>,
     #[serde(skip_serializing_if = "Option::is_none")]
     selection: Option<collection::Selection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    matched_row: Option<search::Evidence>,
 }
 
 #[derive(Clone, Serialize)]
@@ -79,6 +82,7 @@ pub(super) struct Effects {
     expressions: BTreeMap<Range, Query>,
     facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
     iterations: collection::Iterations,
+    search: search::Registry,
     builders: BTreeMap<Range, BTreeMap<Input, u32>>,
     producers: BTreeMap<u32, collection::Rows>,
     arrays: BTreeMap<Range, BTreeMap<Input, collection::Rows>>,
@@ -225,6 +229,7 @@ impl Effects {
         input: Input,
         span: Range,
     ) {
+        self.record_input(sem, expr, slot, &input, span);
         if let Some(rows) = mapped::fresh(self, sem, expr).and_then(|e| self.rows(sem, e)) {
             self.arrays
                 .entry(span)
@@ -306,6 +311,9 @@ impl Effects {
                 }
                 Target::Host(tag) if !props.contains_key("is") => {
                     for (key, value) in props {
+                        if tag == "select" && key == "onChange" {
+                            self.record_match(sem, value);
+                        }
                         if let Some((reference, event)) = host::handler(sem, tag, key, value) {
                             self.uses
                                 .insert(reference, Use::Invoke(event.output(), Some(event)));
@@ -521,6 +529,7 @@ impl<'a> Walk<'a> {
         let mut event = None;
         let mut argument = None;
         let mut selection = None;
+        let mut matched_row = None;
         match self.sites.modules[path].effects.uses.get(&reference) {
             Some(Use::Rest(decl, host)) => {
                 if let Some((last, prior)) = self.via.split_last()
@@ -544,6 +553,9 @@ impl<'a> Walk<'a> {
                 if let Some((ty, evidence)) = self.select(path, *item, key)? {
                     output = ty;
                     selection = Some(evidence);
+                } else if let Some(evidence) = self.matched(path, reference, *item, key)? {
+                    output = "string";
+                    matched_row = Some(evidence);
                 }
             }
             Some(Use::Copy(slot)) => {
@@ -583,6 +595,7 @@ impl<'a> Walk<'a> {
             event,
             argument,
             selection,
+            matched_row,
         });
         Ok(())
     }

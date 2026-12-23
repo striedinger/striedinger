@@ -437,6 +437,7 @@ impl Sites {
         bindings.effects.projections(sem);
         bindings.effects.namespace(sem);
         bindings.collection_uses(sem);
+        bindings.search_rows(sem);
         bindings.forwarded(sem);
         bindings.definitions(sem);
         if profile.is_some() {
