@@ -4,6 +4,34 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Application links and state guards in v15
+
+Compare against `f7bc455` on the same Git worktree. Use the v14 registration inputs and flags for both builds. For the third column, add these optional host and package assumptions to v15. Use the installed `@base-ui/react` 1.9.0 from the lockfile and check the [scope of each link](../docs/application-contracts.md#resolve-external-component-and-host-links).
+
+```bash
+ui=apps/web/node_modules/@base-ui/react
+target/release/parity verify --root apps/web --application --packages packages \
+  --dependency packages/ui/node_modules/cnfast \
+  --esm-interface "$ui" drawer --esm-interface "$ui" menu \
+  --esm-interface "$ui" alert-dialog --esm-interface "$ui" select \
+  --react-runtime apps/web/node_modules/next/dist/compiled/react \
+  --react-events --standard-globals --standard-collections --browser-globals \
+  --bundler-urls --node-builtins --closed-jsx --closed-collections \
+  --framework-startup --deferred-loaders --require-initialization \
+  --plan-state-guards > guarded.json
+```
+
+| Original application              |    v14 | v15 with the same inputs | v15 with extra links |
+| --------------------------------- | -----: | -----------------------: | -------------------: |
+| Accepted boundary sites of 23,662 | 22,352 |                   22,354 |               22,490 |
+| Accepted state sites of 2,969     |  2,154 |                    2,156 |                2,156 |
+| Preserving writes of 4,695        |  3,590 |                    3,596 |                3,596 |
+| Incompatible writes               |      2 |                        2 |                    2 |
+
+Extra links cover 54 JSX uses, six namespace imports, 43 local URLs and 33 Node imports. The new destructuring rule independently establishes six writes at two state sites. All three runs still return exit 1. Only one of 2,753 files passes the independent export gate. The three coverage measures overlap and cannot be summed.
+
+With the extra links and `--plan-state-guards`, every one of the 357 sites classified as `unresolved_transition` has a rechecked candidate. There are 471 edits across 222 emitted modules. This denominator excludes 454 other unresolved state sites and both violations. Guard planning gives the original zero additional passes. Inspect [the behavioral costs](../docs/application-contracts.md#inspect-assignment-guards) before considering any change.
+
 ### Array origins in v14
 
 Compare against `879381e` with the same `registrations` inputs and switches as v13. Inspect [the additional assumptions](../docs/application-contracts.md#where-the-array-comes-from) about Promise resolution, object prototypes and fulfilled browser sequences before comparing results.

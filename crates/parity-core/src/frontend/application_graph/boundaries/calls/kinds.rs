@@ -564,14 +564,17 @@ impl Evaluation<'_> {
         match term {
             Term::Value(k) => Ok(k),
             Term::FreshArray => Ok("array"),
-            Term::Incoming(span) => self.incoming(path, *span),
-            Term::Exits(span, exits) => {
-                if self.record(path, *span, "return")? {
-                    self.join(path, exits, frame, depth)
-                } else {
-                    Ok(UNKNOWN)
-                }
+            Term::Unpack(span, value)
+                if module.profile.is_some_and(|p| p.standard_collections)
+                    && self.record(path, *span, "collection")? =>
+            {
+                self.eval(path, value, frame, depth + 1)
             }
+            Term::Incoming(span) => self.incoming(path, *span),
+            Term::Exits(span, exits) if self.record(path, *span, "return")? => {
+                self.join(path, exits, frame, depth)
+            }
+            Term::Unpack(..) | Term::Exits(..) => Ok(UNKNOWN),
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
             Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
             Term::Metadata(span, inner, key) => {

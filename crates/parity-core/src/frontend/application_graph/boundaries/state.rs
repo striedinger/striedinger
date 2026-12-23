@@ -9,8 +9,8 @@ use crate::frontend::emitted_jsx::{read, stable};
 use oxc_ast::{
     AstKind,
     ast::{
-        BindingIdentifier, BindingPattern, CallExpression, Expression, VariableDeclarationKind,
-        VariableDeclarator,
+        ArrayAssignmentTarget, AssignmentTargetMaybeDefault, BindingIdentifier, BindingPattern,
+        CallExpression, Expression, VariableDeclarationKind, VariableDeclarator,
     },
 };
 use oxc_semantic::Semantic;
@@ -37,6 +37,8 @@ struct Transition {
     span: [u32; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     setter_use: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shadowed_guard: Option<bool>,
     #[serde(skip)]
     query: Option<Query>,
     operation: &'static str,
@@ -301,6 +303,7 @@ impl State {
         let (output, boolean_successors) = value.unwrap_or(("unknown", None));
         self.transitions.push(Transition {
             setter_use: None,
+            shadowed_guard: None,
             query,
             operation,
             input_span: input.map(|s| [s.start, s.end]),
@@ -336,7 +339,19 @@ impl State {
         for t in &mut self.transitions {
             if let Some(query) = t.query.take() {
                 let count = self.sources.len();
-                t.output = eval(&query, prior, &mut self.sources)?;
+                t.output = if t.operation == "+="
+                    && self.invariant == "number"
+                    && let Some(empty) = self.initial_empty
+                {
+                    let numeric = eval(&query, "number", &mut self.sources)?;
+                    if numeric == eval(&query, empty, &mut self.sources)? {
+                        numeric
+                    } else {
+                        "unknown"
+                    }
+                } else {
+                    eval(&query, prior, &mut self.sources)?
+                };
                 if t.output == "unknown" {
                     self.sources.truncate(count);
                 }
@@ -472,6 +487,13 @@ fn hook_seed(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     Some(model)
 }
 
+fn shadowed(sem: &Semantic<'_>, node: oxc_semantic::NodeId) -> bool {
+    let scope = sem.nodes().get_node(node).scope_id();
+    ["Array", "Set", "Blob", "Promise", "Uint8Array"]
+        .iter()
+        .any(|key| sem.scoping().find_binding(scope, (*key).into()).is_some())
+}
+
 fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     let mut model = hook_seed(sem, call)?;
     let nodes = sem.nodes();
@@ -554,12 +576,9 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
             _ => None,
         };
         model.record(span, operation, input, value, query);
-        let scope = nodes.get_node(reference.node_id()).scope_id();
-        if operation == "escape"
-            && ["Array", "Set"]
-                .iter()
-                .all(|key| sem.scoping().find_binding(scope, (*key).into()).is_none())
-        {
+        if shadowed(sem, reference.node_id()) {
+            model.transitions.last_mut()?.shadowed_guard = Some(true);
+        } else if operation == "escape" {
             model.transitions.last_mut()?.setter_use = match nodes.parent_kind(reference.node_id())
             {
                 AstKind::ObjectProperty(p) if p.value.span() == span => {
@@ -581,6 +600,21 @@ pub(super) fn hook(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Check {
     } else {
         Check::at("hook_state", "unmodeled_state_or_binding", call.span)
     }
+}
+
+fn pair_rhs(sem: &Semantic<'_>, target: &ArrayAssignmentTarget<'_>) -> Option<Span> {
+    let [
+        Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(a)),
+        Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(b)),
+    ] = target.elements.as_slice()
+    else {
+        return None;
+    };
+    let AstKind::AssignmentExpression(e) = sem.nodes().parent_kind(target.node_id.get()) else {
+        return None;
+    };
+    (a.name != b.name && target.rest.is_none() && e.operator.as_str() == "=")
+        .then_some(e.right.span())
 }
 
 fn mutable(
@@ -640,6 +674,9 @@ fn mutable(
                 AstKind::UpdateExpression(u) if u.argument.span() == span => {
                     Some(Query::increment())
                 }
+                AstKind::ArrayAssignmentTarget(target) => {
+                    Query::unpack(sem, target, span, id.span.start)
+                }
                 _ => None,
             }
         } else {
@@ -652,9 +689,13 @@ fn mutable(
             AstKind::UpdateExpression(u) if u.argument.span() == span => {
                 (u.operator.as_str(), None)
             }
+            AstKind::ArrayAssignmentTarget(target) => ("pattern", pair_rhs(sem, target)),
             _ => ("pattern", None),
         };
         m.record(span, operation, input, value, query);
+        if shadowed(sem, r.node_id()) {
+            m.transitions.last_mut()?.shadowed_guard = Some(true);
+        }
     }
     if !seen {
         return None;

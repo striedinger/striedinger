@@ -134,7 +134,7 @@ impl Tables {
         Ok(())
     }
 
-    fn setter_contract(&mut self, check: &Json, requirements: &[Json]) -> Result<(), String> {
+    fn result_contract(&mut self, check: &Json, requirements: &[Json]) -> Result<(), String> {
         let state = &check["state"];
         let inv = tag(&state["invariant"])?;
         let empty = state
@@ -167,22 +167,22 @@ impl Tables {
             if t["output"] == "unknown" {
                 pending += 1;
                 if !matches!(
-                    t["operation"].as_str(),
-                    Some("escape" | "dispatch" | "update")
+                    (check["kind"].as_str(), t["operation"].as_str()),
+                    (Some("hook_state"), Some("escape" | "dispatch" | "update"))
+                        | (Some("binding_state"), Some("=" | "pattern" | "+="))
                 ) || !requirements
                     .iter()
                     .any(|r| r["result_of"] == t["span"] && r["admitted"] == json!(allowed))
                 {
-                    return Err("missing setter postcondition".into());
+                    return Err("missing result postcondition".into());
                 }
             }
         }
         if pending == 0
             || pending != requirements.len()
-            || check["kind"] != "hook_state"
             || check["reason"] != "unresolved_transition"
         {
-            return Err("invalid setter contract".into());
+            return Err("invalid result contract".into());
         }
         self.setters
             .insert((inv, empty, known.into_iter().collect()));
@@ -208,7 +208,7 @@ impl Tables {
                         .as_array()
                         .ok_or("missing guard contract")?;
                     if req.iter().any(|r| r.get("result_of").is_some()) {
-                        self.setter_contract(prior, req)?;
+                        self.result_contract(prior, req)?;
                     } else {
                         self.input_contract(prior)?;
                     }
@@ -499,7 +499,7 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         proof["guard_digest"] = json!(binding);
         let scope = proof["scope"].as_str().unwrap_or_default();
         proof["scope"] = json!(format!(
-            "{scope} Input contracts require admitted arguments. Setter contracts require every pending data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
+            "{scope} Input contracts require admitted arguments. Result contracts require every pending assignment, data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
         ));
     }
     if tables.open_sites > 0 || tables.rejected_sites > 0 {

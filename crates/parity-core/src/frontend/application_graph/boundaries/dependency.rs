@@ -27,7 +27,7 @@ struct Factory {
     work: evaluate::Work,
 }
 
-fn component(s: &str) -> bool {
+pub(super) fn component(s: &str) -> bool {
     !matches!(s, "" | "." | ".." | "node_modules")
         && !s.starts_with('.')
         && s.bytes()
@@ -99,21 +99,7 @@ impl Dependency {
     pub fn inspect(manifest: &str, source: &str) -> Result<Self, String> {
         let entry = Self::entry(manifest)?;
         let value: Value = serde_json::from_str(manifest).map_err(|e| e.to_string())?;
-        let name = value["name"]
-            .as_str()
-            .filter(|s| {
-                s.len() <= 214
-                    && !matches!(*s, "react" | "react-dom" | "next")
-                    && (component(s)
-                        || s.strip_prefix('@')
-                            .and_then(|s| s.split_once('/'))
-                            .is_some_and(|(a, b)| component(a) && component(b)))
-            })
-            .ok_or("invalid or reserved dependency name")?;
-        let version = value["version"]
-            .as_str()
-            .filter(|s| release(s))
-            .ok_or("expected a numeric dependency release")?;
+        let (name, version) = identity(&value)?;
         if source.len() > 65536 || crate::frontend::syntax_cost(source) > 32768 {
             return Err("dependency ESM entry exceeds budget".into());
         }
@@ -161,6 +147,10 @@ pub(super) struct Registry {
 }
 
 impl Registry {
+    pub(super) fn contains(&self, name: &str) -> bool {
+        self.modules.contains_key(name)
+    }
+
     pub(super) fn empty(&self) -> bool {
         self.modules.is_empty()
     }
@@ -241,4 +231,23 @@ impl Registry {
         self.find(path, name)
             .is_some_and(|d| d.factories.contains_key(export))
     }
+}
+
+pub(super) fn identity(value: &Value) -> Result<(&str, &str), String> {
+    let name = value["name"]
+        .as_str()
+        .filter(|s| {
+            s.len() <= 214
+                && !matches!(*s, "react" | "react-dom" | "next")
+                && (component(s)
+                    || s.strip_prefix('@')
+                        .and_then(|s| s.split_once('/'))
+                        .is_some_and(|(a, b)| component(a) && component(b)))
+        })
+        .ok_or("invalid or reserved dependency name")?;
+    let version = value["version"]
+        .as_str()
+        .filter(|s| release(s))
+        .ok_or("expected a numeric dependency release")?;
+    Ok((name, version))
 }

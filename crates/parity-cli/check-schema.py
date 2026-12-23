@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v14":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v15":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v14"
+    report["semantic_model"] = "compiled-application-contracts-v15"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1161,3 +1161,69 @@ with tempfile.TemporaryDirectory() as temp:
     proof.write_text(proof.read_text().replace("sourceUnderActions", "weaker"))
     if guard_report(plan, "--check-lean", proof)["proof_artifacts"]:
         raise RuntimeError("tampered setter proof accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    package = Path(temp) / "package"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    package.mkdir()
+    (package / "package.json").write_text(json.dumps({
+        "name": "controls", "version": "1.0.0", "exports": {"./menu": "./menu.mjs"}
+    }))
+    (package / "menu.mjs").write_text("export * as Menu from './parts.mjs'")
+    (package / "parts.mjs").write_text("export function Button(props){}")
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1","controls":"1.0.0"}}')
+    (app / "local.js").write_text("export const x = 1")
+    (app / "index.tsx").write_text("""
+        import {Menu} from "controls/menu";
+        import {join} from "node:path";
+        export function draw(x) {
+            let a='', b=''; [a,b]=x;
+            let bytes=new Uint8Array(); bytes=x;
+            let file=new Blob(); file=x;
+            let job=Promise.resolve(); job=x;
+            let n; n=0; n+=x;
+            const url=new URL("./local.js",import.meta.url);
+            return <Menu.Button/>;
+        }
+    """)
+    command = [cli, "verify", "--root", app, "--application", "--esm-interface", package, "menu",
+               "--standard-globals", "--standard-collections", "--browser-globals", "--bundler-urls", "--node-builtins"]
+    report = guard_report(plan)
+    edits = report["state_guards"]["modules"]["index.js"]["edits"]
+    if report["state_guards"]["sites"] != 6 or len(edits) != 5:
+        raise RuntimeError(edits)
+    leaf = report["project"]["interfaces"]["modules"]["controls/menu"]
+    for obj, key, invalid in [(report["policy"], "node_builtins", False),
+                              (report["policy"], "bundler_urls", False),
+                              (report["policy"], "standard_collections", False),
+                              (leaf, "manifest_sha256", "missing"),
+                              (report, "semantic_model", "compiled-application-contracts-v14"),
+                              (edits[0], "shared", []), (edits[1], "mode", "setter")]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"accepted invalid link or write evidence for {key}")
+        obj[key] = saved
+    probes = {
+        "string": ("['a','b']", "[1,'b']"),
+        "number": ("-0", "'0'"),
+        "typed_array": ("new Int32Array(2)", "new DataView(new ArrayBuffer(4))"),
+        "blob": ("new Blob()", "Object.create(Blob.prototype)"),
+        "promise": ("Promise.resolve(1)", "Object.create(Promise.prototype)")
+    }
+    for edit in edits:
+        valid, invalid = probes[edit["kind"]]
+        source = edit["prefix"] + "input" + edit["suffix"]
+        program = f"""
+            const check=input=>{source};
+            const x={valid}, y=check(x);
+            if(Array.isArray(x) ? y[0]!=='a'||y[1]!=='b' : !Object.is(y,x))throw Error('identity');
+            for(const value of [{invalid},null,undefined,{{}},()=>0]){{
+                let failed=false;
+                try{{check(value)}}catch{{failed=true}}
+                if(!failed)throw Error('invalid value admitted');
+            }}
+        """
+        for engine in ("node", "bun"):
+            subprocess.run([engine, "-e", program], check=True, timeout=10)

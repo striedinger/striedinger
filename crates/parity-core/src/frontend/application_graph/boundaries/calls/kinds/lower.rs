@@ -12,6 +12,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     FreshArray,
+    Unpack(Range, Box<Self>),
     Reference(u32),
     Read(u32, String),
     Initializer(u32),
@@ -53,6 +54,68 @@ impl Query {
             op,
             term: Term::lower(sem, e),
         }
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn unpack(
+        sem: &Semantic<'_>,
+        target: &oxc_ast::ast::ArrayAssignmentTarget<'_>,
+        span: oxc_span::Span,
+        slot: u32,
+    ) -> Option<Self> {
+        use oxc_ast::{AstKind, ast::AssignmentTargetMaybeDefault};
+        if target.rest.is_some() || target.elements.len() > 64 {
+            return None;
+        }
+        let AstKind::AssignmentExpression(a) = sem.nodes().parent_kind(target.node_id.get()) else {
+            return None;
+        };
+        let rhs = a.right.without_parentheses();
+        let value = if let Expression::CallExpression(call) = rhs {
+            let Expression::ArrowFunctionExpression(f) = call.callee.without_parentheses() else {
+                return None;
+            };
+            if f.r#async || call.optional {
+                return None;
+            }
+            f.get_expression()?.without_parentheses()
+        } else {
+            rhs
+        };
+        let Expression::ArrayExpression(array) = value else {
+            return None;
+        };
+        if a.operator.as_str() != "="
+            || array.elements.len() != target.elements.len()
+            || array.elements.iter().any(|el| el.as_expression().is_none())
+        {
+            return None;
+        }
+        let mut index = None;
+        for (i, item) in target.elements.iter().enumerate() {
+            let Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) = item else {
+                return None;
+            };
+            if id.span == span {
+                index = Some(i);
+            }
+        }
+        let value = array.elements[index?].as_expression()?;
+        let term = if matches!(rhs, Expression::CallExpression(_)) {
+            let Expression::CallExpression(c) = value.without_parentheses() else {
+                return None;
+            };
+            let term @ Term::Guard(..) = immediate(sem, c)? else {
+                return None;
+            };
+            term
+        } else {
+            Term::lower(sem, value)
+        };
+        Some(Self {
+            previous: Some(slot),
+            op: "=",
+            term: Term::Unpack(bytes(array.span), Box::new(term)),
+        })
     }
 
     pub(in crate::frontend::application_graph::boundaries) fn callback(
@@ -121,6 +184,44 @@ impl Query {
     }
 }
 
+fn member<'a>(expr: &'a Expression<'a>, name: &str) -> Option<&'a Expression<'a>> {
+    let Expression::StaticMemberExpression(m) = expr.without_parentheses() else {
+        return None;
+    };
+    (!m.optional && m.property.name == name).then_some(&m.object)
+}
+
+fn brand(sem: &Semantic<'_>, call: &CallExpression<'_>, value: &Expression<'_>) -> Option<Term> {
+    let method = member(&call.callee, "call")?;
+    let Expression::StaticMemberExpression(m) = method.without_parentheses() else {
+        return None;
+    };
+    let global = super::operations::unbound(sem, member(&m.object, "prototype")?)?;
+    let checked = call.arguments.first()?.as_expression()?;
+    let symbol = read(sem.scoping(), checked)?;
+    if call.optional || m.optional || read(sem.scoping(), value)? != symbol {
+        return None;
+    }
+    let Expression::Identifier(id) = checked.without_parentheses() else {
+        return None;
+    };
+    let scope = sem.scoping();
+    let binding = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+    if scope
+        .get_resolved_references(binding)
+        .any(oxc_semantic::Reference::is_write)
+    {
+        return None;
+    }
+    let span = bytes(call.span);
+    match (global, m.property.name.as_str()) {
+        ("Uint8Array", "values") => Some(Term::Global(span, "typed_array")),
+        ("Promise", "then") => Some(Term::Global(span, "promise")),
+        ("Blob", "slice") => Some(Term::Browser(span, "blob")),
+        _ => None,
+    }
+}
+
 fn immediate(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
     let Expression::ArrowFunctionExpression(f) = c.callee.without_parentheses() else {
         return None;
@@ -132,6 +233,21 @@ fn immediate(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
         return None;
     }
     let body = f.get_function_body()?;
+    if let [
+        Statement::ExpressionStatement(stmt),
+        Statement::ReturnStatement(exit),
+    ] = body.statements.as_slice()
+        && let Expression::CallExpression(check) = stmt.expression.without_parentheses()
+    {
+        let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &f.params.items[0].pattern else {
+            return None;
+        };
+        let result = exit.argument.as_ref()?;
+        if read(sem.scoping(), result)? != id.span.start {
+            return None;
+        }
+        return brand(sem, check, result);
+    }
     let [
         Statement::IfStatement(test),
         Statement::ReturnStatement(exit),

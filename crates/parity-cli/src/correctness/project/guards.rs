@@ -1,6 +1,6 @@
 use super::{Json, Snapshot, compiled, identity, json};
 use crate::sha256;
-use parity_core::ApplicationRuntime;
+use parity_core::ApplicationLinks;
 use std::collections::BTreeMap;
 
 type Span = [usize; 2];
@@ -14,6 +14,8 @@ enum Mode {
     Input,
     Setter,
     Receiver,
+    Assignment,
+    Pair,
 }
 
 struct Edit {
@@ -65,6 +67,19 @@ fn materialize(site: Span, writes: &[Json]) -> Result<Option<Edit>, String> {
     }))
 }
 
+fn guard(kind: &str, globals: bool) -> Option<(String, &'static str)> {
+    Some(match kind {
+        "string" | "number" | "boolean" | "bigint" => (format!("typeof v!==\"{kind}\""), "v"),
+        "array" if globals => ("!Array.isArray(v)".into(), "[...v]"),
+        "record" if globals => (
+            "v===null||typeof v!==\"object\"||Array.isArray(v)".into(),
+            "({...v})",
+        ),
+        "set" if globals => ("!(v instanceof Set)".into(), "new Set(v)"),
+        _ => return None,
+    })
+}
+
 fn setters(
     check: &Json,
     text: &str,
@@ -79,15 +94,8 @@ fn setters(
     {
         return Ok(vec![edit]);
     }
-    let (condition, result) = match kind {
-        "string" | "number" | "boolean" | "bigint" => (format!("typeof v!==\"{kind}\""), "v"),
-        "array" if globals => ("!Array.isArray(v)".into(), "[...v]"),
-        "record" if globals => (
-            "v===null||typeof v!==\"object\"||Array.isArray(v)".into(),
-            "({...v})",
-        ),
-        "set" if globals => ("!(v instanceof Set)".into(), "new Set(v)"),
-        _ => return Ok(vec![]),
+    let Some((condition, result)) = guard(kind, globals) else {
+        return Ok(vec![]);
     };
     let mut pending = vec![];
     for t in writes.iter().filter(|w| w["output"] == "unknown") {
@@ -121,25 +129,52 @@ fn setters(
     Ok(pending)
 }
 
-fn edits(check: &Json, text: &str, globals: bool) -> Result<Vec<Edit>, String> {
+fn assertion(kind: &str, globals: bool, browser: bool) -> Option<String> {
+    if globals {
+        let method = match kind {
+            "typed_array" => Some("Uint8Array.prototype.values.call(v)"),
+            "promise" => Some("Promise.prototype.then.call(v,()=>{},()=>{})"),
+            "blob" if browser => Some("Blob.prototype.slice.call(v,0,0)"),
+            _ => None,
+        };
+        if let Some(check) = method {
+            return Some(format!("((v)=>{{{check};return v}})"));
+        }
+    }
+    let (condition, result) = guard(kind, globals)?;
+    Some(format!(
+        "((v)=>{{if({condition})throw \"Parity expected {kind}\";return {result}}})"
+    ))
+}
+
+fn edits(check: &Json, text: &str, policy: &Json) -> Result<Vec<Edit>, String> {
     if check["reason"] != "unresolved_transition" {
         return Ok(vec![]);
     }
     let state = &check["state"];
     let kind = state["invariant"].as_str().unwrap_or_default();
     let writes = state["transitions"].as_array().ok_or("missing writes")?;
-    if check["kind"] == "hook_state"
-        && writes
+    let primitive = matches!(kind, "number" | "bigint" | "string" | "boolean");
+    let nullable = state.get("initial_empty").is_some();
+    let globals = policy["standard_globals"] == true
+        && !writes
             .iter()
-            .any(|w| w["operation"] == "escape" && w["output"] == "unknown")
+            .any(|w| w["output"] == "unknown" && w["shadowed_guard"] == true);
+    if check["kind"] == "hook_state"
+        && (nullable
+            || !primitive
+            || writes
+                .iter()
+                .any(|w| w["output"] == "unknown" && w["operation"] != "dispatch"))
     {
         return setters(check, text, globals, kind, writes);
     }
-    if state.get("initial_empty").is_some()
-        || !matches!(kind, "number" | "bigint" | "string" | "boolean")
-    {
+    let Some(assert) = assertion(kind, globals, policy["browser_globals"] == true) else {
         return Ok(vec![]);
-    }
+    };
+    let pair = writes
+        .iter()
+        .any(|w| w["operation"] == "pattern" && w["output"] == "unknown");
     let mut pending = vec![];
     for t in writes {
         if t["output"] != "unknown" {
@@ -147,22 +182,34 @@ fn edits(check: &Json, text: &str, globals: bool) -> Result<Vec<Edit>, String> {
         }
         match t["operation"].as_str() {
             Some("=" | "dispatch") => (),
-            Some("+=") if matches!(kind, "number" | "bigint") => (),
+            Some("+=") if kind == "number" || !nullable && kind == "bigint" => (),
+            Some("pattern") if primitive && policy["standard_collections"] == true => (),
             _ => return Ok(vec![]),
         }
         if t.get("input_span").is_none() {
             return Ok(vec![]);
         }
+        let (mode, prefix) = if t["operation"] == "pattern" {
+            (
+                Mode::Pair,
+                format!("(([a,b])=>[{assert}(a),{assert}(b)])(("),
+            )
+        } else {
+            let mode = if nullable || !primitive || pair {
+                Mode::Assignment
+            } else {
+                Mode::Input
+            };
+            (mode, format!("{assert}(("))
+        };
         pending.push(Edit {
             range: span(&t["input_span"])?,
             suffix: "))".into(),
-            mode: Mode::Input,
+            mode,
             shared: vec![],
             site: span(&check["span"])?,
             write: span(&t["span"])?,
-            prefix: format!(
-                "((v)=>{{if(typeof v!==\"{kind}\")throw \"Parity expected {kind}\";return v}})(("
-            ),
+            prefix,
             kind: kind.to_owned(),
         });
     }
@@ -201,7 +248,7 @@ fn shift([start, end]: Span, changes: &[Edit]) -> Span {
 fn rewrite(
     snapshot: &mut Snapshot,
     modules: &Json,
-    globals: bool,
+    policy: &Json,
 ) -> Result<BTreeMap<String, Vec<Edit>>, String> {
     let mut plan = BTreeMap::new();
     let mut remaining = 4096_usize;
@@ -212,7 +259,7 @@ fn rewrite(
         };
         let mut changes = vec![];
         for check in module["checks"].as_array().ok_or("missing checks")? {
-            let group = edits(check, text, globals)?;
+            let group = edits(check, text, policy)?;
             remaining = remaining
                 .checked_sub(group.len())
                 .ok_or("guard limit exceeded")?;
@@ -223,15 +270,22 @@ fn rewrite(
         }
         changes.sort_unstable_by_key(|e| e.range);
         changes.dedup_by(|next, first| {
-            if first.mode != Mode::Receiver
-                || next.mode != Mode::Receiver
+            if !matches!(first.mode, Mode::Receiver | Mode::Pair)
+                || next.mode != first.mode
                 || next.range != first.range
+                || next.prefix != first.prefix
             {
                 return false;
             }
             first.shared.push((next.site, next.write));
             true
         });
+        if changes
+            .iter()
+            .any(|e| e.mode == Mode::Pair && e.shared.len() != 1)
+        {
+            continue;
+        }
         let candidate = apply(text, &changes)?;
         if candidate.len() > 65536 {
             return Err("guarded module exceeds 64 KiB".into());
@@ -378,7 +432,7 @@ pub(super) fn plan(
     mut emitted: Snapshot,
     report: &mut Json,
     options: compiled::Options,
-    runtime: ApplicationRuntime<'_>,
+    runtime: ApplicationLinks<'_>,
 ) -> Result<(), String> {
     let status = report["status"].take();
     report["status"] = if status == "VIOLATED" {
@@ -387,11 +441,7 @@ pub(super) fn plan(
         json!("INCONCLUSIVE")
     };
     let original = &report["project"]["modules"];
-    let changes = rewrite(
-        &mut emitted,
-        original,
-        report["policy"]["standard_globals"] == true,
-    )?;
+    let changes = rewrite(&mut emitted, original, &report["policy"])?;
     let project = compiled::inspect(
         tree,
         &emitted,
@@ -424,10 +474,15 @@ pub(super) fn plan(
             let edit = evidence.last_mut().ok_or("missing guard edit")?;
             match e.mode {
                 Mode::Setter => edit["mode"] = json!("setter"),
-                Mode::Receiver => {
-                    edit["mode"] = json!("receiver");
+                Mode::Receiver | Mode::Pair => {
+                    edit["mode"] = json!(if e.mode == Mode::Receiver {
+                        "receiver"
+                    } else {
+                        "pair"
+                    });
                     edit["shared"] = json!(e.shared);
                 }
+                Mode::Assignment => edit["mode"] = json!("assignment"),
                 Mode::Input => (),
             }
         }
@@ -439,7 +494,7 @@ pub(super) fn plan(
         return Err("guarded module inventory changed".into());
     }
     report["state_guards"] = json!({"scope":"GUARDED_CANDIDATE_ONLY","candidate_sha256":identity(&emitted),"sites":count,"writes":total,"modules":modules,
-        "effect":"Input guards may reject valid values or updaters. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. Receiver guards require an array and materialize a fresh copy. They can change iteration, holes, allocation and error behavior. No equivalence or original-site credit."});
+        "effect":"Input and assignment guards may reject valid values or updaters. Pair guards check both values before either write. Brand checks may allocate, throw, run species constructors and attach Promise handlers that change rejection handling. Structured array and record assignments copy their payload and can change identity, prototypes and iteration. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. Receiver guards require an array and materialize a fresh copy. They can change iteration, holes, allocation and error behavior. No equivalence or original-site credit."});
     report["status"] = status;
     Ok(())
 }

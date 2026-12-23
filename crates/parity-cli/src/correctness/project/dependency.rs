@@ -85,3 +85,39 @@ pub(super) fn runtime_policy(report: &mut Json) {
     report["limitations"].as_array_mut().expect("array").push(json!("Checks registration only. No claim about subsequent function invocation, cache keys, cache lifetime, server rendering or actual bundler selection."));
     report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Audited production manifest and wrapper hashes, CommonJS export identity, Oxc binding and eager body analysis"));
 }
+
+pub(super) fn interfaces(
+    combined: bool,
+    rest: &mut &[String],
+) -> Result<Vec<parity_core::EsmInterface>, String> {
+    let mut inputs = vec![];
+    while combined
+        && let [flag, path, subpath, tail @ ..] = *rest
+        && flag == "--esm-interface"
+    {
+        if inputs.len() >= 16
+            || path.starts_with("--")
+            || path.is_empty()
+            || subpath.starts_with("--")
+        {
+            return Err("expected up to 16 ESM interface roots and subpaths".into());
+        }
+        let root = Path::new(path).canonicalize().map_err(|e| e.to_string())?;
+        let manifest = read(&root, "package.json")?;
+        inputs.push(parity_core::EsmInterface::inspect(
+            &manifest,
+            subpath,
+            |file| read(&root, file),
+        )?);
+        *rest = tail;
+    }
+    Ok(inputs)
+}
+
+pub(super) fn interface_policy(report: &mut Json) {
+    report["policy"]["esm_interfaces"] = json!(true);
+    report["assumptions"].as_array_mut().expect("array").push(json!("Exact ESM package snapshots and subpath bindings under import conditions, with stable initialized exports, no loader remapping or concurrent mutation. Standard client React.forwardRef and React.memo and unchanged wrapper identities and render functions."));
+    report["limitations"].as_array_mut().expect("array").push(json!("ESM namespace evidence covers explicit export chains and plain parameter binding only. It does not establish package initialization, unvisited imports, rendering, effects or provenance."));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Supplied package bytes, ESM namespace resolution and Oxc component declaration analysis"));
+    report["resource_budget"]["esm_interfaces"] = json!({"subpaths":16,"modules_per_subpath":128,"bytes_per_subpath":4_194_304,"module_bytes":65536,"forwarding_depth":8});
+}

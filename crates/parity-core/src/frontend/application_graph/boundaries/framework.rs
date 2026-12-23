@@ -21,6 +21,7 @@ pub(super) struct Profile {
     pub closed_jsx: bool,
     pub standard_collections: bool,
     pub next: bool,
+    pub node_builtins: bool,
     pub react_dom: bool,
 }
 
@@ -48,6 +49,7 @@ impl Profile {
             closed_jsx: false,
             standard_collections: false,
             react_dom: react && deps["react-dom"] == "19.3.1" && package["name"] != "react-dom",
+            node_builtins: false,
             next: react && deps["next"] == "16.5.0" && package["name"] != "next",
         })
     }
@@ -71,6 +73,9 @@ impl Profile {
     fn interface(self, edge: &Edge) -> Option<&'static str> {
         if edge.kind != "import" || edge.target.is_some() || edge.names.is_empty() {
             return None;
+        }
+        if self.node_builtins && edge.names.iter().all(|n| node_export(&edge.specifier, n)) {
+            return Some("node_builtin_export");
         }
         match edge.specifier.as_str() {
             "react" if self.react && edge.names.iter().all(|s| react_export(s)) => {
@@ -311,4 +316,83 @@ pub(super) fn overlaps(k: &str) -> bool {
     ]
     .iter()
     .any(|s| s.starts_with(k))
+}
+
+fn node_export(spec: &str, name: &str) -> bool {
+    match spec {
+        "node:path" => matches!(
+            name,
+            "basename"
+                | "dirname"
+                | "extname"
+                | "join"
+                | "resolve"
+                | "relative"
+                | "normalize"
+                | "parse"
+                | "format"
+                | "isAbsolute"
+                | "sep"
+                | "delimiter"
+        ),
+        "node:url" => matches!(
+            name,
+            "URL"
+                | "URLSearchParams"
+                | "fileURLToPath"
+                | "pathToFileURL"
+                | "domainToASCII"
+                | "domainToUnicode"
+        ),
+        "node:net" => matches!(
+            name,
+            "BlockList" | "isIPv4" | "isIPv6" | "isIP" | "createConnection" | "createServer"
+        ),
+        "node:http" | "node:https" => matches!(
+            name,
+            "createServer" | "request" | "get" | "Agent" | "Server"
+        ),
+        "node:dns/promises" => matches!(name, "lookup" | "resolve" | "reverse"),
+        "node:string_decoder" => name == "StringDecoder",
+        "node:crypto" => matches!(
+            name,
+            "randomBytes" | "createHash" | "randomUUID" | "randomInt" | "timingSafeEqual"
+        ),
+        "node:child_process" => matches!(name, "execFileSync" | "spawnSync" | "execFile" | "spawn"),
+        "node:os" => matches!(name, "tmpdir" | "homedir" | "platform" | "arch" | "cpus"),
+        "node:module" => matches!(
+            name,
+            "createRequire" | "stripTypeScriptTypes" | "isBuiltin" | "builtinModules"
+        ),
+        "node:fs" => matches!(
+            name,
+            "mkdirSync"
+                | "readFileSync"
+                | "writeFileSync"
+                | "appendFileSync"
+                | "mkdtempSync"
+                | "renameSync"
+                | "rmSync"
+                | "existsSync"
+                | "statSync"
+                | "readdirSync"
+                | "copyFileSync"
+                | "cpSync"
+        ),
+        "node:fs/promises" => matches!(
+            name,
+            "copyFile"
+                | "readFile"
+                | "cp"
+                | "mkdir"
+                | "writeFile"
+                | "rm"
+                | "readdir"
+                | "stat"
+                | "rename"
+                | "mkdtemp"
+                | "appendFile"
+        ),
+        _ => false,
+    }
 }
