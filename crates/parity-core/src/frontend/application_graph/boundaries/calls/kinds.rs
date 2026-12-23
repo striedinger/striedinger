@@ -468,6 +468,20 @@ impl Evaluation<'_> {
             child.args.push(self.eval(path, arg, frame, depth + 1)?);
         }
         let ty = self.join(provider, &summary.exits, &child, depth)?;
+        if awaited
+            && ty == "array"
+            && self.sites.modules[provider]
+                .profile
+                .is_some_and(|p| p.standard_collections && p.standard_globals)
+            && summary.exits.iter().all(|exit| match exit {
+                Term::FreshArray => true,
+                Term::Method(m) => matches!(m.name.as_str(), "map" | "filter" | "slice"),
+                _ => false,
+            })
+            && self.record(provider, span, "fresh_array")?
+        {
+            return Ok("array");
+        }
         Ok(if awaited { Self::fulfilled(ty) } else { ty })
     }
 
@@ -513,6 +527,24 @@ impl Evaluation<'_> {
         })
     }
 
+    fn present(
+        &mut self,
+        path: &str,
+        span: Range,
+        slot: u32,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if let Some(lookup) = self.sites.modules[path].origins.selected.get(&slot)
+            && self.record(path, span, "guard")?
+            && self.record(path, *lookup, "finite_lookup")?
+        {
+            Ok("string")
+        } else {
+            self.reference(path, slot, frame, depth)
+        }
+    }
+
     fn eval(
         &mut self,
         path: &str,
@@ -531,6 +563,7 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::FreshArray => Ok("array"),
             Term::Incoming(span) => self.incoming(path, *span),
             Term::Exits(span, exits) => {
                 if self.record(path, *span, "return")? {
@@ -562,6 +595,17 @@ impl Evaluation<'_> {
             Term::Call(slot, _) | Term::Initializer(slot) | Term::Action(slot) => {
                 self.invoke(path, *slot, term, frame, depth, false)
             }
+            Term::MediaSequence(span) => Ok(
+                if module.profile.is_some_and(|p| {
+                    p.browser_globals && p.standard_collections && p.standard_globals
+                }) && self.record(path, *span, "media_sequence")?
+                {
+                    "array"
+                } else {
+                    UNKNOWN
+                },
+            ),
+            Term::Present(span, slot) => self.present(path, *span, *slot, frame, depth),
             Term::Await(inner) => {
                 if let Term::Call(slot, _) = inner.as_ref() {
                     self.invoke(path, *slot, inner, frame, depth, true)

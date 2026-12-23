@@ -12,9 +12,9 @@ use std::collections::BTreeSet;
 
 pub(super) mod callback;
 pub(super) mod closed;
-mod collection;
+pub(super) mod collection;
 mod host;
-mod mapped;
+pub(super) mod mapped;
 mod namespace;
 mod projection;
 mod residual;
@@ -51,6 +51,8 @@ pub(in crate::frontend::application_graph::boundaries) struct Write {
     selection: Option<collection::Selection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     matched_row: Option<search::Evidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    array_input: Option<Range>,
 }
 
 #[derive(Clone, Serialize)]
@@ -86,6 +88,7 @@ pub(super) struct Effects {
     builders: BTreeMap<Range, BTreeMap<Input, u32>>,
     producers: BTreeMap<u32, collection::Rows>,
     arrays: BTreeMap<Range, BTreeMap<Input, collection::Rows>>,
+    choices: BTreeMap<Range, BTreeMap<Input, BTreeMap<String, BTreeSet<String>>>>,
     pub(super) arguments: BTreeSet<u32>,
     pub(super) dynamic: bool,
     react_events: bool,
@@ -230,6 +233,16 @@ impl Effects {
         span: Range,
     ) {
         self.record_input(sem, expr, slot, &input, span);
+        if self.closed
+            && self.collections
+            && matches!(input, Input::Prop(_))
+            && let Some(choices) = mapped::choices(sem, expr, self)
+        {
+            self.choices
+                .entry(span)
+                .or_default()
+                .insert(input.clone(), choices);
+        }
         if let Some(rows) = mapped::fresh(self, sem, expr).and_then(|e| self.rows(sem, e)) {
             self.arrays
                 .entry(span)
@@ -530,6 +543,7 @@ impl<'a> Walk<'a> {
         let mut argument = None;
         let mut selection = None;
         let mut matched_row = None;
+        let mut pending = None;
         match self.sites.modules[path].effects.uses.get(&reference) {
             Some(Use::Rest(decl, host)) => {
                 if let Some((last, prior)) = self.via.split_last()
@@ -553,7 +567,9 @@ impl<'a> Walk<'a> {
                 if let Some((ty, evidence)) = self.select(path, *item, key)? {
                     output = ty;
                     selection = Some(evidence);
-                } else if let Some(evidence) = self.matched(path, reference, *item, key)? {
+                } else if let Some(evidence) =
+                    self.matched(path, reference, *item, key, &mut pending)?
+                {
                     output = "string";
                     matched_row = Some(evidence);
                 }
@@ -596,6 +612,7 @@ impl<'a> Walk<'a> {
             argument,
             selection,
             matched_row,
+            array_input: pending.filter(|_| output == "unknown"),
         });
         Ok(())
     }
@@ -627,5 +644,64 @@ impl Sites {
             return Ok(vec![]);
         }
         Ok(walk.writes)
+    }
+}
+
+impl Sites {
+    pub(super) fn literal_choice(
+        &self,
+        path: &str,
+        reference: Range,
+        index: &Index,
+        budget: &mut usize,
+    ) -> Result<Option<BTreeSet<String>>, String> {
+        let caller = &self.modules[path].effects;
+        if !caller.react_events || caller.dynamic {
+            return Ok(None);
+        }
+        let Some(Use::Send(target, Input::Prop(prop), call)) = caller.uses.get(&reference) else {
+            return Ok(None);
+        };
+        let Some((owner, id)) = self.locate(path, *target, index, budget)? else {
+            return Ok(None);
+        };
+        let module = &self.modules[owner];
+        let effects = &module.effects;
+        let Some([at]) = effects
+            .inputs
+            .get(&id)
+            .and_then(|m| m.get(&Input::Prop(prop.clone())))
+            .map(Vec::as_slice)
+        else {
+            return Ok(None);
+        };
+        let Some(Use::Field(item, key)) = effects.uses.get(at) else {
+            return Ok(None);
+        };
+        let Some((decl, input)) = effects
+            .iterations
+            .source(*item)
+            .and_then(|s| effects.formals.get(&s))
+        else {
+            return Ok(None);
+        };
+        if module.functions.get(&id).is_none_or(|f| f.0 != *decl) {
+            return Ok(None);
+        }
+        let Some(rows) = caller.arrays.get(call).and_then(|m| m.get(input)) else {
+            return Ok(None);
+        };
+        if !matches!(
+            effects.iterations.select(*item, key, input, rows),
+            Some(("string", _))
+        ) {
+            return Ok(None);
+        }
+        Ok(caller
+            .choices
+            .get(call)
+            .and_then(|m| m.get(input))
+            .and_then(|choice| choice.get(key))
+            .cloned())
     }
 }

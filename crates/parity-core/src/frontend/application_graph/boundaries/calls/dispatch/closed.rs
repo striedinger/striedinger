@@ -69,7 +69,11 @@ pub(in super::super) fn iterates(method: &str) -> bool {
 }
 
 impl Bindings {
-    pub(super) fn observer(&self, sem: &Semantic<'_>, node: oxc_syntax::node::NodeId) -> bool {
+    pub(in super::super) fn observer(
+        &self,
+        sem: &Semantic<'_>,
+        node: oxc_syntax::node::NodeId,
+    ) -> bool {
         let nodes = sem.nodes();
         if let AstKind::ForOfStatement(f) = nodes.parent_kind(node)
             && !f.r#await

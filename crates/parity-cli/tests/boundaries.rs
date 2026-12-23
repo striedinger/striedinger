@@ -3355,3 +3355,212 @@ fn matched_row_checks_every_builder_exit_and_append() {
         assert_eq!(row["status"], status, "{body} {row}");
     }
 }
+
+const ORIGIN_POLICY: [&str; 6] = [
+    "--application",
+    "--react-events",
+    "--standard-globals",
+    "--standard-collections",
+    "--browser-globals",
+    "--closed-collections",
+];
+
+fn origin_report(input: &str, policy: &[&str]) -> Value {
+    let dir = tree(&[("app/package.json", PINS), ("app/page.tsx", input)]);
+    run(dir.path(), policy, 2)
+}
+
+const MENU: &str = r"
+    import {useState} from 'react';
+    function Menu({items,send}){
+        return <select onChange={event=>{
+            const selected=items.find(row=>row.code===event.currentTarget.value);
+            if(selected)send(selected.code);
+        }}/>;
+    }";
+
+#[test]
+fn array_origins_follow_closed_history_and_require_all_updates() {
+    let page = format!(
+        "{MENU}{}",
+        r"
+        export function Page({item}){
+            const [history,setHistory]=useState([]);
+            const [,save]=useState('');
+            function append(){setHistory(prev=>[...prev,{items:[item]}].slice(-4))}
+            function undo(){setHistory(history.slice(0,-1))}
+            const current=history.at(-1)??{items:[]};
+            return <Menu items={current.items.map(x=>({code:x.key}))} send={save}/>;
+        }"
+    );
+    let report = origin_report(&page, &ORIGIN_POLICY);
+    let row = checks(&report, "hook_state")[1];
+    assert_eq!(row["status"], "MODEL_CHECKED", "{row}");
+    let evidence = &row["state"]["transitions"][0]["dispatch"][0]["matched_row"];
+    assert_eq!(evidence["sources"][1][2], "history");
+    for (old, new) in [
+        ("{items:[item]}", "item"),
+        ("{items:[item]}", "{get items(){return [item]}}"),
+        ("history.slice(0,-1)", "arbitrary"),
+        ("...prev", "...previous"),
+        ("...prev", "...escape(prev)"),
+        ("const current", "leak(history);const current"),
+        ("return <Menu", "leak(current);return <Menu"),
+        ("{items:[]}", "{items:other}"),
+    ] {
+        let result = origin_report(&page.replace(old, new), &ORIGIN_POLICY);
+        let row = checks(&result, "hook_state")[1];
+        assert_eq!(row["status"], "UNSUPPORTED", "{new} {row}");
+    }
+}
+
+#[test]
+fn array_origins_check_the_media_api_await_and_returned_record() {
+    let page = format!(
+        "{MENU}{}",
+        r"
+        async function read(){
+            if(!enabled)return [];
+            const devices=await navigator.mediaDevices.enumerateDevices();
+            return devices.filter(x=>x.id);
+        }
+        function useList(){
+            const [items,set]=useState([]);
+            async function update(){set(await read())}
+            return {items,update};
+        }
+        function Forward({items,send}){
+            return <Menu items={items.map(x=>({code:x.id}))} send={send}/>;
+        }
+        export function Page(){
+            const [,save]=useState('');
+            const data=useList();
+            data.update();
+            return <Forward items={data.items} send={save}/>;
+        }"
+    );
+    let report = origin_report(&page, &ORIGIN_POLICY);
+    let hooks = checks(&report, "hook_state");
+    assert!(
+        hooks.iter().all(|c| c["status"] == "MODEL_CHECKED"),
+        "{hooks:?}"
+    );
+    assert!(
+        hooks[0]["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["rule"] == "media_sequence")
+    );
+    let mut policy = ORIGIN_POLICY.to_vec();
+    policy.remove(4);
+    let disabled = origin_report(&page, &policy);
+    assert!(
+        checks(&disabled, "hook_state")
+            .iter()
+            .all(|c| c["status"] == "UNSUPPORTED")
+    );
+    for (old, new) in [
+        ("read(){", "read(navigator){"),
+        ("devices=await", "devices="),
+        ("enumerateDevices", "getUserMedia"),
+        ("return [];", "return arbitrary;"),
+        ("return [];", "{const a=[];a.then=unsafe;return a}"),
+        (
+            "return {items,update}",
+            "return {get items(){return other},update}",
+        ),
+        ("data.update();", "leak(data);"),
+        ("return {items,update}", "leak(items);return {items,update}"),
+        ("update(){", "update(){this.items=opaque;"),
+        ("data.update();", "data.items=opaque;"),
+    ] {
+        let result = origin_report(&page.replace(old, new), &ORIGIN_POLICY);
+        let hook = checks(&result, "hook_state")[1];
+        assert_eq!(hook["status"], "UNSUPPORTED", "{new} {hook}");
+    }
+}
+
+#[test]
+fn array_origins_need_literal_key_closure_and_successful_search() {
+    let page = format!(
+        "{MENU}{}",
+        r"
+        const groups={a:['x'],b:['y']};
+        async function load(){
+            const key=enabled?'a':'b';
+            const code=groups[key].find(x=>ok(x))??'x';
+            return {key,code}
+        }
+        export function Page(){
+            const [key,change]=useState('a');
+            const [,save]=useState('');
+            async function start(){
+                const result=await load();
+                change(result.key);save(result.code)
+            }
+            const options=groups[key].filter(x=>ok(x));
+            return <><Menu items={['a','b'].map(x=>({code:x}))} send={k=>{
+                change(k);
+                const first=groups[k].find(x=>ok(x));
+                if(first)save(first)
+            }}/>
+            <Menu items={options.map(x=>({code:x}))} send={save}/></>;
+        }"
+    );
+    let report = origin_report(&page, &ORIGIN_POLICY);
+    let hooks = checks(&report, "hook_state");
+    assert!(
+        hooks.iter().all(|c| c["status"] == "MODEL_CHECKED"),
+        "{hooks:?}"
+    );
+    for (old, new) in [
+        ("b:['y']", "b:[1]"),
+        ("b:['y']", "b:[,'y']"),
+        ("useState('a')", "useState('z')"),
+        ("change(k);", "change('missing');"),
+        ("if(first)", "if(!first)"),
+        ("['a','b']", "['a','toString']"),
+        ("code:x}))} send={k", "code:unknown}))} send={k"),
+        ("return {key,code}", "return {key,code,then:untrusted}"),
+        ("return {key,code}", "if(bad)return other;return {key,code}"),
+        ("const options=", "escape(groups);const options="),
+        ("const options=", "groups.b[0]=null;const options="),
+        ("groups[k].find(x=>", "groups[k].find((x,i,all)=>"),
+        ("groups[key].filter", "groups[untyped].filter"),
+    ] {
+        let result = origin_report(&page.replace(old, new), &ORIGIN_POLICY);
+        let row = checks(&result, "hook_state")[1];
+        assert_eq!(row["status"], "UNSUPPORTED", "{new} {row}");
+    }
+}
+
+#[test]
+fn array_origins_share_one_guard_without_crediting_the_original() {
+    let page = format!(
+        "{MENU}{}",
+        r"
+        export function Page({data}){
+            const [,a]=useState('');
+            const [,b]=useState('');
+            const choices=data.items.map(x=>({code:x.id}));
+            return <><Menu items={choices} send={a}/><Menu items={[{code:'all'},...choices]} send={b}/></>;
+        }"
+    );
+    let mut policy = ORIGIN_POLICY.to_vec();
+    policy.push("--plan-state-guards");
+    let report = origin_report(&page, &policy);
+    let plan = &report["state_guards"];
+    assert_eq!(plan["sites"], 2);
+    assert_eq!(plan["writes"], 1);
+    let edit = &plan["modules"]["page.js"]["edits"][0];
+    assert_eq!(edit["mode"], "receiver");
+    assert_eq!(edit["shared"].as_array().unwrap().len(), 1);
+    for hook in checks(&report, "hook_state") {
+        assert_eq!(hook["status"], "UNSUPPORTED");
+        assert_eq!(
+            hook["state"]["transitions"][0]["dispatch"][0]["array_input"],
+            edit["input"]
+        );
+    }
+}

@@ -13,10 +13,17 @@ use oxc_span::GetSpan;
 
 pub(super) type Keys = BTreeSet<String>;
 
+pub(super) enum Receiver {
+    Local(u32, Range),
+    Field(u32, String, Range),
+    Fresh(Range),
+}
+
 pub(super) struct Rows {
     pub span: Range,
     pub common: Keys,
-    pub receivers: Vec<u32>,
+    pub receivers: Vec<Receiver>,
+    pub can_guard: bool,
     pub rule: &'static str,
 }
 
@@ -55,7 +62,29 @@ impl Rows {
         let f = map.arguments[0].as_expression()?;
         mapped::params(f, effects)?;
         self.add(mapped::result(f)?)?;
-        self.receivers.push(read(sem.scoping(), receiver)?);
+        let span = bytes(receiver.span());
+        let scope = sem.nodes().get_node(map.node_id.get()).scope_id();
+        self.can_guard &= sem.scoping().find_binding(scope, "Array".into()).is_none();
+        self.receivers.push(match receiver {
+            Expression::ArrayExpression(a)
+                if !a
+                    .elements
+                    .iter()
+                    .any(|v| matches!(v, ArrayExpressionElement::Elision(_))) =>
+            {
+                Receiver::Fresh(span)
+            }
+            Expression::StaticMemberExpression(m)
+                if !m.optional && m.property.name.len() <= 256 =>
+            {
+                Receiver::Field(
+                    read(sem.scoping(), &m.object)?,
+                    m.property.name.to_string(),
+                    span,
+                )
+            }
+            _ => Receiver::Local(read(sem.scoping(), receiver)?, span),
+        });
         Some(())
     }
 
@@ -64,6 +93,7 @@ impl Rows {
             span: bytes(e.span()),
             common: Keys::new(),
             receivers: vec![],
+            can_guard: true,
             rule: "literal",
         };
         match e.without_parentheses() {
@@ -109,6 +139,8 @@ fn reads(sem: &Semantic<'_>, call: &CallExpression<'_>, effects: &Effects) -> Op
 
 pub(super) enum Origin {
     Local(u32),
+    Extended(u32, Keys),
+    Field(u32, String),
     Fresh(Rows),
     Builder(u32, Keys),
 }
@@ -117,6 +149,15 @@ impl Origin {
     pub fn lower(sem: &Semantic<'_>, e: &Expression<'_>, effects: &Effects) -> Option<Self> {
         if let Some(slot) = read(sem.scoping(), e) {
             return Some(Self::Local(slot));
+        }
+        if let Expression::StaticMemberExpression(m) = e.without_parentheses()
+            && !m.optional
+            && m.property.name.len() <= 256
+        {
+            return Some(Self::Field(
+                read(sem.scoping(), &m.object)?,
+                m.property.name.to_string(),
+            ));
         }
         if let Expression::CallExpression(c) = e.without_parentheses()
             && let Some(Expression::CallExpression(b)) = mapped::callee(sem, c, "filter")
@@ -132,6 +173,24 @@ impl Origin {
             && let Some(slot) = read(sem.scoping(), &c.callee)
         {
             return Some(Self::Builder(slot, Keys::new()));
+        }
+        if let Expression::ArrayExpression(a) = e.without_parentheses()
+            && (2..=64).contains(&a.elements.len())
+            && let Some((ArrayExpressionElement::SpreadElement(spread), prefix)) =
+                a.elements.split_last()
+            && let Some(slot) = read(sem.scoping(), &spread.argument)
+        {
+            let mut literals = Rows {
+                span: bytes(a.span),
+                common: Keys::new(),
+                receivers: vec![],
+                can_guard: true,
+                rule: "literal",
+            };
+            for item in prefix {
+                literals.add(item.as_expression()?)?;
+            }
+            return Some(Self::Extended(slot, literals.common));
         }
         Rows::lower(sem, e, effects).map(Self::Fresh)
     }

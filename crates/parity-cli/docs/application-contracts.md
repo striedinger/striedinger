@@ -509,6 +509,40 @@ Inspect `state.transitions[].dispatch[].matched_row` when this rule supplies the
 
 This result only constrains completed writes. It leaves the possible choices, the validity of each identifier, handler termination and the reachability of a match open. Lean checks the resulting state tables. The event, alias and control-flow analyses remain trusted Rust code.
 
+### Where the array comes from
+
+A call to `rows.map(...)` does not imply that `rows` is an array. A worker message can contain an object with a different method. A TypeScript interface, a matching request ID and a success flag leave that question open. Inspect the [origin rules](../../parity-core/src/frontend/application_graph/boundaries/calls/origins.rs) with the following profile on an application that pins the supported React runtime.
+
+```sh
+parity verify --root apps/web --application --react-events --standard-globals --standard-collections --browser-globals --closed-collections --plan-state-guards
+```
+
+The checker uses a fresh literal directly. Under the standard global and collection assumptions and closed collection policy, it can also follow these paths.
+
+- **History.** For `const current = history.at(-1) ?? { items: [] }`, a read of `current.items.map(...)` requires an array field in the fallback and every admitted snapshot. The seed may be empty. A direct setter may append a fresh snapshot via `prev => [...prev, {items: [item]}].slice(-4)` or take a slice for undo. Parity checks every setter use and every reference to the history, updater parameter and selected record. An opaque append or an escaped history breaks the argument. The invariant holds for any number of accepted updates. It imposes no domain on the elements of `items`.
+- **Returned records.** A direct call to a resolved function declaration can expose a field of its final plain record. The checker requires one return, no own `then`, named data fields and restricted uses of the result. A returned array field needs a fresh literal or a single reference to an independently established array. A method called on the record must resolve to a stable declaration that does not use `this`.
+- **Finite keys.** Given `const groups = {a: ['x'], b: ['y']}`, the checker requires a closed table of dense string literals and evidence that each key belongs to the table. For state this includes the seed and every setter call. Keys can come from literal alternatives, a returned field, or a checked JSX callback over a finite literal list. An unknown key could select an inherited property. A `find` result needs a presence check or a supported fallback to establish a string. A `filter` result supplies an array. The limits include 32 keys, 64 elements per list and 16 setter uses.
+- **Asynchronous data.** With the additional browser profile, a fulfilled [enumerateDevices](https://w3c.github.io/mediacapture-main/#dom-mediadevices-enumeratedevices) call on unshadowed `navigator.mediaDevices` supplies an ordinary [sequence array](https://webidl.spec.whatwg.org/#es-sequence). This says nothing about permissions, fulfillment, order or individual device fields. Awaited array helpers must produce fresh arrays on every modeled normal exit, including standard array `filter`, `slice` and `map` results. [Promise resolution](https://tc39.es/ecma262/#sec-promise-resolve-functions) can adopt a thenable. These rules assume unmodified Promise machinery and ordinary array and object prototypes with no inherited `then`, including across suspension. An aliased array with its own `then` cannot use the fresh result rule.
+
+In `matched_row.sources`, `history` marks the selection and `snapshot` marks a seed or update. `record` names the producing declaration and `array_field` the source of the field. `finite_lookup` records the checked access. `fresh` locates a literal receiver. Related state sources include `record_return`, `finite_lookup`, `media_sequence` and `fresh_array`. These are trusted compiler analyses. Lean checks their extracted transition tables.
+
+### Check a receiver in a separate candidate
+
+If one unresolved mapped receiver blocks an otherwise supported selector, `dispatch[].array_input` can identify the receiver in emitted JavaScript. With standard globals and an unshadowed `Array`, the planner can replace that expression with a checked copy. For example, `table.columns.map(...)` becomes a map over the following expression.
+
+```js
+[
+  ...((v) => {
+    if (!Array.isArray(v)) throw "Parity expected array";
+    return v;
+  })(table.columns),
+];
+```
+
+The receiver is evaluated once. Copying prevents an own `map` override from choosing the callback result. It also allocates, fills holes, may invoke getters, proxies or a custom iterator, and may throw. A non-array is explicitly rejected. This is a proposed change to review. It does not validate worker messages or prove equivalent behavior.
+
+An edit with `mode: "receiver"` has `kind: "array"` and a `shared` list of additional `[site, write]` range pairs. A single edit can cover several setters. `state_guards.writes` counts distinct edits and `sites` counts rechecked sites. Each site retains its original `result_of` obligation and has a separate candidate check with a fresh receiver witness at the shifted range. The planner reanalyzes the emitted project in memory. It never edits the source or upgrades the original verdict.
+
 ### How collection reads are checked
 
 For the direct literal rule the caller must supply a fresh dense array literal of 1 to 64 fresh record literals with up to 16 plain fields each. Each field read must be an own data property of every row. All values of the selected field must share a known kind. Parity uses the standard [ECMAScript array operations](https://tc39.es/ecma262/#sec-array.prototype.map) under the reported unmodified-prototype assumption. It inspects all uses of the collection and element bindings, including captures. Supported uses include read-only length, inline single-parameter callbacks to `map`, `find` and `findIndex`, and a stable local holding the result of `find`. A missing match may throw on an unguarded access. The state check only concerns completed writes.
@@ -554,7 +588,7 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v13` in CI. The schema also reads v1 through v12 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v14` in CI. The schema also reads v1 through v13 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 

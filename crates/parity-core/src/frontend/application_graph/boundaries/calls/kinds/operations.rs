@@ -98,6 +98,25 @@ pub(super) fn typed(
     })
 }
 
+pub(super) fn media_sequence(sem: &Semantic<'_>, value: &Expression<'_>) -> bool {
+    let Expression::CallExpression(call) = value.without_parentheses() else {
+        return false;
+    };
+    let Expression::StaticMemberExpression(method) = call.callee.without_parentheses() else {
+        return false;
+    };
+    let Expression::StaticMemberExpression(devices) = method.object.without_parentheses() else {
+        return false;
+    };
+    !call.optional
+        && call.arguments.is_empty()
+        && !method.optional
+        && !devices.optional
+        && method.property.name == "enumerateDevices"
+        && devices.property.name == "mediaDevices"
+        && unbound(sem, &devices.object) == Some("navigator")
+}
+
 pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
     let key = match c.callee.without_parentheses() {
         Expression::StaticMemberExpression(m) if !m.optional => {

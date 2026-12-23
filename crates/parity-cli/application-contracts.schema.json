@@ -35,7 +35,8 @@
         "compiled-application-contracts-v10",
         "compiled-application-contracts-v11",
         "compiled-application-contracts-v12",
-        "compiled-application-contracts-v13"
+        "compiled-application-contracts-v13",
+        "compiled-application-contracts-v14"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -463,6 +464,43 @@
                           "maxLength": 300
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "site",
+                        "write",
+                        "input",
+                        "candidate_input",
+                        "mode",
+                        "kind",
+                        "prefix",
+                        "suffix",
+                        "shared"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "site": { "$ref": "#/$defs/span" },
+                        "write": { "$ref": "#/$defs/span" },
+                        "input": { "$ref": "#/$defs/span" },
+                        "candidate_input": { "$ref": "#/$defs/span" },
+                        "mode": { "const": "receiver" },
+                        "kind": { "const": "array" },
+                        "prefix": {
+                          "const": "[...((v)=>{if(!Array.isArray(v))throw \"Parity expected array\";return v})(("
+                        },
+                        "suffix": { "const": "))]" },
+                        "shared": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": { "$ref": "#/$defs/span" }
+                          },
+                          "maxItems": 4096
+                        }
+                      }
                     }
                   ]
                 }
@@ -665,7 +703,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -755,7 +794,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -804,7 +844,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -916,7 +957,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -1258,7 +1300,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -1529,7 +1572,8 @@
                   "compiled-application-contracts-v10",
                   "compiled-application-contracts-v11",
                   "compiled-application-contracts-v12",
-                  "compiled-application-contracts-v13"
+                  "compiled-application-contracts-v13",
+                  "compiled-application-contracts-v14"
                 ]
               },
               "policy": { "required": ["dependency_startup"] }
@@ -1599,7 +1643,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           },
           "project": { "required": ["react_runtime"] }
@@ -1639,7 +1684,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -1662,7 +1708,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -1854,7 +1901,8 @@
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
                 "compiled-application-contracts-v12",
-                "compiled-application-contracts-v13"
+                "compiled-application-contracts-v13",
+                "compiled-application-contracts-v14"
               ]
             },
             "policy": {
@@ -1906,7 +1954,8 @@
               "compiled-application-contracts-v10",
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           }
         }
@@ -1941,7 +1990,8 @@
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
                 "compiled-application-contracts-v12",
-                "compiled-application-contracts-v13"
+                "compiled-application-contracts-v13",
+                "compiled-application-contracts-v14"
               ]
             }
           }
@@ -1991,7 +2041,8 @@
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
                 "compiled-application-contracts-v12",
-                "compiled-application-contracts-v13"
+                "compiled-application-contracts-v13",
+                "compiled-application-contracts-v14"
               ]
             },
             "policy": {
@@ -2045,7 +2096,8 @@
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
                 "compiled-application-contracts-v12",
-                "compiled-application-contracts-v13"
+                "compiled-application-contracts-v13",
+                "compiled-application-contracts-v14"
               ]
             },
             "policy": {
@@ -2101,7 +2153,8 @@
                 "compiled-application-contracts-v10",
                 "compiled-application-contracts-v11",
                 "compiled-application-contracts-v12",
-                "compiled-application-contracts-v13"
+                "compiled-application-contracts-v13",
+                "compiled-application-contracts-v14"
               ]
             }
           }
@@ -2159,7 +2212,8 @@
             "enum": [
               "compiled-application-contracts-v11",
               "compiled-application-contracts-v12",
-              "compiled-application-contracts-v13"
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
             ]
           },
           "proof_artifacts": { "items": { "required": ["guard_digest"] } }
@@ -2177,7 +2231,11 @@
       "if": {
         "properties": {
           "semantic_model": {
-            "enum": ["compiled-application-contracts-v12", "compiled-application-contracts-v13"]
+            "enum": [
+              "compiled-application-contracts-v12",
+              "compiled-application-contracts-v13",
+              "compiled-application-contracts-v14"
+            ]
           }
         }
       },
@@ -2247,7 +2305,9 @@
       "if": {
         "required": ["semantic_model", "policy"],
         "properties": {
-          "semantic_model": { "const": "compiled-application-contracts-v13" },
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v13", "compiled-application-contracts-v14"]
+          },
           "policy": {
             "required": ["react_events", "standard_collections", "closed_collections"],
             "properties": {
@@ -2316,6 +2376,475 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["semantic_model", "policy"],
+        "properties": {
+          "semantic_model": { "const": "compiled-application-contracts-v14" },
+          "policy": {
+            "required": ["standard_globals", "standard_collections"],
+            "properties": {
+              "standard_globals": { "const": true },
+              "standard_collections": { "const": true }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "rule": {
+                                      "not": {
+                                        "enum": [
+                                          "media_sequence",
+                                          "fresh_array",
+                                          "finite_lookup",
+                                          "record_return"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": {
+                              "state": {
+                                "properties": {
+                                  "sources": {
+                                    "items": {
+                                      "properties": {
+                                        "rule": {
+                                          "not": {
+                                            "enum": [
+                                              "media_sequence",
+                                              "fresh_array",
+                                              "finite_lookup",
+                                              "record_return"
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "edits": {
+                      "items": { "properties": { "mode": { "not": { "enum": ["receiver"] } } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["semantic_model", "policy"],
+        "properties": {
+          "semantic_model": { "const": "compiled-application-contracts-v14" },
+          "policy": {
+            "required": ["standard_globals", "standard_collections", "closed_collections"],
+            "properties": {
+              "standard_globals": { "const": true },
+              "standard_collections": { "const": true },
+              "closed_collections": { "const": true }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "rule": {
+                                      "not": { "enum": ["finite_lookup", "record_return"] }
+                                    }
+                                  }
+                                }
+                              },
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "matched_row": {
+                                            "properties": {
+                                              "sources": {
+                                                "items": {
+                                                  "prefixItems": [
+                                                    {},
+                                                    {},
+                                                    {
+                                                      "not": {
+                                                        "enum": [
+                                                          "record",
+                                                          "array_field",
+                                                          "history",
+                                                          "snapshot",
+                                                          "finite_lookup"
+                                                        ]
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": {
+                              "state": {
+                                "properties": {
+                                  "sources": {
+                                    "items": {
+                                      "properties": {
+                                        "rule": {
+                                          "not": { "enum": ["finite_lookup", "record_return"] }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "transitions": {
+                                    "items": {
+                                      "properties": {
+                                        "dispatch": {
+                                          "items": {
+                                            "properties": {
+                                              "matched_row": {
+                                                "properties": {
+                                                  "sources": {
+                                                    "items": {
+                                                      "prefixItems": [
+                                                        {},
+                                                        {},
+                                                        {
+                                                          "not": {
+                                                            "enum": [
+                                                              "record",
+                                                              "array_field",
+                                                              "history",
+                                                              "snapshot",
+                                                              "finite_lookup"
+                                                            ]
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["semantic_model", "policy"],
+        "properties": {
+          "semantic_model": { "const": "compiled-application-contracts-v14" },
+          "policy": {
+            "required": ["standard_globals", "standard_collections", "browser_globals"],
+            "properties": {
+              "standard_globals": { "const": true },
+              "standard_collections": { "const": true },
+              "browser_globals": { "const": true }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "rule": { "not": { "enum": ["media_sequence"] } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": {
+                              "state": {
+                                "properties": {
+                                  "sources": {
+                                    "items": {
+                                      "properties": {
+                                        "rule": { "not": { "enum": ["media_sequence"] } }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["semantic_model", "policy"],
+        "properties": {
+          "semantic_model": { "const": "compiled-application-contracts-v14" },
+          "policy": {
+            "required": ["closed_collections", "react_events", "standard_collections"],
+            "properties": {
+              "closed_collections": { "const": true },
+              "react_events": { "const": true },
+              "standard_collections": { "const": true }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "properties": {
+                              "transitions": {
+                                "items": {
+                                  "properties": {
+                                    "dispatch": {
+                                      "items": {
+                                        "properties": {
+                                          "matched_row": {
+                                            "properties": {
+                                              "sources": {
+                                                "items": {
+                                                  "prefixItems": [
+                                                    {},
+                                                    {},
+                                                    {
+                                                      "not": {
+                                                        "enum": [
+                                                          "fresh",
+                                                          "record",
+                                                          "array_field",
+                                                          "history",
+                                                          "snapshot",
+                                                          "finite_lookup"
+                                                        ]
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "array_input": false
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": {
+                              "state": {
+                                "properties": {
+                                  "transitions": {
+                                    "items": {
+                                      "properties": {
+                                        "dispatch": {
+                                          "items": {
+                                            "properties": {
+                                              "matched_row": {
+                                                "properties": {
+                                                  "sources": {
+                                                    "items": {
+                                                      "prefixItems": [
+                                                        {},
+                                                        {},
+                                                        {
+                                                          "not": {
+                                                            "enum": [
+                                                              "fresh",
+                                                              "record",
+                                                              "array_field",
+                                                              "history",
+                                                              "snapshot",
+                                                              "finite_lookup"
+                                                            ]
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "array_input": false
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "edits": {
+                      "items": { "properties": { "mode": { "not": { "enum": ["receiver"] } } } }
                     }
                   }
                 }
@@ -2678,14 +3207,21 @@
                       "state",
                       "shared",
                       "forward",
-                      "builder"
+                      "builder",
+                      "fresh",
+                      "record",
+                      "array_field",
+                      "history",
+                      "snapshot",
+                      "finite_lookup"
                     ]
                   }
                 ]
               }
             }
           }
-        }
+        },
+        "array_input": { "$ref": "#/$defs/span" }
       },
       "allOf": [
         { "if": { "properties": { "via": { "maxItems": 0 } } }, "then": { "required": ["event"] } },
@@ -2729,6 +3265,19 @@
               "argument": false,
               "output": { "const": "string" },
               "via": { "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": { "required": ["array_input"] },
+          "then": {
+            "properties": {
+              "event": false,
+              "selection": false,
+              "argument": false,
+              "matched_row": false,
+              "output": { "const": "unknown" },
+              "via": { "minItems": 1, "maxItems": 1 }
             }
           }
         }
@@ -2820,7 +3369,11 @@
               "prop",
               "callback",
               "handler",
-              "closed_element"
+              "closed_element",
+              "media_sequence",
+              "fresh_array",
+              "finite_lookup",
+              "record_return"
             ]
           }
         }

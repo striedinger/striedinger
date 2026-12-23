@@ -526,6 +526,7 @@ fn analyze<'a>(
                 sites.connect_props(&index, &mut budget)?;
                 if application.is_some_and(|p| p.closed_collections) {
                     sites.connect_arrays(&index, &mut budget)?;
+                    sites.connect_keys(&index, &mut budget)?;
                 }
                 sites.establish(&index, &mut budget)?;
                 let mut startup = if application.is_some() {

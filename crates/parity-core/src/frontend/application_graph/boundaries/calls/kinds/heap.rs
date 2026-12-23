@@ -288,6 +288,15 @@ impl Evaluation<'_> {
             (path, slot)
         };
         let defs = &self.sites.modules[owner].defs;
+        if let Some((provider, span, field)) =
+            self.sites
+                .record_field(owner, id, key, self.index, self.budget)?
+            && let Some(kind) = field.primitive()
+            && self.record(provider, span, "record_return")?
+            && self.record(provider, field.span, "field")?
+        {
+            return Ok(kind);
+        }
         if let Some(shapes) = defs.arguments.get(&id) {
             let mut joined = None;
             for shape in shapes {

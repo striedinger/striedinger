@@ -90,7 +90,7 @@ pub(super) struct Iterations {
     reads: BTreeMap<u32, BTreeSet<String>>,
 }
 
-fn read_only(sem: &Semantic<'_>, member: &StaticMemberExpression<'_>) -> bool {
+pub(in super::super) fn read_only(sem: &Semantic<'_>, member: &StaticMemberExpression<'_>) -> bool {
     match sem.nodes().parent_kind(member.node_id.get()) {
         AstKind::ArrowFunctionExpression(_)
         | AstKind::TemplateLiteral(_)

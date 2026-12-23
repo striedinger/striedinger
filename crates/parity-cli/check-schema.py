@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v13":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v14":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v13"
+    report["semantic_model"] = "compiled-application-contracts-v14"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -987,6 +987,37 @@ with tempfile.TemporaryDirectory() as temp:
             del obj[key]
         else:
             obj[key] = saved
+
+    page = app / "state.tsx"
+    page.write_text(page.read_text().replace("const [,set]=useState('');", """
+        const [,set]=useState('');
+        const [,other]=useState('');
+        const rows=key.map(item=>({id:item}));
+    """).replace("<Menu rows={[{id:key}]} commit={set}/>", """
+        <><Menu rows={rows} commit={set}/><Menu rows={rows} commit={other}/></>
+    """))
+    result = subprocess.run([*p.args[:-2], "--standard-globals", *p.args[-2:], "--plan-state-guards"],
+                            capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    combined.validate(report)
+    plan = report["state_guards"]["modules"]["state.js"]
+    edit, = plan["edits"]
+    if len(edit["shared"]) != 1 or len(plan["sites"]) != 2:
+        raise RuntimeError(edit)
+    hook = next(c for c in report["project"]["modules"]["state.js"]["checks"] if c["kind"] == "hook_state")
+    dispatch = hook["state"]["transitions"][0]["dispatch"][0]
+    if dispatch["array_input"] != edit["input"]:
+        raise RuntimeError(dispatch)
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v13"),
+                              (report["policy"], "standard_globals", False),
+                              (edit, "shared", [[edit["site"]]]),
+                              (edit, "suffix", "))"),
+                              (dispatch, "output", "string")]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"invalid receiver evidence accepted for {key}")
+        obj[key] = saved
 
 with tempfile.TemporaryDirectory() as temp:
     app = Path(temp) / "app"
