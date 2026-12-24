@@ -4405,10 +4405,10 @@ fn producer_cycles_require_all_initial_values_and_all_writes() {
         &["--application"],
     );
     assert_eq!(states.len(), 11);
-    for i in [0, 1, 2, 6] {
+    for i in [0, 1, 2] {
         assert_eq!(states[i]["status"], "MODEL_CHECKED", "{:?}", states[i]);
     }
-    for i in [3, 4, 5, 7, 8, 9, 10] {
+    for i in [3, 4, 5, 6, 7, 8, 9, 10] {
         assert_eq!(states[i]["status"], "UNSUPPORTED", "{:?}", states[i]);
     }
 }
