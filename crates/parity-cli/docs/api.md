@@ -61,7 +61,7 @@ Use the following order. Omit any optional switch whose assumptions cannot be es
 
 ```text
 parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
-  [--esm-interface DIR SUBPATH]... [--react-runtime DIR]
+  [--esm-interface DIR SUBPATH]... [--package-snapshot DIR] [--react-runtime DIR]
   [--react-events] [--standard-globals] [--standard-collections]
   [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections]
   [--framework-startup [--deferred-loaders]] [--require-initialization]
@@ -70,7 +70,7 @@ parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
   [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
 ```
 
-See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v15`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. All new application reports use v15. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v16`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v15 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v16, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
 
 A [matched row](application-contracts.md#check-a-selected-field-against-an-event) can supply a string write. Read `state.transitions[].dispatch[].matched_row` for the exact predicate and row sources. This evidence requires React events and both collection policies.
 

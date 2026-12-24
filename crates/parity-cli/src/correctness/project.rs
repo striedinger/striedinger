@@ -1,3 +1,4 @@
+mod catalog;
 mod certificate;
 mod compiled;
 mod dependency;
@@ -88,6 +89,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     }
     let deps = dependency::inputs(combined, &mut rest)?;
     let interfaces = dependency::interfaces(combined, &mut rest)?;
+    let catalog = catalog::option(combined, &mut rest)?;
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
@@ -137,6 +139,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             },
         };
         let project = compiled::analyze(&tree, &emitted, report, options, runtime)?;
+        let project = catalog::link(catalog, project, &tree, report)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {

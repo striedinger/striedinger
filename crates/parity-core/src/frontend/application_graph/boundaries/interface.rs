@@ -211,6 +211,9 @@ pub(super) struct Interfaces {
 }
 
 impl Interfaces {
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        self.modules.values().map(|m| m.package.as_str())
+    }
     pub fn empty(&self) -> bool {
         self.modules.is_empty()
     }

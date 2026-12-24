@@ -1,0 +1,62 @@
+{
+  "react/index.js": {
+    "names": ["useId", "useState"],
+    "files": {
+      "react/index.js": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+      "react/cjs/react.production.js": "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c"
+    }
+  },
+  "react-dom/index.js": {
+    "names": ["browser"],
+    "files": {
+      "react-dom/index.js": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+      "react-dom/cjs/react-dom.production.js": "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd"
+    }
+  },
+  "next/cache.js": {
+    "names": ["cacheLife", "cacheTag", "revalidatePath", "revalidateTag", "updateTag"],
+    "files": {
+      "next/cache.js": "98c5d3a4b2473ed96cf9e316c09974f832999b9a8ff4a5f34f579e01ef5d0e44"
+    }
+  },
+  "next/server.js": {
+    "names": [
+      "NextRequest",
+      "NextResponse",
+      "ImageResponse",
+      "userAgentFromString",
+      "userAgent",
+      "URLPattern",
+      "after",
+      "connection"
+    ],
+    "files": {
+      "next/server.js": "27af9ff1b48943de6597072ec7dc563edafbc33833f5e8f030e50459d6de862c"
+    }
+  },
+  "next/headers.js": {
+    "names": ["cookies", "headers", "draftMode"],
+    "files": {
+      "next/headers.js": "02f369940f45251aab7a8cacf678349e0bb26f99c5f32ff56d85d1e7575ac6ac"
+    }
+  },
+  "next/og.js": {
+    "names": ["ImageResponse"],
+    "files": {
+      "next/og.js": "9b3334d016b9fb469cffddb01185373a76739d7f0f806869a351b2c1c96a05ae",
+      "next/dist/server/og/image-response.js": "c729bcd074f97eada3bd3f09366431ab236c2c9c8c38851a59df9ba705259a0d"
+    }
+  },
+  "gifuct-js/lib/index.js": {
+    "names": ["decompressFrames", "decompressFrame", "parseGIF"],
+    "files": {
+      "gifuct-js/lib/index.js": "e4a0a9bf20efbd4db6fc4f9a0fac6e8343158b472f471ceec3323015692ca0e1"
+    }
+  },
+  "ssim.js/dist/index.js": {
+    "names": ["ssim", "getOptions"],
+    "files": {
+      "ssim.js/dist/index.js": "58d28447006c8369824b8d0562ea879dc9d28963f2d24982e9db984df5fea2e8"
+    }
+  }
+}

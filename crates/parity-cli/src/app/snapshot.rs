@@ -19,6 +19,7 @@ pub(crate) struct File {
     pub digest: String,
     pub source: Result<(Language, String)>,
     auxiliary: Option<String>,
+    pub(crate) link_asset: bool,
 }
 impl File {
     pub(super) fn declaration_source(&self) -> Option<ModuleSource<'_>> {
@@ -169,6 +170,11 @@ impl Snapshot {
         } else {
             None
         };
+        let link_asset = match ext {
+            Some("json") => serde_json::from_slice::<serde_json::Value>(&data).is_ok(),
+            Some("txt" | "css") => true,
+            _ => false,
+        };
         let source = match ext {
             Some("tsx" | "jsx") => Err("JSX rendering and effects are unsupported".into()),
             Some("ts" | "mts" | "mjs" | "js") if data.len() <= 65536 => language.and_then(|lang| {
@@ -182,6 +188,7 @@ impl Snapshot {
         let file = File {
             path: name.to_owned(),
             auxiliary,
+            link_asset,
             digest,
             source,
         };

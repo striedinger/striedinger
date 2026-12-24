@@ -4,6 +4,37 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Package resolution in v16
+
+Use Python 3.11+ from the monorepo root. Run `python3 crates/parity-cli/benchmarks/packages.py` to list archive filenames and registry URLs for the benchmark pins. Supply those archives in `$ARCHIVES`. The helper verifies each SHA-512 against the checked-out pnpm lockfile before extracting JavaScript and JSON into a fresh directory. It also copies the workspace development manifest. The workspace patches for these packages affect declarations only.
+
+```bash
+d=$(mktemp -d)
+python3 crates/parity-cli/benchmarks/packages.py "$ARCHIVES" "$d/packages"
+ui="$d/packages/@base-ui/react"
+target/release/parity verify --root apps/web --application --packages packages \
+  --dependency "$d/packages/cnfast" \
+  --esm-interface "$ui" drawer --esm-interface "$ui" menu \
+  --esm-interface "$ui" alert-dialog --esm-interface "$ui" select \
+  --package-snapshot "$d/packages" --react-runtime "$d/packages/next/dist/compiled/react" \
+  --react-events --standard-globals --standard-collections --browser-globals \
+  --bundler-urls --node-builtins --closed-jsx --closed-collections \
+  --framework-startup --deferred-loaders --require-initialization > "$d/report.json"
+jq '{status, module: .coverage.sites.by_kind.module, sites: .coverage.sites}' "$d/report.json"
+```
+
+The expected exit is 1. Compare with the same command without `--package-snapshot` on `a534ccc`. Check that source and emitted snapshot identities agree, and compare checks by module and request index. Only the [module contract](../docs/application-contracts.md#verify-package-and-asset-links) gains coverage. Count any remaining violations and unsupported sites against the original denominator.
+
+The v16 run at `20d3966` used six rotations of three release commands on the same checkout. Each sample launched a fresh CLI, compiled the TypeScript, checked the application and produced JSON. The filesystem cache was warm. Lean checking ran separately. Hardware was a Xeon Platinum 8573C with a four CPU quota and 16 GiB memory limit on Linux x86-64. Tool versions were Rust 1.100.1, Node 26.13.1, TypeScript 7.0.2, Z3 5.5.0 and Lean 4.36.0.
+
+| Profile                        | Module checks accepted | Boundary sites accepted | Median wall time |
+| ------------------------------ | ---------------------: | ----------------------: | ---------------: |
+| v15 baseline                   |                 10,545 |                  22,490 |          7.899 s |
+| v16 with package snapshot      |                 10,785 |                  22,730 |          8.032 s |
+| v16 plus `--plan-state-guards` |                 10,785 |                  22,730 |          9.148 s |
+
+The 240 additional checks include 129 static imports, 93 literal dynamic entries and 18 host or asset checks. Of 23,662 sites, 930 remain open and two violate the state contract. The measured median difference includes compiler and host variability. The plan adds no credit to the original application.
+
 ### Application links and state guards in v15
 
 Compare against `f7bc455` on the same Git worktree. Use the v14 registration inputs and flags for both builds. For the third column, add these optional host and package assumptions to v15. Use the installed `@base-ui/react` 1.9.0 from the lockfile and check the [scope of each link](../docs/application-contracts.md#resolve-external-component-and-host-links).
