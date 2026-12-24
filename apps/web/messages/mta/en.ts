@@ -51,6 +51,8 @@ export const messages = defineMessages({
   "Show line": "Show line",
   "Zoom in": "Zoom in",
   "Zoom out": "Zoom out",
+  "Switch to 3D view": "Switch to 3D view",
+  "Switch to 2D view": "Switch to 2D view",
   "Show your location": "Show your location",
   "We couldn't access your location.": "We couldn't access your location.",
   "Subway station": "Subway station",

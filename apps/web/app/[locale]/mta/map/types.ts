@@ -62,6 +62,8 @@ export interface SubwayMapLabels {
   readonly showLine: string;
   readonly zoomIn: string;
   readonly zoomOut: string;
+  readonly view3d: string;
+  readonly view2d: string;
   readonly showLocation: string;
   readonly locating: string;
   readonly locationError: string;

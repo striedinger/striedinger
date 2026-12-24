@@ -4,7 +4,6 @@ import type { LiveTrain } from "./types";
 
 import {
   createTrackGeometry,
-  createTrainPath,
   getStationDepartures,
   locateTrain,
   samplePath,
@@ -42,6 +41,12 @@ const northboundTrain: LiveTrain = {
   ],
 };
 
+function readPath(train: LiveTrain) {
+  const position = locateTrain(train, 1_075, geometry);
+  if (!position) throw new Error("Expected the train to be on the map");
+  return position.path;
+}
+
 describe("live train positions", function () {
   it("moves a train along the track shape between its estimated departure and next arrival", function () {
     expect(locateTrain(northboundTrain, 1_050, geometry)).toMatchObject({
@@ -53,7 +58,7 @@ describe("live train positions", function () {
   });
 
   it("keeps the cars behind a train on the bend it has already passed", function () {
-    const path = createTrainPath(["A01", "A02"], "A", geometry);
+    const path = readPath(northboundTrain);
     const lead = samplePath(path, 1_500);
     const rear = samplePath(path, 800);
     expect(lead?.bearing).toBeCloseTo(303.1, 0);

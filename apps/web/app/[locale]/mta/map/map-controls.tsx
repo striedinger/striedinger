@@ -9,6 +9,8 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { SubwayMapLabels } from "./types";
 
+import { useMapTilt } from "./use-map-tilt";
+
 interface MapControlsProps {
   readonly labels: SubwayMapLabels;
   readonly map: MapLibreMap | null;
@@ -25,8 +27,30 @@ export function MapControls<Props extends MapControlsProps>({
   locationState,
   onLocate,
 }: Readonly<Props>): React.JSX.Element {
+  const isTilted = useMapTilt(map);
+
+  function toggleTilt() {
+    map?.easeTo(
+      isTilted
+        ? { pitch: 0, bearing: 0, duration: 700 }
+        : { pitch: 58, bearing: -18, zoom: Math.max(map.getZoom(), 16.8), duration: 1_100 },
+    );
+  }
+
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-2.5">
+      <button
+        type="button"
+        aria-label={isTilted ? labels.view2d : labels.view3d}
+        disabled={!map}
+        className={cn(
+          controlButtonClassName,
+          "size-12 rounded-full bg-ios-grouped-cell text-ios-subheadline font-semibold shadow-ios-raised hover:bg-ios-grouped-cell sm:size-10 sm:rounded-ios-sm",
+        )}
+        onClick={toggleTilt}
+      >
+        <span aria-hidden="true">{isTilted ? "2D" : "3D"}</span>
+      </button>
       <button
         type="button"
         aria-label={

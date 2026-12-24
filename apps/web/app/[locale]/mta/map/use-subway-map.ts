@@ -11,7 +11,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import type { MapSelection } from "./types";
 
-import { createMapStyle, type MapColorScheme } from "./map-style";
+import { buildingVolumeLayerId, createMapStyle, type MapColorScheme } from "./map-style";
 import { createStationFeatures, createTrackFeatures } from "./subway-map-data";
 
 const newYorkCenter: [number, number] = [-73.955, 40.728];
@@ -51,6 +51,13 @@ function applyStaticLayers<MapType extends MapLibreMap>(
   setSourceData(target, "stations", createStationFeatures(selectedRoute));
 }
 
+function showBuildingVolumes<MapType extends MapLibreMap>(target: Readonly<MapType>): void {
+  if (!target.getLayer(buildingVolumeLayerId)) return;
+  const visibility = target.getPitch() > 5 ? "visible" : "none";
+  if (target.getLayoutProperty(buildingVolumeLayerId, "visibility") !== visibility)
+    target.setLayoutProperty(buildingVolumeLayerId, "visibility", visibility);
+}
+
 export function useSubwayMap<ElementType extends HTMLElement>(
   container: Readonly<ElementType> | null,
   selectedRoute: string | null,
@@ -74,6 +81,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
         if (!createdMap) return;
         createdMap.setStyle(createMapStyle(readColorScheme(colorSchemeQuery)));
         reapplyStaticLayers(createdMap);
+        showBuildingVolumes(createdMap);
       }
 
       async function initializeMap<TargetType extends HTMLElement>(element: Readonly<TargetType>) {
@@ -94,14 +102,16 @@ export function useSubwayMap<ElementType extends HTMLElement>(
             [-73, 41.3],
           ],
           attributionControl: false,
-          pitchWithRotate: false,
-          dragRotate: false,
+          maxPitch: 68,
+          canvasContextAttributes: { antialias: true },
         });
-        instance.touchZoomRotate.disableRotation();
         createdMap = instance;
         instance.on("load", function handleLoad() {
           reapplyStaticLayers(instance);
           setMap(instance);
+        });
+        instance.on("pitch", function handlePitch() {
+          showBuildingVolumes(instance);
         });
         instance.on("click", function handleClick<
           EventType extends MapMouseEvent,

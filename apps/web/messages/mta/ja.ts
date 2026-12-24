@@ -43,6 +43,8 @@ export const messages = defineMessages({
   "Show line": "路線を表示",
   "Zoom in": "拡大",
   "Zoom out": "縮小",
+  "Switch to 3D view": "3D表示に切り替え",
+  "Switch to 2D view": "2D表示に切り替え",
   "Show your location": "現在地を表示",
   "We couldn't access your location.": "現在地にアクセスできませんでした。",
   "Subway station": "地下鉄駅",

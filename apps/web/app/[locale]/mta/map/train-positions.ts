@@ -8,22 +8,29 @@ export interface TrackGeometry {
   readonly stationPoints: ReadonlyMap<string, Coordinate>;
   readonly segmentPaths: ReadonlyMap<string, ReadonlyArray<Coordinate>>;
   readonly trackOffsets: ReadonlyMap<string, number>;
+  readonly localKeys: ReadonlySet<string>;
 }
 
 export interface TrackPoint {
   readonly coordinate: Coordinate;
   readonly bearing: number;
+}
+
+interface TrainPathLeg {
+  readonly key: string;
+  readonly isForward: boolean;
   readonly trackOffset: number;
+  readonly isOuterTrack: boolean;
 }
 
 interface TrainPathPoint {
   readonly coordinate: Coordinate;
   readonly distance: number;
-  readonly trackOffset: number;
 }
 
 export interface TrainPath {
   readonly points: readonly TrainPathPoint[];
+  readonly legs: readonly TrainPathLeg[];
   readonly stationDistances: readonly number[];
 }
 
@@ -43,6 +50,9 @@ export interface StationDeparture {
 }
 
 const maximumDwellSeconds = 25;
+const accelerationMetersPerSecond = 1.1;
+const slowestCruiseSpeed = 7;
+const laneChangeMeters = 90;
 const visibleAfterLastStopSeconds = 90;
 const metersPerDegree = 111_320;
 const longitudeScale = Math.cos((40.73 * Math.PI) / 180);
@@ -55,8 +65,10 @@ export function createTrackGeometry(
     readonly longitude: number;
   }>,
   segments: readonly TrackSegment[],
+  localKeys: ReadonlySet<string> = new Set(),
 ): TrackGeometry {
   return {
+    localKeys,
     stationPoints: new Map(
       stations.map(function toPoint(station) {
         return [station.id, [station.longitude, station.latitude] as const];
@@ -105,10 +117,17 @@ export function locateTrain(
     if (nowSeconds >= next[1]) continue;
     const gap = Math.max(1, next[1] - stop[1]);
     const dwell = index === 0 && train.origin ? 0 : Math.min(maximumDwellSeconds, gap * 0.2);
-    const departure = stop[1] + dwell;
-    if (nowSeconds <= departure) return positionAt(stationDistance, true, stop[0]);
     const nextDistance = path.stationDistances[firstTimedStation + index + 1] ?? stationDistance;
-    const progress = (nowSeconds - departure) / Math.max(1, next[1] - departure);
+    const departure = Math.max(
+      stop[1] + dwell,
+      next[1] - getSlowestRunSeconds(nextDistance - stationDistance),
+    );
+    if (nowSeconds <= departure) return positionAt(stationDistance, true, stop[0]);
+    const progress = getRunProgress(
+      nowSeconds - departure,
+      Math.max(1, next[1] - departure),
+      nextDistance - stationDistance,
+    );
     return positionAt(
       stationDistance + (nextDistance - stationDistance) * progress,
       false,
@@ -118,11 +137,80 @@ export function locateTrain(
   return null;
 }
 
+function getSlowestRunSeconds(meters: number): number {
+  return meters / slowestCruiseSpeed + slowestCruiseSpeed / accelerationMetersPerSecond;
+}
+
+function getRunProgress(elapsedSeconds: number, runSeconds: number, meters: number): number {
+  const discriminant = runSeconds ** 2 - (4 * meters) / accelerationMetersPerSecond;
+  const rampSeconds =
+    discriminant > 0 ? (runSeconds - Math.sqrt(discriminant)) / 2 : runSeconds / 2;
+  const cruiseSpeed = 1 / (runSeconds - rampSeconds);
+  if (elapsedSeconds < rampSeconds) return (cruiseSpeed * elapsedSeconds ** 2) / (2 * rampSeconds);
+  const remainingSeconds = Math.max(0, runSeconds - elapsedSeconds);
+  if (remainingSeconds < rampSeconds)
+    return 1 - (cruiseSpeed * remainingSeconds ** 2) / (2 * rampSeconds);
+  return cruiseSpeed * (elapsedSeconds - rampSeconds / 2);
+}
+
+export function getLegIndex(path: TrainPath, distance: number): number {
+  let index = 0;
+  while (index < path.legs.length - 1 && (path.stationDistances[index + 1] ?? 0) <= distance)
+    index += 1;
+  return index;
+}
+
+export function sampleTrack(
+  path: TrainPath,
+  distance: number,
+): { readonly outerTrack: number; readonly trackOffset: number } {
+  const index = getLegIndex(path, distance);
+  const leg = path.legs[index];
+  if (!leg) return { outerTrack: 0, trackOffset: 0 };
+  const start = path.stationDistances[index] ?? 0;
+  const end = path.stationDistances[index + 1] ?? 0;
+  const isNearStart = distance - start < end - distance;
+  const neighbor = path.legs[index + (isNearStart ? -1 : 1)] ?? leg;
+  const reach = Math.min(1, Math.abs(distance - (isNearStart ? start : end)) / laneChangeMeters);
+  const share = 0.5 + 0.5 * reach * reach * (3 - 2 * reach);
+  return {
+    outerTrack: Number(leg.isOuterTrack) * share + Number(neighbor.isOuterTrack) * (1 - share),
+    trackOffset: leg.trackOffset * share + neighbor.trackOffset * (1 - share),
+  };
+}
+
+export function findNearestDistance(path: TrainPath, coordinate: Coordinate): number | null {
+  let nearestMeters = 250;
+  let nearestDistance: number | null = null;
+  for (const [index, end] of path.points.entries()) {
+    const start = path.points[index - 1];
+    if (!start) continue;
+    const deltaX = (end.coordinate[0] - start.coordinate[0]) * longitudeScale;
+    const deltaY = end.coordinate[1] - start.coordinate[1];
+    const offsetX = (coordinate[0] - start.coordinate[0]) * longitudeScale;
+    const offsetY = coordinate[1] - start.coordinate[1];
+    const ratio = Math.min(
+      1,
+      Math.max(0, (offsetX * deltaX + offsetY * deltaY) / (deltaX ** 2 + deltaY ** 2)),
+    );
+    const meters = Math.hypot(offsetX - deltaX * ratio, offsetY - deltaY * ratio) * metersPerDegree;
+    if (meters >= nearestMeters) continue;
+    nearestMeters = meters;
+    nearestDistance = start.distance + (end.distance - start.distance) * ratio;
+  }
+  return nearestDistance;
+}
+
 export function samplePath(path: TrainPath, distance: number): TrackPoint | null {
   const { points } = path;
   const lastIndex = points.length - 1;
   let endIndex = Math.min(1, lastIndex);
-  while (endIndex < lastIndex && (points[endIndex]?.distance ?? 0) <= distance) endIndex += 1;
+  let highestIndex = lastIndex;
+  while (endIndex < highestIndex) {
+    const middleIndex = Math.floor((endIndex + highestIndex) / 2);
+    if ((points[middleIndex]?.distance ?? 0) <= distance) endIndex = middleIndex + 1;
+    else highestIndex = middleIndex;
+  }
   const end = points[endIndex];
   const start = points[Math.max(0, endIndex - 1)];
   if (!start || !end) return null;
@@ -134,7 +222,6 @@ export function samplePath(path: TrainPath, distance: number): TrackPoint | null
       start.coordinate[1] + (end.coordinate[1] - start.coordinate[1]) * ratio,
     ],
     bearing: bearingBetween(start.coordinate, end.coordinate),
-    trackOffset: end.trackOffset,
   };
 }
 
@@ -193,26 +280,27 @@ function getTrainPath(train: LiveTrain, geometry: TrackGeometry): TrainPath {
   return path;
 }
 
-export function createTrainPath(
+function createTrainPath(
   stationIds: readonly string[],
   route: string,
   geometry: TrackGeometry,
 ): TrainPath {
   const points: TrainPathPoint[] = [];
   const stationDistances: number[] = [];
+  const legs: TrainPathLeg[] = [];
 
-  function appendPoint(coordinate: Coordinate, trackOffset: number) {
+  function appendPoint(coordinate: Coordinate) {
     const previous = points.at(-1);
     const length = previous ? metersBetween(previous.coordinate, coordinate) : 0;
     if (previous && length === 0) return;
-    points.push({ coordinate, distance: (previous?.distance ?? 0) + length, trackOffset });
+    points.push({ coordinate, distance: (previous?.distance ?? 0) + length });
   }
 
   for (const [index, stationId] of stationIds.entries()) {
     const previousId = stationIds[index - 1];
     const stationPoint = geometry.stationPoints.get(stationId);
     if (previousId === undefined) {
-      if (stationIds.length === 1 && stationPoint) appendPoint(stationPoint, 0);
+      if (stationIds.length === 1 && stationPoint) appendPoint(stationPoint);
     } else {
       const isForward = previousId < stationId;
       const key = isForward ? `${previousId}|${stationId}` : `${stationId}|${previousId}`;
@@ -225,13 +313,17 @@ export function createTrainPath(
         : previousPoint && stationPoint
           ? [previousPoint, stationPoint]
           : [];
-      const trackOffset =
-        (geometry.trackOffsets.get(`${key}:${route}`) ?? 0) * (isForward ? 1 : -1);
-      for (const coordinate of legPath) appendPoint(coordinate, trackOffset);
+      legs.push({
+        key,
+        isForward,
+        trackOffset: (geometry.trackOffsets.get(`${key}:${route}`) ?? 0) * (isForward ? 1 : -1),
+        isOuterTrack: geometry.localKeys.has(key),
+      });
+      for (const coordinate of legPath) appendPoint(coordinate);
     }
     stationDistances.push(points.at(-1)?.distance ?? 0);
   }
-  return { points, stationDistances };
+  return { points, legs, stationDistances };
 }
 
 function metersBetween(start: Coordinate, end: Coordinate): number {

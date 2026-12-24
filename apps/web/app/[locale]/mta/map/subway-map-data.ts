@@ -11,6 +11,7 @@ import stationRecords from "../data/stations.json";
 import complexRecords from "../data/subway-complexes.json";
 import segmentRecords from "../data/subway-segments.json";
 import { groupRoutesByColor } from "../route-colors";
+import { createTrackLayout, smoothPath } from "./track-layout";
 import { createTrackGeometry } from "./train-positions";
 
 export const subwayRoutes = [
@@ -107,19 +108,27 @@ export const searchablePlaces: readonly MapStation[] = mapStations.flatMap(funct
   return [Object.assign({}, station, { routes: getComplexRoutes(station.id) })];
 });
 
-const trackSegments: readonly TrackSegment[] = segmentRecords.map(function readSegment<
+export const trackSegments: readonly TrackSegment[] = segmentRecords.map(function readSegment<
   SegmentType extends (typeof segmentRecords)[number],
 >(segment: Readonly<SegmentType>) {
   return {
     key: segment.key,
     routes: sortRoutes(segment.routes),
-    path: segment.path.map(function toCoordinate(point: readonly number[]) {
-      return [point[0] ?? 0, point[1] ?? 0] as const;
-    }),
+    path: smoothPath(
+      segment.path.map(function toCoordinate(point: readonly number[]) {
+        return [point[0] ?? 0, point[1] ?? 0] as const;
+      }),
+    ),
   };
 });
 
-export const trackGeometry: TrackGeometry = createTrackGeometry(mapStations, trackSegments);
+export const trackLayout = createTrackLayout(mapStations, trackSegments);
+
+export const trackGeometry: TrackGeometry = createTrackGeometry(
+  mapStations,
+  trackSegments,
+  trackLayout.localKeys,
+);
 
 export function createTrackFeatures(
   selectedRoute: string | null,

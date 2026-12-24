@@ -46,6 +46,8 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
     showLine: translate("Show line"),
     zoomIn: translate("Zoom in"),
     zoomOut: translate("Zoom out"),
+    view3d: translate("Switch to 3D view"),
+    view2d: translate("Switch to 2D view"),
     showLocation: translate("Show your location"),
     locating: translate("Finding your location"),
     locationError: translate("We couldn't access your location."),

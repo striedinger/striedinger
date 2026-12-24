@@ -5,6 +5,8 @@ import type {
   StyleSpecification,
 } from "maplibre-gl";
 
+export const buildingVolumeLayerId = "building-volume";
+
 export type MapColorScheme = "light" | "dark";
 
 interface MapPalette {
@@ -15,6 +17,7 @@ interface MapPalette {
   readonly waterLabel: string;
   readonly building: string;
   readonly buildingOutline: string;
+  readonly buildingWall: string;
   readonly minorRoad: string;
   readonly majorRoad: string;
   readonly roadCasing: string;
@@ -38,6 +41,7 @@ const palettes: Readonly<Record<MapColorScheme, MapPalette>> = {
     waterLabel: "#3d84a8",
     building: "#e8eaed",
     buildingOutline: "#dadce0",
+    buildingWall: "#eceff3",
     minorRoad: "#ffffff",
     majorRoad: "#ffffff",
     roadCasing: "#dadce0",
@@ -59,6 +63,7 @@ const palettes: Readonly<Record<MapColorScheme, MapPalette>> = {
     waterLabel: "#6fa3c2",
     building: "#2d2f33",
     buildingOutline: "#36383d",
+    buildingWall: "#3a3d43",
     minorRoad: "#3a3d42",
     majorRoad: "#474a50",
     roadCasing: "#2a2c30",
@@ -190,6 +195,7 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
   const palette = palettes[scheme];
   return {
     version: 8,
+    light: { anchor: "viewport", color: "#ffffff", intensity: 0.18, position: [1.3, 210, 35] },
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       basemap: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
@@ -265,6 +271,28 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
         paint: { "line-color": palette.boundary, "line-width": 1, "line-dasharray": [4, 2] },
       },
       {
+        id: buildingVolumeLayerId,
+        type: "fill-extrusion",
+        source: "basemap",
+        "source-layer": "building",
+        minzoom: 14.5,
+        layout: { visibility: "none" },
+        paint: {
+          "fill-extrusion-color": palette.buildingWall,
+          "fill-extrusion-height": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            14.5,
+            0,
+            15.5,
+            ["coalesce", ["get", "render_height"], 6],
+          ],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.6,
+        },
+      },
+      {
         id: "subway-tracks-casing",
         type: "line",
         source: "tracks",
@@ -275,7 +303,8 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
           "line-width": zoomRamp([
             [9, 2],
             [13, 5],
-            [16, 11],
+            [16, 10],
+            [17, 5],
           ]),
           "line-offset": [
             "interpolate",
@@ -286,7 +315,9 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
             13,
             ["*", ["get", "offset"], 3],
             16,
-            ["*", ["get", "offset"], 7],
+            ["*", ["get", "offset"], 6],
+            17,
+            ["*", ["get", "offset"], 3],
           ],
         },
       },
@@ -301,7 +332,8 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
           "line-width": zoomRamp([
             [9, 1.2],
             [13, 3],
-            [16, 7],
+            [16, 6],
+            [17, 3],
           ]),
           "line-offset": [
             "interpolate",
@@ -312,7 +344,9 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
             13,
             ["*", ["get", "offset"], 3],
             16,
-            ["*", ["get", "offset"], 7],
+            ["*", ["get", "offset"], 6],
+            17,
+            ["*", ["get", "offset"], 3],
           ],
         },
       },
