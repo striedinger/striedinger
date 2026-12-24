@@ -61,14 +61,24 @@ Use the following order. Omit any optional switch whose assumptions cannot be es
 
 ```text
 parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
+  [--esm-interface DIR SUBPATH]... [--react-runtime DIR]
   [--react-events] [--standard-globals] [--standard-collections]
-  [--browser-globals] [--closed-jsx] [--closed-collections]
+  [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections]
   [--framework-startup [--deferred-loaders]] [--require-initialization]
-  [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
+  [--plan-state-guards] [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
+  [--state-trace FILE]
   [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
 ```
 
-See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v7`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections, selects v7, and binds the manifest and entry hashes in `project.dependencies`. Without dependency snapshots the checker continues to emit v6. The [closed collection policy](application-contracts.md#trace-a-mapped-choice-into-a-setter) requires standard collections. The [framework startup profile](application-contracts.md#separate-host-initialization-from-application-code) records each assumed import and deferred registration. In v6, `project.modules[path].initialization` carries local and transitive results. The optional initialization phase gates transitive success. A requested [Lean certificate](application-contracts.md#check-the-accepted-tables-in-lean) requires successful regeneration and kernel checking. Compare `proof_artifacts[0].binding` and `sha256` on replay. A partial certificate never makes a blocked phase pass.
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v15`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. All new application reports use v15. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
+
+A [matched row](application-contracts.md#check-a-selected-field-against-an-event) can supply a string write. Read `state.transitions[].dispatch[].matched_row` for the exact predicate and row sources. This evidence requires React events and both collection policies.
+
+Place `--plan-state-guards` after the host and initialization flags, before proof and trace options. The optional [guard plan](application-contracts.md#plan-runtime-guards-for-unresolved-writes) reports `state_guards.sites` and `state_guards.writes` for a separate candidate. Each site exposes original conditions under `requires` and a separate reanalysis under `candidate`. An `input` condition concerns an argument. A [`result_of` condition](application-contracts.md#when-a-setter-leaves-its-function) concerns every normal result through a setter or assignment. `mode: "assignment"` checks one input. `mode: "pair"` checks both positions of a destructuring assignment, with the second site in `shared`. Edits with `mode: "setter"` wrap the setter reference, including a property name for shorthand fields. An unresolved `dispatch[].array_input` can yield a [receiver edit](application-contracts.md#check-a-receiver-in-a-separate-candidate) with `mode: "receiver"`. Its `shared` list identifies additional site and write ranges covered by that same edit. Count edits separately from sites. Proofs for a plan also include `guard_digest`.
+
+The [callback guide](application-contracts.md#follow-a-callback-to-its-inputs) explains the new source rules and dispatch paths. See [state transitions](application-contracts.md#check-state-transitions) for per-write statuses, the snapshot binding and [trace input](../state-trace.schema.json). A supplied trace can block approval and cannot discharge an open static obligation.
+
+The optional [React registration profile](application-contracts.md#check-react-registrations-at-startup) requires framework startup. Check `policy.react_runtime`, compare the hashes in `project.react_runtime` and inspect each `initialization.registrations` tuple. The [closed collection policy](application-contracts.md#trace-a-mapped-choice-into-a-setter) requires standard collections. The [framework startup profile](application-contracts.md#separate-host-initialization-from-application-code) records each assumed import and deferred registration. Since v8, `project.modules[path].initialization` carries local and transitive results. The optional initialization phase gates transitive success. A requested [Lean certificate](application-contracts.md#check-the-accepted-tables-in-lean) requires successful regeneration and kernel checking. Compare `proof_artifacts[0].binding` and `sha256` on replay. A partial certificate never makes a blocked phase pass.
 
 ## Gate every emitted module
 

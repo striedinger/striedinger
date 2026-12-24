@@ -9,13 +9,188 @@ jq '{status, phases, coverage, blockers: .inventory.blockers}' report.json
 
 The command checks every supported runtime export for normal return, follows imports and JSX inputs, and checks selected state updates. No function name or input domain is required. The [scalar domain](correctness.md#choose-the-contract) applies to exported functions. The site checks use facts about the actual expressions passed by callers.
 
-**An incomplete result blocks approval.** The current web snapshot produces exit 1. One state slot starts with an imported string and is later cleared to null. The application explicitly permits this, but the selected policy only allows an empty value when the slot started empty. Other obligations remain open. Inspect the individual checks to find a useful next requirement or unsupported language construct.
+**An incomplete result blocks approval.** The current web snapshot produces exit 1. The SVG preview starts with an imported string and can be cleared to null. The image metadata tool declares an uninitialized binding and assigns null on an error path. Both conflict with the selected empty-value policy. Neither finding alone establishes an application bug. Other obligations remain open. Inspect the individual checks to find a useful next requirement or unsupported language construct.
 
 ```sh
 jq '.project.modules | to_entries[] | .key as $module |
     .value.checks[] | select(.status != "MODEL_CHECKED") |
     {module: $module, kind, reason, span, provider, state}' report.json
 ```
+
+## Check state transitions
+
+Start with `coverage.transitions`. A **site** is an indexed mutable binding or hook. Each row in `state.transitions` represents one potential write, setter use or optimistic rebase. A single setter use can lead to several dispatch targets. A read-only hook can have no writes. `unmapped_sites` counts sites for which the checker could not build a state table. Zero unmapped sites says nothing about code outside the inventory.
+
+```sh
+jq '.coverage.transitions' report.json
+jq '.project.modules | to_entries[] | .key as $module |
+    .value.checks[] | select(.state) | .span as $site |
+    .state.transitions[] | select(.status != "PRESERVES") |
+    {module: $module, site: $site, span, operation, input_span, output, reason}' report.json
+```
+
+Read ranges as half-open UTF-8 byte offsets in the emitted module. The site identifies the declarator or hook call. The write span identifies the binding reference or rebase, and `input_span` identifies the input expression when available. These ranges can move after recompilation.
+
+The invariant allows one nonempty payload kind and, only for a slot that starts empty, its original empty kind. For example, `let x; x = source(); x = null` breaks this policy even if the kind returned by `source()` is unknown. No possible nonempty payload turns `null` into the original `undefined`. A deliberately nullable application can need a different contract.
+
+| Transition    | Meaning                                                                                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRESERVES`   | Under the candidate invariant, this completed write retains the payload kind or restores the original empty kind. Another write can still block the site. |
+| `VIOLATED`    | A modeled outcome conflicts with the policy. This is a static rejection. Reachability remains a separate question.                                        |
+| `UNSUPPORTED` | Evidence is missing. Inspect `reason` and any nested `dispatch` records.                                                                                  |
+
+Only `MODEL_CHECKED` **sites** establish the invariant. The analysis considers arbitrary finite sequences of the recorded normal write outcomes. It does not establish that writes complete, occur in a particular order, preserve object fields or meet the application's business requirements. For example, [numeric multiplication](https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator) in `total += x * y` can produce a number or BigInt. If `total` is numeric Number state, a BigInt result makes addition throw. A completed assignment still stores a Number. In contrast, `total += x` can store a string.
+
+Parity checks supported synchronous lazy initializers and inline, named and forwarded updaters by joining modeled normal exits. An updater receives the prior kind only when established. Conflicting exits, unsupported control flow, escaped setters and unknown input values can leave the site open. The checker indexes simple single-argument [useOptimistic](https://react.dev/reference/react/useOptimistic) calls and their rebase points without inferring a scheduling or reconciliation guarantee. Other hook shapes and dynamic access can prevent indexing.
+
+### Follow a callback to its inputs
+
+Consider this component and two helpers. Selecting the button calls `choose`, which supplies a number to the handler returned by `relay`.
+
+```tsx
+import { useState } from "react";
+
+function choose(receive) {
+  receive(42);
+}
+
+function relay(write) {
+  return (value) => write(value);
+}
+
+export function Picker() {
+  const [selected, setSelected] = useState(0);
+  return <button onClick={() => choose(relay(setSelected))}>{selected}</button>;
+}
+```
+
+Run `parity verify --root src --application` on a project with the supported React pin. Inspect the hook's `state.transitions[0].dispatch[0].via`. The first hop follows the setter into `relay`. The second follows its returned function into `choose`. Changing `42` to a string breaks the numeric invariant. Passing the returned function to an opaque consumer leaves the transition open. This check says nothing about whether the user clicks or React renders again.
+
+For `choose(value => setSelected(value))`, the checker works backwards from the parameter. It requires a consistent kind across the modeled calls. Private named handlers must account for every reference, including direct calls elsewhere. An ordinary callback receives its argument unchanged. Only a React state action can interpret a supplied function as an updater. The returned-handler rule requires a same-module factory with a single tracked use of its first argument that forwards the handler's unchanged parameter. The analysis limits named inputs to 16 references and dispatch searches to eight hops and 64 visits. Exhausting the search leaves the result unresolved.
+
+Look in `state.sources` for `callback` references and, under `--react-events`, `handler` references through component props. Under `--standard-collections`, eligible inline array callbacks can use a numeric index. Dense primitive literals of one kind also supply element kinds to those callbacks and synchronous `for...of` loops. Shared constant arrays require the [closed collection checks](#trace-a-mapped-choice-into-a-setter) and record a `closed_element` source. A typed parameter alone supplies no runtime evidence.
+
+For numeric compound addition, the checker also follows stable bindings, branches and all supported normal returns of synchronous helpers. A possible string result, an unknown exit or an async helper blocks this numeric rule.
+
+### Plan runtime guards for unresolved writes
+
+Start with an untrusted value that can change an accumulator's kind.
+
+```ts
+export function total(items: { cost: number }[]) {
+  let amount = 0;
+  for (const item of items) amount += item.cost;
+  return amount;
+}
+```
+
+At runtime `total([{ cost: "4" }])` can return the string `"04"`. The annotation has been erased. A check on the exact value read from `item.cost` can enforce a numeric input, even if a getter would give a different result on the next read.
+
+```sh
+parity verify --root src --application --plan-state-guards --emit-lean /tmp/guarded.lean > plan.json
+jq '{status,original:.coverage.transitions,guarded:.state_guards|{scope,sites,writes}}' plan.json
+jq '.state_guards.modules | to_entries[] | {module:.key,edits:.value.edits}' plan.json
+parity verify --root src --application --plan-state-guards --check-lean /tmp/guarded.lean
+```
+
+Expect a nonzero exit when the original application has open or failing obligations. Parity leaves your files alone. It builds a separate JavaScript candidate in memory, reparses the modules, resolves the graph and rechecks the targeted state sites. For ordinary input guards each edit wraps the input expression once. A numeric guard has the following effect.
+
+```js
+amount += ((v) => {
+  if (typeof v !== "number") throw "Parity expected number";
+  return v;
+})(item.cost);
+```
+
+This changes behavior. The check accepts negative zero, infinities and NaN. It rejects strings, objects with numeric coercion, booleans and other values that may have been valid inputs. A setter guard can also reject a valid React updater function. An exception can be caught and alter later control flow. Review the contract before adapting any edit. The original snapshot, status, coverage, trace binding and gate keep their original meanings. **Never add candidate successes to original coverage.**
+
+The primitive input rule handles non-nullable number, BigInt, string and boolean sites with an established payload and unresolved assignment or direct dispatch inputs. It also handles numeric `+=`. All unknown writes at a selected site must qualify. Sites with unresolved setter escapes use the separate adapter rule below. The input rule skips explicit updater bodies, mixed protocols, missing initial kinds and other unmodeled writes. Overlapping ranges, more than 4,096 edits, a module over 64 KiB, lost state sites, changed prior state verdicts or failed target checks block the plan. The analysis makes no claim about how often a guard succeeds.
+
+Read `state_guards.modules[path].sites[].requires` as a conjunction of conditions on the **original program**. Every time that exact expression supplies a value to its write, the value's runtime kind must belong to `admitted`. For a direct assignment or a React data argument this means the existing primitive kind. For BigInt addition it means BigInt. For [Number addition](https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator), numbers, booleans, null and undefined all produce a Number on normal completion. A string can cause concatenation. The synthesized numeric guard uses a stricter number-only check to avoid silently admitting coercions. These are sufficient conditions. Proving callers satisfy them is a separate obligation.
+
+### Inspect assignment guards
+
+Model v15 can check a nullable assignment or a structured value on normal completion. `requires[].result_of` names the original write range. For every allowed previous kind, its result must belong to `admitted`. This is a condition you must establish for the original. The candidate can be stricter. For example, a guard for a number variable initialized to `undefined` rejects another `undefined` even though the abstract domain allows that reset. For a nullable number `+=`, the analyzer checks the number and empty cases separately.
+
+- An array, record or Set assignment may produce a fresh shallow copy. This can change object identity, prototypes, iteration, holes and getters.
+- Built-in receiver checks require unshadowed globals and the standard globals policy. A typed array check calls [values](https://tc39.es/ecma262/#sec-%typedarray%.prototype.values). A Promise check calls [then](https://tc39.es/ecma262/#sec-promise.prototype.then) with two handlers. This can execute a species constructor, add microtasks and suppress an unhandled rejection. A [Blob slice](https://w3c.github.io/FileAPI/#dfn-slice) check also requires the browser policy. The code keeps the original receiver on success. Never install these edits automatically.
+- With standard collections, a direct assignment such as `[a,b]=[b,a]` can use the two known positions of the fresh dense right side. For two distinct unresolved primitive targets of the same kind, a `pair` edit destructures once and validates both values before either write. A failing second check can prevent the first write. Holes, defaults, repeated targets and rest patterns have no joint guard.
+- A setter adapter can also handle updater functions and nullable state. It can change scheduling and reject valid resets. See [setter conditions](#when-a-setter-leaves-its-function).
+
+Each entry of `state_guards.modules` names the emitted JavaScript file. Check `original_sha256` against the emitted bytes. Work backwards through `edits` and replace each half-open UTF-8 `input` range with `prefix`, its unchanged bytes and `suffix`. Verify `candidate_sha256` before inspecting candidate offsets. Each original `site` links to a rechecked `candidate` with its own ranges. The original and candidate are distinct programs. Only consume a plan regenerated by a trusted CLI from approved sources.
+
+When paired with Lean, the artifact binds the generated plan via `guardDigest`. For plans containing primitive input conditions `sourceUnderInputs` proves preservation for arbitrary finite sequences in the original abstract model under the listed primitive preconditions. The separate theorem `guardedPreservation` proves kind preservation on the extracted candidate cells. The original open obligations remain in `conditionalDomains`. Parser correctness, the JavaScript guard semantics, edit construction and table extraction are trusted. Replaying with a different plan or omitting the option fails. The theorem does not establish source equivalence, exception freedom or intended application behavior.
+
+### When a setter leaves its function
+
+A setter may pass through a helper, an object or a component before it receives an action. Inspect the original `state.transitions` entry for each `escape`. An unknown destination leaves an obligation open even when the other references pass.
+
+```tsx
+function useDraft() {
+  const [, write] = useState("");
+  return { write };
+}
+
+export function Editor() {
+  const { write: save } = useDraft();
+  return <input onChange={(event) => save(event.currentTarget.value)} />;
+}
+```
+
+With [React event assumptions](#what-the-event-contract-assumes), Parity can follow this private factory to the destructured field. In `dispatch[].via`, `input.result` names the returned field. The call is the sole direct call to the private function. The reference is a use of the caller's binding. Parity requires a plain returned record, a stable constant destructuring pattern without rest or defaults and a complete bounded walk of the references. A sibling function is eligible as a forwarding adapter only when the factory has a single final return preceded by declarations or expressions. Untracked consumers and reassignment block the affected inference.
+
+For an opaque consumer such as `external(save)`, run `--plan-state-guards`. The `requires` entries containing `result_of` refer to **original setter references** by emitted byte span. Every data action and every normally completing updater through each reference must produce one of the `admitted` kinds for every permitted previous state. The initial null or undefined kind, if present, is allowed. `sourceUnderActions` checks the corresponding induction over abstract data actions and partial updater functions. Proving that callers meet those conditions remains open. A kind can represent many concrete values and behaviors.
+
+The separate candidate replaces the unknown setter references at a selected site with adapters. A string adapter behaves like this.
+
+```js
+const checked = (action) =>
+  write((previous) => {
+    const value = typeof action === "function" ? action(previous) : action;
+    if (typeof value !== "string") throw "Parity expected string";
+    return value;
+  });
+```
+
+An edit with `mode: "setter"` uses `input` for the reference itself and `candidate_input` for the whole replacement. `setter_use` distinguishes shorthand object fields from ordinary values in eligible argument or property positions. The adapter also wraps unresolved direct calls and updaters at that same site. The planner checks the raw setter binding, mapped span, operation and inferred output of every replacement on the regenerated graph.
+
+Review these changes before considering any adoption. An adapter creates a new function per evaluation, can change scheduling and error handling, and can reject resets to the initial empty state. With `--standard-globals`, structured adapters construct shallow snapshots via array spread, object spread or `new Set`. These can invoke getters and iterators, lose prototypes, densify holes, change identity and reject cross-realm sets. The record adapter accepts non-null non-array objects and copies enumerable properties. None of these checks establishes the input object's brand, field contents or business meaning. The checker never installs a candidate in the app.
+
+### Check the origin of a field
+
+For a private helper called directly with fresh records or dense array literals, Parity can follow an own data field across the calls. A differing kind, missing key, accessor, spread, mutation, escape or access through `arguments` can invalidate the inference. The `argument`, `allocation` and `field` sources show the chain. A single-use constant can also supply a row array to a selection callback.
+
+An unaliased [literal regular expression match](https://tc39.es/ecma262/#sec-regexpbuiltinexec) has a string whole match and input, plus numeric index and length, on successful reads. A missing match may still cause a throw. Capture groups may be absent. For a fresh typed array with a literal length, a literal nonnegative index in bounds gives the element kind under `--standard-globals`. Following that fresh integer array through [getRandomValues](https://w3c.github.io/webcrypto/#Crypto-method-getRandomValues) additionally requires `--browser-globals`. Parity makes no inference about the actual bytes.
+
+### Replay completed writes
+
+Supply ordered observations from a trusted harness with [the trace schema](../state-trace.schema.json). For example, a run for a slot initialized to null and reset after a numeric write has this shape. Replace the binding and ranges with the values from your report.
+
+```json
+{
+  "binding": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "runs": [
+    {
+      "module": "picker.js",
+      "site": [80, 94],
+      "initial": "null",
+      "writes": [
+        { "span": [143, 149], "output": "number" },
+        { "span": [202, 208], "output": "null" }
+      ]
+    }
+  ]
+}
+```
+
+```sh
+parity verify --root apps/web --application --packages packages --state-trace trace.json > replay.json
+jq '{status, diagnostic, state_trace}' replay.json
+```
+
+Copy `state_binding` from a fresh report with the same input roots and flags. It binds the compiler, snapshots, policy, assumptions and project evidence. The digest cannot authenticate who recorded the observations. Each run describes one site. Report the **stored kind after an update**, including any updater call. Use the indexed root setter span for a forwarded write. All runs for a site must agree on its initial kind and share one payload policy. The CLI reads up to 8 MiB, 8,192 nonempty runs and 65,536 writes in total. It rejects stale bindings, unknown kinds, ambiguous locations and writes from another site.
+
+The monitor checks the supplied sequence without executing application code. A compatible observation yields `state_trace.status = TESTED_ONLY` and leaves static coverage unchanged. A kind outside the policy yields `VIOLATED` in the trace. A conflict with static evidence or a missing payload leaves the trace `INCONCLUSIVE`. Inspect the first failure's zero-based run and write indices. Failed or invalid observations block approval and certificate generation. A prior static violation remains visible. Omitted writes, instrument accuracy, exceptions, concurrency and whether React commits the requested update are outside this check.
 
 ## Check startup across imports
 
@@ -31,7 +206,13 @@ Read the two results in each emitted module's `initialization` entry separately.
 - **Local** checks the [top-level evaluation plan](../../parity-core/src/frontend/application_graph/boundaries/calls/startup.rs) with already initialized imports. Supported forms include function declarations, simple bindings with available inputs, function values, literals, dense arrays, plain data records, selected unary operators and calls to stable synchronous unary identity functions. Plain records admit static names and integral numeric literals in the array index range 0 to 4,294,967,294. The checker compares normalized property names for duplicates, visits each value in source order and rejects computed keys, accessors, spreads and `__proto__`. Function bodies are deferred. The checker follows re-exports and checks the identity declaration, including its parameters. With `--standard-globals`, it also accepts empty Map, Set, WeakMap and WeakSet construction and Set from a fresh dense array. This assumes standard iteration and insertion. The plan permits fresh allocations and binding initialization. It rejects unknown eager calls, top-level await, effect statements and potentially premature reads.
 - **Closure** requires local success and the same property for every static dependency. A worklist starts with dependency-free modules and admits each importer only when its last provider passes. Missing links, externals including framework imports, cycles and paths to blocked modules stay open. This sufficient condition rejects some legal [ECMAScript module graphs](https://tc39.es/ecma262/#sec-cyclic-module-records). A dynamic request inside a deferred body or a module URL is outside this graph. The separate site policy still checks those requests.
 
-Use `span` to find a blocked local statement or initializer, `blocked_request` to index the module's `requests`, and `identities` to inspect each call range, provider path and declaration range. `intrinsics` lists assumed constructor sites. The `order` of a closed module is higher than each provider's rank. It witnesses acyclicity and need not be the engine's execution order. A local plan allows 8,192 expression nodes, depth 24, 64 identity calls and 64 intrinsic constructions. Counters on a blocked plan may describe a prefix.
+The startup checker propagates number and string kinds through initialized stable constants. For example, it can check a path built from a local string and a numeric suffix. It admits Number arithmetic and bitwise operations without deriving any numeric equalities. It checks [template substitutions](https://tc39.es/ecma262/#sec-template-literals-runtime-semantics-evaluation) and string addition only for known strings and Numbers. This excludes objects with conversion hooks. A conservative bound of 65,536 UTF-16 units per join uses the source byte width for literals, 32 units per formatted Number and nine for `typeof`. The checker stops if it cannot establish that bound.
+
+[Class evaluation](https://tc39.es/ecma262/#sec-runtime-semantics-classdefinitionevaluation) permits declarations with static names on instance fields and methods. Computed names, decorators, static members and arbitrary superclasses stay open. Method bodies, instance initializers and plain object methods are deferred. RegExp literals require a target that implements the accepted grammar. As elsewhere, assume sufficient runtime resources.
+
+With `--standard-globals`, startup also recognizes inheritance from unshadowed Error, BigInt of a finite integral numeric literal and Map from a fresh dense list of fresh dense pairs. Adding `--browser-globals` permits default TextEncoder and TextDecoder construction and [encoding](https://encoding.spec.whatwg.org/#interface-textencoder) a known string with a fresh encoder. These contracts cover standard built-ins and iteration. They establish safe initialization only.
+
+Use `span` to find a blocked local statement or initializer, `blocked_request` to index the module's `requests`, and `identities` to inspect each call range, provider path and declaration range. `intrinsics` lists assumed constructor sites. The `order` of a closed module is higher than each provider's rank. It witnesses acyclicity and need not be the engine's execution order. A local plan allows 8,192 expression nodes, depth 24, 64 calls requiring linking and 64 intrinsic sites. Counters on a blocked plan may describe a prefix.
 
 Every application report includes these counts when analysis completes. Add `--require-initialization` to gate the verdict on full static closure. This gate does not turn a JSX site check into a rendering guarantee or a module initialization result into a proof of its exported functions.
 
@@ -59,6 +240,50 @@ jq '.project.modules | to_entries[] | select(.value.initialization.host_requests
 - `--framework-startup --deferred-loaders` additionally assumes recognized `lazy` and `dynamic` registrations just allocate wrappers and return normally without invoking the supplied function during startup. Each entry in `initialization.deferred` gives the call range, linked target module and function range. This requires the same loader resolution as a passing loader site. Leave this switch off for hosts that may preload, reenter the application or perform observable work at registration. Dependency pins alone cannot establish deferral.
 
 The static graph still includes every local provider. In the certificate, rank zero represents the assumed initialized host. When dependencies are supplied, rank one represents checked ESM leaves and local ranks start at two. Otherwise local ranks start at one. `proof_artifacts[0].host_edges` counts edges to that terminal and is included in `edges`. No Lean theorem verifies the host implementation. Each assumption becomes part of the artifact binding.
+
+### Resolve external component and host links
+
+For a JSX tag like `<Menu.Item />`, TypeScript emits a member read on a runtime value. An import type or a matching name cannot identify the function. Give Parity the exact installed package snapshot and the public subpath you use. For example, with the pinned web dependencies installed, run this from the repository root.
+
+```bash
+parity verify --root apps/web --application --packages packages \
+  --esm-interface apps/web/node_modules/@base-ui/react menu > links.json
+jq '.project.interfaces.modules["@base-ui/react/menu"] | {version,entry,files,namespaces}' links.json
+```
+
+Expect a nonzero exit while other obligations remain open. The reader follows the explicit import target in `package.json`, an [ES module namespace export](https://tc39.es/ecma262/#sec-resolveexport), named forwards and immutable bindings to a function declaration or a supported React wrapper. It parses the supplied sources without running them. Check the module hashes against approved bytes. The owner must declare the package at the supplied version, optionally prefixed with `^` or `~`. Parity compares the numeric version exactly and does no range solving. The CLI accepts up to 16 subpaths. Each traversal has limits of 128 modules, 4 MiB total, 64 KiB per file and eight forwarding steps.
+
+A successful check means the selected declaration accepts a plain argument binding, assuming successful module initialization, unmodified client React including `forwardRef` and `memo`, stable exports and no remapping. It says nothing about prop requirements inside the body, rendering, effects, dependency provenance or startup. Inspect `initialization.closure` separately. Destructured or defaulted parameters, generators, async declarations, missing members and uncertain wrappers remain open.
+
+Two independent host switches can expand import coverage. Use them only when their assumptions hold for the modules being checked.
+
+| Switch                                     | Required host contract                                                                                                                                                                           | Remaining obligations                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `--bundler-urls` after `--browser-globals` | The bundler maps a literal relative `new URL(path, import.meta.url)` to the exact listed source within the same package.                                                                         | Asset delivery, workers, their execution and messages. An extension substitution gives no credit. |
+| `--node-builtins`                          | The importing modules use stock Node 26.13.1 [built-in ESM exports](https://nodejs.org/api/esm.html#builtin-modules) without aliases, loaders or mocks. A finite allowlist checks named imports. | Every API call and its effects. A browser build needs its own evidence.                           |
+
+### Check React registrations at startup
+
+A call like `const get = cache(() => fetch(url))` has two different times of interest. Startup evaluates the argument and calls `cache`. Later the wrapper may perform I/O. The checker verifies only the first step. Writing `cache(fetch(url))` would instead call `fetch` eagerly and block the local check.
+
+Supply a read-only snapshot of the actual production distribution after any `--dependency` flags. For a Next build that resolves to its bundled React, use the following command from the monorepo root.
+
+```sh
+parity verify --root apps/web --application --packages packages \
+  --react-runtime apps/web/node_modules/next/dist/compiled/react \
+  --framework-startup --require-initialization > registrations.json
+jq '.project.react_runtime, (.project.modules | to_entries[] |
+    select(.value.initialization.registrations) |
+    {module: .key, registrations: .value.initialization.registrations})' registrations.json
+```
+
+The [runtime checker](../../parity-core/src/frontend/application_graph/boundaries/runtime.rs) pins five SHA-256 digests per distribution. It accepts npm React 19.3.1 or the React bundled in Next 16.5.0, with matching root dependency pins. The manifest, default and react-server wrappers and both production bodies must match one distribution. Oxc checks the eager statements of the named CommonJS exports and records their byte spans and result shapes. No supplied JavaScript is executed.
+
+- Direct named imports, including aliases, must take one checked argument at the call site. `cache`, `memo` and `forwardRef` must produce the supported wrapper or record shape in both entries.
+- `createContext` links fresh objects in the default entry and is absent from the server entry. Its caller needs an emitted `"use client"` directive without `"use server"`. An unmarked caller stays open even when a client module imports it.
+- The host must supply initialized, unchanged exports and captured bindings from the selected build. Verify the bundler aliases, channel, production condition and client boundary separately. The host profile remains a client contract. Checking both registration bodies does not establish server rendering, development mode, scheduling, later cache behavior or framework startup itself.
+
+Without this option no registration summary is inferred from a package name. The report records the distribution and five hashes in `project.react_runtime`. Each `initialization.registrations` item contains the emitted call range, original export name and checked entry scope (`both` or `client`). Pin the hashes along with the policy when replaying evidence.
 
 ### Check a package entry without executing it
 
@@ -109,14 +334,16 @@ jq '{status, phases, proof_artifacts}' "$out/replay.json"
 lean "$out/app.lean"
 ```
 
-The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover two finite tables. Only nonempty tables generate theorems.
+The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover four finite tables. Only nonempty tables generate theorems.
 
 - `preservation` covers all finite sequences of recorded writes to an accepted cell. A row consists of a payload kind, optional empty kind, initial kind and set of possible completed writes including dispatched writes. Zero means unknown, one means undefined and two means null. Distinct payloads have distinct codes above two. Identical rows share a proof. `state_sites` counts covered sites before deduplication.
+- `conditionalDomains` covers `conditional_sites` in the open table. Fill in the missing initial and payload kinds and any remaining write kinds. The completed table passes exactly when its layout is valid and every reachable abstract state is accepted. This theorem does not supply the missing facts.
+- `incompatible` checks the rejected rows counted by `incompatible_sites`. When a payload is missing it also checks that every possible nonempty payload fails.
 - `initialization` proves that no nonempty path in the accepted static edge table returns to its starting rank. Isolated modules contribute no edges. This theorem alone says nothing about whether evaluating an initializer will throw.
 
-The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 4,096 edges and 1 MiB of script. Beyond 1,024 edges, Lean checks batches of 512 and proves their concatenation satisfies the same decreasing-rank predicate. The theorem covers the entire accepted edge table, including paths crossing batches. `dependency_edges` counts edges to source-checked leaves. The evaluator and its extraction of the edge table remain trusted. An empty pair of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
+The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 8,192 edges and 1 MiB of script. Beyond 1,024 edges, Lean checks batches of 512 and proves their concatenation satisfies the same decreasing-rank predicate. The theorem covers the entire accepted edge table, including paths crossing batches. `dependency_edges` counts edges to source-checked leaves. The evaluator and its extraction of the edge table remain trusted. An entirely empty set of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.
 
-A certificate can accompany an incomplete or violated report. It excludes unresolved and violated sites, source translation, extraction of the tables, scalar obligations, reducer graphs and the completeness of the inventory. Those remain separate responsibilities. CI must check the intended policy and the overall exit code even when an artifact exists.
+A certificate can accompany an incomplete or violated report. Only the preservation theorem grants state credit. The certificate excludes source translation, extraction of the tables, scalar obligations, reducer graphs and the completeness of the inventory. Those remain separate responsibilities. CI must check the intended policy and the overall exit code even when an artifact exists.
 
 ## Require a property that spans multiple calls
 
@@ -230,10 +457,10 @@ jq '.project.modules[].checks[] | select(.state.sources) | {status, span, state}
 Under that assumption, both normal returns produce a number. Changing **both** exits to return strings violates the numeric slot policy. Changing just one leaves an unresolved join. The analysis does not use the parameter annotation, prove the range of the value or require either branch to be reachable.
 
 - **Definitions and calls.** The compiler records stable symbols, links named bindings through ESM exports, substitutes the actual arguments of direct synchronous calls and joins all modeled normal exits. Omitted arguments are undefined. Branches can return or throw. The checker includes returns from loops, switch arms and try/catch blocks. It conservatively considers loop and switch fallthrough possible. Implicit function fallthrough, generators, finally clauses and unknown or conflicting return kinds block the summary.
-- **Guards and awaiting.** A strict `typeof` guard on a stable parameter or constant can establish a string, number, Boolean or BigInt on the selected branch or after an early exit. A direct awaited helper can supply a primitive when every modeled normal exit agrees. A bare async call cannot supply its fulfilled value. Object and array results remain open across await because [thenable assimilation](https://tc39.es/ecma262/#sec-await) can replace them. There is no guarantee about scheduling, rejection or progress. The same expression analysis runs inside supported setter callbacks, with evidence in the state slot's `sources`. Directly invoked private function declarations can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
-- **State dependencies.** Zero-argument inline initializers with a single return and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. Each round can read only earlier facts. A cycle without independent evidence stays open. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
+- **Guards and awaiting.** A strict literal comparison, agreeing Boolean alternatives or a strict `typeof` guard on a stable parameter or constant can establish a string, number, Boolean or BigInt on the selected branch or after an early exit. Under `--standard-globals`, a positive test by the unshadowed `Number.isFinite`, `Number.isInteger`, `Number.isSafeInteger` or `Number.isNaN` also establishes a number. A direct awaited helper can supply a primitive when every modeled normal exit agrees. A bare async call cannot supply its fulfilled value. Object and array results remain open across await because [thenable assimilation](https://tc39.es/ecma262/#sec-await) can replace them. There is no guarantee about scheduling, rejection or progress. The same expression analysis runs inside supported setter callbacks, with evidence in the state slot's `sources`. Directly invoked private function declarations, constant arrows and anonymous function expressions can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
+- **State dependencies.** Zero-argument synchronous inline initializers with consistent normal exits and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. Each round can read only earlier facts. A cycle without independent evidence stays open. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
 - **Host assumptions.** The existing standard-prototype contract covers selected operations on established primitive receivers, such as string trimming. The separate `--standard-globals` contract assumes the [recognized unshadowed bindings and members](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lower.rs) have their standard meaning, including [Math](https://tc39.es/ecma262/#sec-math-object), [Number](https://tc39.es/ecma262/#sec-number-objects), BigInt, Date, Array and Object operations. Do not enable it in a host that intercepts or replaces these operations. The checker uses the normal result kind only. For example, this says nothing about when a BigInt conversion throws, whether a number is finite or whether two calls to `Date.now` agree.
-- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state`, `guard`, `async_return`, `global`, `collection`, `browser`, `allocation` or `field`. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
+- **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state`, `guard`, `async_return`, `global`, `collection`, `browser`, `allocation` or `field`, plus `prop` for closed JSX inputs. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
 
 ### Follow records, arrays and forwarded props
 
@@ -241,14 +468,16 @@ For `const a = { count: 1 }; const b = a; const { count } = b; setCount(count)`,
 
 Additional assumptions are independent. Enable only contracts that hold across the selected app and workspace packages.
 
-| Option                   | What the check may use                                                                                                                                                              | What would invalidate it                                                                   |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `--standard-globals`     | Standard constructor results such as Map, Set, typed arrays, dates, promises, buffers and regular expressions, plus selected constants and shallow freezing                         | Replaced global bindings, intercepted operations or modified intrinsic behavior            |
-| `--standard-collections` | [Selected array method results](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/operations.rs) on established arrays, including an updater's previous state | Own method overrides, exotic species or callbacks changing these assumptions               |
-| `--browser-globals`      | Browser result kinds including [numeric timer handles](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers), URL, Blob and Worker                            | Node timer objects, replaced or shadowed globals, host interception                        |
-| `--closed-jsx`           | Caller ranges in `callers` can justify `forwarded_host_content` on a non-void host such as `<div {...props} />`                                                                     | Any unenumerated consumer, injected or cloned props, or changes to props before the spread |
+| Option                   | What the check may use                                                                                                                                                                                                                                    | What would invalidate it                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--standard-globals`     | Standard constructor results such as Map, Set, typed arrays, dates, promises, buffers and regular expressions, plus selected constants and shallow freezing                                                                                               | Replaced global bindings, intercepted operations or modified intrinsic behavior                                  |
+| `--standard-collections` | [Selected array method results](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/operations.rs) on established arrays, plus string iteration, Map and Set sizes, typed array length and byte metadata, and ArrayBuffer byte length | Shadowed getters, custom iterators, own method overrides, exotic species or callbacks changing these assumptions |
+| `--browser-globals`      | Browser result kinds including [numeric timer handles](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers), URL, Blob and Worker                                                                                                  | Node timer objects, replaced or shadowed globals, host interception                                              |
+| `--closed-jsx`           | Consistent direct JSX inputs can establish a destructured prop kind. Caller ranges in `callers` can justify `forwarded_host_content` on a non-void host such as `<div {...props} />`                                                                      | Any unenumerated consumer, injected or cloned props, or changes to props before the spread                       |
 
-For the last rule, Parity requires a synchronous function declaration with one simple props parameter used only in the spread, at least one direct caller and at most 128. Each caller must supply a plain configuration. A raw HTML or `is` key, unknown spread, visible escape or dynamic access blocks credit. Consumers outside the analyzed graph remain a closed-world assumption. This contract covers only host content conflicts. It cannot establish that the component renders successfully.
+For prop inference, Parity joins every enumerated direct call of an eligible function declaration with one destructured parameter. A missing, defaulted, reserved, reassigned or conflicting field blocks inference. This assumes the component is only invoked at the indexed calls with those inputs.
+
+For host forwarding, Parity requires a synchronous function declaration with one simple props parameter used only in the spread, at least one direct caller and at most 128. Each caller must supply a plain configuration. A raw HTML or `is` key, unknown spread, visible escape or dynamic access blocks credit. Consumers outside the analyzed graph remain a closed-world assumption. This contract covers only host content conflicts. It cannot establish that the component renders successfully.
 
 ### Trace a mapped choice into a setter
 
@@ -271,9 +500,78 @@ For a setter passed to `change`, Parity follows the argument to `choose`, the se
 
 The [mapping analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/mapped.rs) accepts fresh dense literals of up to 64 elements or eligible single-use constant bindings. With `--standard-globals`, [Object.keys](https://tc39.es/ecma262/#sec-object.keys) supplies strings even when the keys are unknown. Supported helpers can return those keys directly or after an inline filter. Callbacks have at most two simple parameters, no rest, defaults or `arguments` access. Map must directly return a fresh record. Reads through the consumer still have to meet the collection rules below.
 
-Adding `--closed-collections` after `--closed-jsx` (or after the other selected collection and browser options) requires `--standard-collections`. It attests that every consumer of the selected arrays is in the emitted graph. The [cross-module use check](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/closed.rs) follows named imports and re-exports of homogeneous primitive array literals. It permits up to 64 uses per binding through selected standard observers. A write in another module, alias, unsupported use, namespace access, unindexed request or dynamic import can revoke the inference. External code must have no hidden access to these arrays. A TypeScript `readonly` annotation cannot justify this assumption.
+Adding `--closed-collections` after `--closed-jsx` (or after the other selected collection and browser options) requires `--standard-collections`. It attests that every consumer of the selected arrays is in the emitted graph. The [cross-module use check](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/closed.rs) follows named imports and re-exports of homogeneous primitive array literals. It permits up to 64 uses per binding through selected standard observers. A write in another module, alias, unsupported use, namespace access, unindexed request or dynamic import can revoke the inference. Parity retains a closed collection if every dynamic access to its module selects only direct function exports through `return (await import(specifier)).fn` or a single destructured `.then(({ fn }) => …)` parameter. An escaping namespace, rest pattern or `arguments` access in that callback blocks this exception. Mapped row callbacks may bind up to eight preceding constant declarations before returning the row. External code must have no hidden access to these arrays. A TypeScript `readonly` annotation cannot justify this assumption.
 
-Follow `state.transitions[].dispatch[].selection.mapping` in the report. Its `source` and `callback` ranges are in the caller that supplied the array. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
+Follow `state.transitions[].dispatch[].selection.mapping` in the report. A synchronous helper can supply the row array directly from a single return, including across a resolved import. In that case `selection.producer` identifies the module and declaration. Interpret the mapping ranges in that module, otherwise use the caller that supplied the array. An optional `filter` range identifies the predicate call before `map`. Filtering removes any fixed length guarantee. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
+
+### Check a selected field against an event
+
+A choice can contain a field of unknown kind. Sometimes the comparison that selects the row gives a stronger fact about the write.
+
+```tsx
+function Choice({ rows, send }) {
+  return (
+    <select
+      onChange={(event) => {
+        const found = rows.find((row) => row.id === event.currentTarget.value);
+        if (found) send(found.id);
+      }}
+    >
+      {rows.map((row) => (
+        <option value={row.id} key={row.id} />
+      ))}
+    </select>
+  );
+}
+```
+
+Consider a caller that passes `rows={entries.map(item => ({ id: item.code }))}` and a string setter as `send`. With `--react-events --standard-collections --closed-collections`, a normal call to that setter requires all of the following.
+
+1. The host supplies a genuine synchronous [select change event](#what-the-event-contract-assumes). The HTML select value is a string.
+2. Standard [Array.prototype.find](https://tc39.es/ecma262/#sec-array.prototype.find) returns the row for which the predicate succeeded. [Strict equality](https://tc39.es/ecma262/#sec-isstrictlyequal) cannot match a number or an object to that string. When no row matches, the handler skips the write.
+3. The second read gets the same value. The [row analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/search/rows.rs) checks fresh object literals, own data properties and read-only uses. A getter could return a string for the comparison and a number for the write. A loose comparison could select a numeric field. Both defeat this rule.
+
+The [receiver analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/search/receivers.rs) tracks constant arrays across named imports and re-exports, direct read-only consumers and established array state. A mapped source element can have unknown fields. The returned record must be fresh. The standard collection assumption includes ordinary prototypes without inherited indexed properties, throughout callbacks. Code that replaces a method, exposes an array through a namespace or passes it to an unknown consumer can block the check.
+
+The [resolver](../../parity-core/src/frontend/application_graph/boundaries/calls/dispatch/search.rs) pairs the setter with the exact input at each call. It can follow a single-use prop, a private constant shared with the same component input, a synchronous builder with one return, and a restricted loop that appends fresh records. It checks up to 16 uses of a shared row array, 64 literal elements, eight spread maps, 16 fields per record and 64 uses per element binding. Open receivers, mismatched fields, escaped rows and unrecognized exits remain unresolved.
+
+Inspect `state.transitions[].dispatch[].matched_row` when this rule supplies the string kind. `input.prop` names the collection. The handler, search and comparison ranges in `predicate` belong to the last provider in `via`. Each `sources` entry lists a module, an emitted UTF-8 byte range and the rule used there. A `state` source points to a separately established invariant. A `builder` step names a helper declaration. `forward` and `shared` identify call sites. The remaining steps locate arrays and row construction.
+
+This result only constrains completed writes. It leaves the possible choices, the validity of each identifier, handler termination and the reachability of a match open. Lean checks the resulting state tables. The event, alias and control-flow analyses remain trusted Rust code.
+
+### Where the array comes from
+
+A call to `rows.map(...)` does not imply that `rows` is an array. A worker message can contain an object with a different method. A TypeScript interface, a matching request ID and a success flag leave that question open. Inspect the [origin rules](../../parity-core/src/frontend/application_graph/boundaries/calls/origins.rs) with the following profile on an application that pins the supported React runtime.
+
+```sh
+parity verify --root apps/web --application --react-events --standard-globals --standard-collections --browser-globals --closed-collections --plan-state-guards
+```
+
+The checker uses a fresh literal directly. Under the standard global and collection assumptions and closed collection policy, it can also follow these paths.
+
+- **History.** For `const current = history.at(-1) ?? { items: [] }`, a read of `current.items.map(...)` requires an array field in the fallback and every admitted snapshot. The seed may be empty. A direct setter may append a fresh snapshot via `prev => [...prev, {items: [item]}].slice(-4)` or take a slice for undo. Parity checks every setter use and every reference to the history, updater parameter and selected record. An opaque append or an escaped history breaks the argument. The invariant holds for any number of accepted updates. It imposes no domain on the elements of `items`.
+- **Returned records.** A direct call to a resolved function declaration can expose a field of its final plain record. The checker requires one return, no own `then`, named data fields and restricted uses of the result. A returned array field needs a fresh literal or a single reference to an independently established array. A method called on the record must resolve to a stable declaration that does not use `this`.
+- **Finite keys.** Given `const groups = {a: ['x'], b: ['y']}`, the checker requires a closed table of dense string literals and evidence that each key belongs to the table. For state this includes the seed and every setter call. Keys can come from literal alternatives, a returned field, or a checked JSX callback over a finite literal list. An unknown key could select an inherited property. A `find` result needs a presence check or a supported fallback to establish a string. A `filter` result supplies an array. The limits include 32 keys, 64 elements per list and 16 setter uses.
+- **Asynchronous data.** With the additional browser profile, a fulfilled [enumerateDevices](https://w3c.github.io/mediacapture-main/#dom-mediadevices-enumeratedevices) call on unshadowed `navigator.mediaDevices` supplies an ordinary [sequence array](https://webidl.spec.whatwg.org/#es-sequence). This says nothing about permissions, fulfillment, order or individual device fields. Awaited array helpers must produce fresh arrays on every modeled normal exit, including standard array `filter`, `slice` and `map` results. [Promise resolution](https://tc39.es/ecma262/#sec-promise-resolve-functions) can adopt a thenable. These rules assume unmodified Promise machinery and ordinary array and object prototypes with no inherited `then`, including across suspension. An aliased array with its own `then` cannot use the fresh result rule.
+
+In `matched_row.sources`, `history` marks the selection and `snapshot` marks a seed or update. `record` names the producing declaration and `array_field` the source of the field. `finite_lookup` records the checked access. `fresh` locates a literal receiver. Related state sources include `record_return`, `finite_lookup`, `media_sequence` and `fresh_array`. These are trusted compiler analyses. Lean checks their extracted transition tables.
+
+### Check a receiver in a separate candidate
+
+If one unresolved mapped receiver blocks an otherwise supported selector, `dispatch[].array_input` can identify the receiver in emitted JavaScript. With standard globals and an unshadowed `Array`, the planner can replace that expression with a checked copy. For example, `table.columns.map(...)` becomes a map over the following expression.
+
+```js
+[
+  ...((v) => {
+    if (!Array.isArray(v)) throw "Parity expected array";
+    return v;
+  })(table.columns),
+];
+```
+
+The receiver is evaluated once. Copying prevents an own `map` override from choosing the callback result. It also allocates, fills holes, may invoke getters, proxies or a custom iterator, and may throw. A non-array is explicitly rejected. This is a proposed change to review. It does not validate worker messages or prove equivalent behavior.
+
+An edit with `mode: "receiver"` has `kind: "array"` and a `shared` list of additional `[site, write]` range pairs. A single edit can cover several setters. `state_guards.writes` counts distinct edits and `sites` counts rechecked sites. Each site retains its original `result_of` obligation and has a separate candidate check with a fresh receiver witness at the shifted range. The planner reanalyzes the emitted project in memory. It never edits the source or upgrades the original verdict.
 
 ### How collection reads are checked
 
@@ -315,12 +613,12 @@ With React pinned to `19.3.1` in the root dependencies and `--react-events` enab
 ### What the event contract assumes
 
 - React alone consumes the modeled descriptors and dispatches the registered handlers. Application code does not inspect, clone, replace or manually invoke those props. This assumption covers the complete scan, including libraries that receive children.
-- The host dispatches genuine synchronous [React events](https://react.dev/reference/react-dom/components/common#react-event-object). The receiver is the matching HTML element with standard, unmodified Web IDL getters. Parity recognizes direct inline `onChange` and `onInput` handlers that immediately pass one `event.currentTarget` property to the callback. It does not infer a type from `event.target`, a TypeScript annotation or a component name.
+- The host dispatches genuine synchronous [React events](https://react.dev/reference/react-dom/components/common#react-event-object). The receiver is the matching HTML element with standard, unmodified Web IDL getters. Parity recognizes direct inline `onChange` and `onInput` handlers that pass one `event.currentTarget` property directly or through one stable local constant. A component may destructure its sole input once and spread the unused props once onto the host. The exact caller must omit `is`, `onChange` and `onInput`. A conditional spread into a component is eligible for explicit fields only if both branches are plain objects whose keys do not overlap any explicit key or another spread. It does not infer a type from `event.target`, a TypeScript annotation or a component name.
 - The [input interface](https://html.spec.whatwg.org/multipage/input.html#htmlinputelement) supplies string `value`, Boolean `checked` and numeric `valueAsNumber`. Only string `value` is modeled on [select](https://html.spec.whatwg.org/multipage/form-elements.html#htmlselectelement) and [textarea](https://html.spec.whatwg.org/multipage/form-elements.html#htmltextareaelement). A type check says nothing about a value's validity, range or business meaning.
 
 The checker records each stable callback reference and follows forwarded bindings for up to eight calls. The 64-node search budget includes the initial reference. Exhaustion blocks credit. Passing callbacks through unverified functions, aliasing a callback, accessing `arguments` in a provider, or exceeding a search limit can block the analysis. A reference to `eval` blocks all state checks in its module because dynamic code could introduce hidden writes. Only the sites that pass the checks receive credit. The verifier makes no prediction that a particular user interaction occurs.
 
-In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v6` in CI. The schema also reads v1 through v5 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
+In the JSON report, `state.transitions[].dispatch` lists the writes or unresolved uses found from a setter reference. Each `via` hop records the call in the preceding module and the input, declaration and reference in the provider module. An `argument` identifies the value supplied by the last caller. An `event` identifies the handler, HTML element and field in the final module. Byte ranges use emitted JavaScript. Require the exact approved policy, including the collection and startup switches, and semantic model `compiled-application-contracts-v14` in CI. The schema also reads v1 through v13 reports. Compare checks by module, emitted range and request index where applicable. Array ordering can change as new loaders resolve.
 
 ## Gate a change
 

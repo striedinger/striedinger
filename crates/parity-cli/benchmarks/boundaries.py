@@ -3,15 +3,21 @@ import json
 import platform
 import statistics
 import subprocess
-import sys
+import argparse
 import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[3]
 binary = root / "target/release/parity"
-out = Path(sys.argv[1])
+parser = argparse.ArgumentParser()
+parser.add_argument("output", type=Path)
+parser.add_argument("runs", type=int, nargs="?", default=3)
+parser.add_argument("packages", nargs="*", type=Path)
+parser.add_argument("--react-runtime", type=Path)
+args = parser.parse_args()
+out = args.output
 out.mkdir()
-runs = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+runs = args.runs
 if runs <= 0:
     raise ValueError("positive sample count required")
 snapshot = None
@@ -69,8 +75,14 @@ sample("closed_collections", [*closed, "--require-initialization"])
 host = [*closed, "--framework-startup"]
 sample("framework", [*host, "--require-initialization"])
 sample("deferred", [*host, "--deferred-loaders", "--require-initialization"])
-if len(sys.argv) > 3:
-    dependencies = [word for path in sys.argv[3:] for word in ("--dependency", path)]
+dependencies = [word for path in args.packages for word in ("--dependency", path.resolve())]
+if dependencies:
     sample("dependencies", [*host[:3], *dependencies, *host[3:], "--require-initialization"])
+if args.react_runtime:
+    prefix = [*host[:3], *dependencies]
+    policies = [*host[3:], "--deferred-loaders", "--require-initialization"]
+    if dependencies:
+        sample("linked_deferred", [*prefix, *policies])
+    sample("registrations", [*prefix, "--react-runtime", args.react_runtime.resolve(), *policies])
 summary["snapshot"] = snapshot
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

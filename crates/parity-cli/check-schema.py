@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -477,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v6":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v15":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -485,15 +486,15 @@ with tempfile.TemporaryDirectory() as temp:
         if not writes or set(writes) != {write["output"]} or write["selection"]["operation"] != case[0]:
             raise RuntimeError((case, writes, write))
         if start in ("null", "undefined"):
-            status = "UNSUPPORTED" if writes[0] in ("null", "undefined") else "MODEL_CHECKED"
+            status = "UNSUPPORTED" if writes[0] == start else "VIOLATED" if writes[0] in ("null", "undefined") else "MODEL_CHECKED"
         else:
             status = "MODEL_CHECKED" if start == writes[0] else "VIOLATED"
         if check["status"] != status:
             raise RuntimeError((case, check, status))
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
-        raise RuntimeError("v6 state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v6"
+        raise RuntimeError("current state evidence accepted under v2")
+    report["semantic_model"] = "compiled-application-contracts-v15"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -724,3 +725,505 @@ export const make=x=>{
         result = subprocess.run(command, capture_output=True, timeout=60)
         if result.returncode != 2 or "project" in json.loads(result.stdout):
             raise RuntimeError("unverified dependency release")
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    app = root / "site"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    resolver = "require('node:module').createRequire(require.resolve('@testing-library/react'))"
+    react = Path(subprocess.check_output(
+        ["node", "-p", resolver + ".resolve('react/package.json')"],
+        cwd=directory.parents[1], text=True, timeout=15).strip()).parent
+    oracle = """
+let calls=0;
+const f=React.cache(()=>++calls);
+const m=React.memo(f), ref=React.forwardRef(f);
+console.log(JSON.stringify([calls,typeof f,m.type===f,ref.render===f,typeof React.createContext]));
+"""
+    for conditions, context in [([], "function"), (["--conditions=react-server"], "undefined")]:
+        out = subprocess.check_output(
+            ["node", *conditions, "-e", f"const React={resolver}('react');" + oracle],
+            env=dict(os.environ, NODE_ENV="production"), cwd=directory.parents[1], timeout=15)
+        if json.loads(out) != [0, "function", True, True, context]:
+            raise RuntimeError(out)
+    context_call = "import {createContext} from 'react';export const ctx=createContext(null)"
+    for name, body in {
+        "cache": "import {cache as wrap} from 'react';export const f=wrap(()=>bad())",
+        "client": "'use client';" + context_call,
+        "shared": context_call,
+        "mixed": "'use client';'use server';" + context_call,
+        "nested": "import {memo,forwardRef} from 'react';export const x=memo(forwardRef(()=>bad()))",
+        "eager": "import {cache} from 'react';export const x=cache(bad())",
+        "other": "import {cache} from 'other';export const f=cache(()=>1)",
+        "local": "function cache(f){f();return f}export const x=cache(()=>bad())",
+    }.items():
+        (app / f"{name}.ts").write_text(body)
+    base = [cli, "verify", "--root", app, "--application"]
+    host = ["--framework-startup", "--require-initialization"]
+    for enabled in (False, True):
+        run = subprocess.run([*base, *(['--react-runtime', react] if enabled else []), *host],
+                             capture_output=True, timeout=60)
+        report = json.loads(run.stdout)
+        combined.validate(report)
+        mods = report["project"]["modules"]
+        closed = {k for k, v in mods.items() if v["initialization"]["closure"] == "MODEL_CHECKED"}
+        if run.returncode != 2 or closed != ({"cache.js", "client.js", "nested.js"} if enabled else set()):
+            raise RuntimeError((run.returncode, closed))
+    row = mods["client.js"]["initialization"]["registrations"][0]
+    if row[1:] != ["createContext", "client"]:
+        raise RuntimeError(row)
+    for scope, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v7"),
+                                (report["policy"], "framework_startup", False),
+                                (report["project"], "react_runtime", None),
+                                (row, 2, "both")]:
+        original = scope[key]
+        scope[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"unbound runtime assumption {key}")
+        scope[key] = original
+    copy = root / "runtime"
+    files = ["package.json", "index.js", "react.react-server.js",
+             "cjs/react.production.js", "cjs/react.react-server.production.js"]
+    (copy / "cjs").mkdir(parents=True)
+    for name in files:
+        (copy / name).write_bytes((react / name).read_bytes())
+    for name in [None, *files]:
+        if name:
+            (copy / name).write_bytes((react / name).read_bytes() + b" ")
+        run = subprocess.run([*base, "--react-runtime", copy, *(host if name else [])],
+                             capture_output=True, timeout=60)
+        if run.returncode != 2 or "project" in json.loads(run.stdout):
+            raise RuntimeError(f"accepted unverified runtime {name}")
+        if name:
+            (copy / name).write_bytes((react / name).read_bytes())
+        else:
+            combined.validate(json.loads(run.stdout))
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    app = root / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    source = app / "state.tsx"
+    source.write_text("""
+        import {useState} from 'react';
+        export function F(x:number) {
+            const [,send]=useState(null); send(x);send(null);
+            let n=0; n+=x; n=1;
+        }
+        export function C({value}) {const [,send]=useState(0);send(value)}
+        export const view=<C value={1}/>;
+    """)
+    command = [cli, "verify", "--root", app, "--application", "--closed-jsx"]
+    path = root / "observations.json"
+    schema = json.loads((directory / "state-trace.schema.json").read_text())
+    Draft202012Validator.check_schema(schema)
+    traces = Draft202012Validator(schema)
+
+    def observations(data=None):
+        args = command.copy()
+        if data is not None:
+            path.write_text(json.dumps(data))
+            args.extend(["--state-trace", path])
+        p = subprocess.run(args, timeout=30, capture_output=True)
+        r = json.loads(p.stdout)
+        combined.validate(r)
+        if p.returncode != 2 or r["status"] == "MODEL_CHECKED":
+            raise RuntimeError("trace upgraded the static verdict")
+        return r
+
+    report = observations()
+    rows = sorted((q for q in report["project"]["modules"]["state.js"]["checks"]
+                   if "state" in q), key=lambda q:q["span"])
+    if len(rows)!=3 or report["coverage"]["transitions"]["total"]!=5:
+        raise RuntimeError(rows)
+    for obj, key, invalid in [(report,"semantic_model","compiled-application-contracts-v8"),
+                              (report["policy"],"closed_jsx",False),
+                              (rows[0]["state"]["transitions"][0],"status","PRESERVES")]:
+        saved=obj[key]
+        obj[key]=invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"invalid transition evidence accepted for {key}")
+        obj[key]=saved
+
+    def run_trace(row,initial,kinds):
+        return dict(module="state.js", site=row["span"], initial=initial,
+                    writes=[dict(span=row["state"]["transitions"][i]["span"],output=kind)
+                            for i,kind in kinds])
+
+    template=dict(binding=report["state_binding"],runs=[
+        run_trace(rows[0],"null",[(0,"string"),(1,"null"),(0,"string")]),
+        run_trace(rows[1],"number",[(0,"number"),(1,"number")])])
+    traces.validate(template)
+    checked = observations(template)
+    if (checked["state_trace"]["status"]!="TESTED_ONLY" or checked["state_trace"]["writes"]!=5
+            or checked["state_trace"]["distinct_writes"]!=4 or checked["project"]!=report["project"]
+            or checked["coverage"]!=report["coverage"] or checked["status"]!=report["status"]):
+        raise RuntimeError(checked["state_trace"])
+    for engine in ("node", "bun"):
+        harness = """
+            const observed = [];
+            for (const x of [0, -0, NaN, Infinity, false, null, undefined, "a", ""]) {
+                let n = 0;
+                n += x;
+                const first = typeof n;
+                n = 1;
+                observed.push([first, typeof n]);
+            }
+            console.log(JSON.stringify(observed));
+        """
+        runtime = subprocess.run([engine, "-e", harness], check=True, timeout=10, capture_output=True)
+        samples = json.loads(runtime.stdout)
+        observed = dict(binding=report["state_binding"], runs=[
+            run_trace(rows[1], "number", list(enumerate(pair))) for pair in samples])
+        replay = observations(observed)["state_trace"]
+        if (replay["status"], replay["violations"], replay["conflicts"], replay["writes"]) != ("VIOLATED", 2, 0, 18):
+            raise RuntimeError((engine, replay))
+
+    changed = dict(template, runs=[template["runs"][0], run_trace(rows[0], "null", [(0, "number")])])
+    replay = observations(changed)["state_trace"]
+    if replay["status"] != "VIOLATED" or replay["first_failure"]["run"] != 1:
+        raise RuntimeError(replay)
+
+    for index, kind, expected in [(0,"boolean","VIOLATED"),(1,"string","INCONCLUSIVE")]:
+        changed=json.loads(json.dumps(template))
+        changed["runs"][index]["writes"][-1]["output"]=kind
+        trace=observations(changed)["state_trace"]
+        if trace["status"]!=expected or trace["first_failure"]["run"]!=index:
+            raise RuntimeError(trace)
+    for change in [
+        dict(binding="0"*64), dict(runs=[]), dict(approved=True),
+        dict(runs=[run_trace(rows[1],"number",[(0,"unknown")])]),
+        dict(runs=[run_trace(rows[1],"number",[])]),
+        dict(runs=[dict(template["runs"][0],site=rows[1]["span"],initial="number")]),
+    ]:
+        if "state_trace" in observations(dict(template,**change)):
+            raise RuntimeError(change)
+    source.write_text(source.read_text()+"\n")
+    if "state_trace" in observations(template):
+        raise RuntimeError("stale observations accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    (app / "state.tsx").write_text("""
+        import {useState} from 'react';
+        function deliver(cb){cb(1)}
+        function Field({onDone}){return <input onChange={e=>onDone(e.currentTarget.valueAsNumber)}/>}
+        const choices=['a','b'];
+        function options(){return choices.filter(v=>v==='a').map(v=>({id:v}))}
+        function pick(cb,rows){rows.map(row=>cb(row.id))}
+        export function Page(){
+            const [,a]=useState(0);deliver(x=>a(x));
+            const [,b]=useState(0);
+            const [,c]=useState('');for(const x of choices)c(x);
+            const [,d]=useState('');pick(d,options());
+            return <Field onDone={x=>b(x)}/>
+        }
+    """)
+    p = subprocess.run([cli, "verify", "--root", app, "--application", "--react-events",
+                        "--standard-collections", "--closed-collections"], timeout=30, capture_output=True)
+    r = json.loads(p.stdout)
+    combined.validate(r)
+    hooks = sorted((q for q in r["project"]["modules"]["state.js"]["checks"]
+                    if q["kind"] == "hook_state"), key=lambda q:q["span"])
+    if len(hooks) != 4 or any(h["status"] != "MODEL_CHECKED" for h in hooks):
+        raise RuntimeError(hooks)
+    rules = {s["rule"] for h in hooks for s in h["state"].get("sources", [])}
+    if not {"callback", "handler", "closed_element"} <= rules:
+        raise RuntimeError(rules)
+    selection = hooks[3]["state"]["transitions"][0]["dispatch"][0]["selection"]
+    if "producer" not in selection or "filter" not in selection["mapping"]:
+        raise RuntimeError(selection)
+    for obj, key, invalid in [(r, "semantic_model", "compiled-application-contracts-v9"),
+                              (r["policy"], "react_events", False),
+                              (r["policy"], "closed_collections", False),
+                              (selection, "length", 2)]:
+        saved = obj.get(key)
+        obj[key] = invalid
+        if combined.is_valid(r):
+            raise RuntimeError(f"invalid state source evidence accepted for {key}")
+        if saved is None:
+            del obj[key]
+        else:
+            obj[key] = saved
+
+    (app / "state.tsx").write_text("""
+        import {useState} from 'react';
+        function Menu({rows,commit}){
+            return <select onChange={e=>{
+                const found=rows.find(row=>row.id===e.currentTarget.value);
+                if(found)commit(found.id);
+            }}/>;
+        }
+        export function Page({key}){
+            const [,set]=useState('');
+            return <Menu rows={[{id:key}]} commit={set}/>;
+        }
+    """)
+    result = subprocess.run(p.args, capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    combined.validate(report)
+    hook, = (c for c in report["project"]["modules"]["state.js"]["checks"] if c["kind"] == "hook_state")
+    matched = hook["state"]["transitions"][0]["dispatch"][0]
+    evidence = matched["matched_row"]
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v12"),
+                              (report["policy"], "closed_collections", False),
+                              (report["policy"], "react_events", False),
+                              (report["policy"], "standard_collections", False),
+                              (evidence, "sources", []),
+                              (evidence["predicate"], "field", ""),
+                              (matched, "output", "number"),
+                              (matched, "selection", selection)]:
+        saved = obj.get(key)
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"invalid matched row evidence accepted for {key}")
+        if saved is None:
+            del obj[key]
+        else:
+            obj[key] = saved
+
+    page = app / "state.tsx"
+    page.write_text(page.read_text().replace("const [,set]=useState('');", """
+        const [,set]=useState('');
+        const [,other]=useState('');
+        const rows=key.map(item=>({id:item}));
+    """).replace("<Menu rows={[{id:key}]} commit={set}/>", """
+        <><Menu rows={rows} commit={set}/><Menu rows={rows} commit={other}/></>
+    """))
+    result = subprocess.run([*p.args[:-2], "--standard-globals", *p.args[-2:], "--plan-state-guards"],
+                            capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    combined.validate(report)
+    plan = report["state_guards"]["modules"]["state.js"]
+    edit, = plan["edits"]
+    if len(edit["shared"]) != 1 or len(plan["sites"]) != 2:
+        raise RuntimeError(edit)
+    hook = next(c for c in report["project"]["modules"]["state.js"]["checks"] if c["kind"] == "hook_state")
+    dispatch = hook["state"]["transitions"][0]["dispatch"][0]
+    if dispatch["array_input"] != edit["input"]:
+        raise RuntimeError(dispatch)
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v13"),
+                              (report["policy"], "standard_globals", False),
+                              (edit, "shared", [[edit["site"]]]),
+                              (edit, "suffix", "))"),
+                              (dispatch, "output", "string")]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"invalid receiver evidence accepted for {key}")
+        obj[key] = saved
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    source = app / "total.ts"
+    source.write_text("export function total(x){const icon='🔍';let n=0;n+=x;return n}")
+    output = Path(temp) / "guards.lean"
+    command = [cli, "verify", "--root", app, "--application"]
+
+    def guard_report(*options):
+        proc = subprocess.run([*command, *options], capture_output=True, timeout=40)
+        result = json.loads(proc.stdout)
+        combined.validate(result)
+        if proc.returncode == 0 or result["status"] == "MODEL_CHECKED":
+            raise RuntimeError("guard credited to original")
+        return result
+
+    plan = "--plan-state-guards"
+    baseline = guard_report()
+    generated = guard_report(plan, "--emit-lean", output)
+    guards = generated["state_guards"]
+    if guards["sites"] != 1 or generated["project"] != baseline["project"]:
+        raise RuntimeError(guards)
+    requirement = guards["modules"]["total.js"]["sites"][0]["requires"][0]
+    if requirement["admitted"] != ["number", "boolean", "null", "undefined"]:
+        raise RuntimeError(requirement)
+    if "sourceUnderInputs" not in output.read_text() or "guardedPreservation" not in output.read_text():
+        raise RuntimeError("missing candidate theorem")
+    checked = guard_report(plan, "--check-lean", output)
+    if not checked["proof_artifacts"] or checked["state_guards"] != guards:
+        raise RuntimeError("guard replay failed")
+    if guard_report("--check-lean", output)["proof_artifacts"]:
+        raise RuntimeError("guarded proof reused without the plan")
+    edit = guards["modules"]["total.js"]["edits"][0]
+    for obj, key, invalid in [(generated, "semantic_model", "compiled-application-contracts-v10"),
+                              (guards, "scope", "MODEL_CHECKED"), (edit, "kind", "object"),
+                              (edit, "suffix", "unsafe"), (guards, "writes", -1),
+                              (requirement, "admitted", ["number", "string"])]:
+        old = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(generated):
+            raise RuntimeError(f"invalid candidate report accepted for {key}")
+        obj[key] = old
+    for engine in ("node", "bun"):
+        test = """
+        let reads = 0;
+        const checked = x => PREFIX(++reads,x)SUFFIX;
+        for (const n of [0,-0,NaN,Infinity,-Infinity,2**53]) {
+          if (!Object.is(n,checked(n))) throw Error("changed number");
+        }
+        for (const x of ["0",0n,undefined,null,false,{},Symbol(),()=>1]) {
+          let rejected = false;
+          try { checked(x); } catch { rejected = true; }
+          if (!rejected) throw Error("expected guard rejection");
+        }
+        if (reads !== 14) throw Error("wrong read count");
+        for (const n of [NaN,Infinity,-0,0,Number.MAX_VALUE]) {
+          for (const arg of [1,-0,true,false,null,undefined]) {
+            if (typeof (n + arg) !== "number") throw Error("invalid addition precondition");
+          }
+          if (typeof (n + "1") === "number") throw Error("string counterexample missing");
+        }
+        """
+        subprocess.run([engine, "-e", test.replace("PREFIX", edit["prefix"]).replace("SUFFIX", edit["suffix"])],
+                       check=True, timeout=10)
+    source.write_text(source.read_text().replace("n+=x", "n+=x.a"))
+    if guard_report(plan, "--check-lean", output)["proof_artifacts"]:
+        raise RuntimeError("guarded proof reused after input change")
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / 'app'
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    source = app / "entry.ts"
+    source.write_text("""
+        import {useState} from 'react';
+        export function App(){
+            const [,a]=useState(0),[,b]=useState(null),[,c]=useState([]),
+                  [,d]=useState({}),[,e]=useState(new Set()),[,f]=useState(0n);
+            b("seed");
+            consume(a);
+            return {b,c,d,e,f};
+        }
+    """)
+    command = [cli, "verify", "--root", app, "--application", "--standard-globals"]
+    proof = Path(temp) / "setters.lean"
+    original = guard_report()
+    generated = guard_report(plan, "--emit-lean", proof)
+    if generated["project"] != original["project"] or generated["coverage"] != original["coverage"]:
+        raise RuntimeError("candidate changed the original program")
+    if "sourceUnderActions" not in proof.read_text() or "sourceUnderInputs" in proof.read_text():
+        raise RuntimeError("wrong setter theorem")
+    if not guard_report(plan, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("setter proof failed replay")
+    module = generated["state_guards"]["modules"]["entry.js"]
+    if len(module["sites"]) != 6 or len(module["edits"]) != 6:
+        raise RuntimeError(module)
+    for entry in module["sites"]:
+        requirement, = entry["requires"]
+        state = entry["candidate"]["state"]
+        expected = [state["invariant"]] + ([state["initial_empty"]] if "initial_empty" in state else [])
+        if requirement["admitted"] != expected or "result_of" not in requirement:
+            raise RuntimeError(entry)
+    first = module["edits"][0]
+    for obj, key, value in [(generated, "semantic_model", "compiled-application-contracts-v11"),
+                            (first, "mode", "input"), (first, "suffix", "unsafe"),
+                            (requirement, "admitted", ["string", "number"])]:
+        original_value = obj[key]
+        obj[key] = value
+        if combined.is_valid(generated):
+            raise RuntimeError(f"invalid setter evidence accepted for {key}")
+        obj[key] = original_value
+    for edit, name in zip(module["edits"], "abcdef", strict=True):
+        expression = edit["prefix"] + name + edit["suffix"]
+        if name != "a":
+            expression = "({" + expression + "})." + name
+        program = """
+        const initial = {number:0, string:"x", record:{x:1}, array:[1], set:new Set([1]), bigint:1n}[KIND];
+        let state = initial;
+        const NAME = action => {state = action(state)};
+        const send = EXPR;
+        let calls = 0;
+        send(old => {calls++; if (old !== initial) throw Error("previous"); return old});
+        if (calls !== 1 || typeof state !== typeof initial) throw Error("updater");
+        if (typeof initial === "object" && (state === initial || state.constructor !== initial.constructor))
+            throw Error("snapshot");
+        if (KIND === "number") for (const value of [-0,NaN,Infinity,-Infinity]){
+            send(value);
+            if (!Object.is(value,state)) throw Error("numeric identity");
+        }
+        for (const value of [false,undefined,null,Symbol(),()=>false,()=>null,()=>()=>initial]){
+            const before = state;
+            let threw = false;
+            try {send(value)} catch {threw = true}
+            if (!threw || !Object.is(before,state)) throw Error("accepted invalid action");
+        }
+        """
+        program = program.replace("NAME", name).replace("EXPR", expression).replace("KIND", json.dumps(edit["kind"]))
+        for engine in ("node", "bun"):
+            subprocess.run([engine, "-e", program], check=True, timeout=10)
+    proof.write_text(proof.read_text().replace("sourceUnderActions", "weaker"))
+    if guard_report(plan, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("tampered setter proof accepted")
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    package = Path(temp) / "package"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    package.mkdir()
+    (package / "package.json").write_text(json.dumps({
+        "name": "controls", "version": "1.0.0", "exports": {"./menu": "./menu.mjs"}
+    }))
+    (package / "menu.mjs").write_text("export * as Menu from './parts.mjs'")
+    (package / "parts.mjs").write_text("export function Button(props){}")
+    (app / "package.json").write_text('{"dependencies":{"react":"19.3.1","controls":"1.0.0"}}')
+    (app / "local.js").write_text("export const x = 1")
+    (app / "index.tsx").write_text("""
+        import {Menu} from "controls/menu";
+        import {join} from "node:path";
+        export function draw(x) {
+            let a='', b=''; [a,b]=x;
+            let bytes=new Uint8Array(); bytes=x;
+            let file=new Blob(); file=x;
+            let job=Promise.resolve(); job=x;
+            let n; n=0; n+=x;
+            const url=new URL("./local.js",import.meta.url);
+            return <Menu.Button/>;
+        }
+    """)
+    command = [cli, "verify", "--root", app, "--application", "--esm-interface", package, "menu",
+               "--standard-globals", "--standard-collections", "--browser-globals", "--bundler-urls", "--node-builtins"]
+    report = guard_report(plan)
+    edits = report["state_guards"]["modules"]["index.js"]["edits"]
+    if report["state_guards"]["sites"] != 6 or len(edits) != 5:
+        raise RuntimeError(edits)
+    leaf = report["project"]["interfaces"]["modules"]["controls/menu"]
+    for obj, key, invalid in [(report["policy"], "node_builtins", False),
+                              (report["policy"], "bundler_urls", False),
+                              (report["policy"], "standard_collections", False),
+                              (leaf, "manifest_sha256", "missing"),
+                              (report, "semantic_model", "compiled-application-contracts-v14"),
+                              (edits[0], "shared", []), (edits[1], "mode", "setter")]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"accepted invalid link or write evidence for {key}")
+        obj[key] = saved
+    probes = {
+        "string": ("['a','b']", "[1,'b']"),
+        "number": ("-0", "'0'"),
+        "typed_array": ("new Int32Array(2)", "new DataView(new ArrayBuffer(4))"),
+        "blob": ("new Blob()", "Object.create(Blob.prototype)"),
+        "promise": ("Promise.resolve(1)", "Object.create(Promise.prototype)")
+    }
+    for edit in edits:
+        valid, invalid = probes[edit["kind"]]
+        source = edit["prefix"] + "input" + edit["suffix"]
+        program = f"""
+            const check=input=>{source};
+            const x={valid}, y=check(x);
+            if(Array.isArray(x) ? y[0]!=='a'||y[1]!=='b' : !Object.is(y,x))throw Error('identity');
+            for(const value of [{invalid},null,undefined,{{}},()=>0]){{
+                let failed=false;
+                try{{check(value)}}catch{{failed=true}}
+                if(!failed)throw Error('invalid value admitted');
+            }}
+        """
+        for engine in ("node", "bun"):
+            subprocess.run([engine, "-e", program], check=True, timeout=10)

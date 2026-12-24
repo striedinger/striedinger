@@ -1,7 +1,8 @@
 use super::{Evaluation, Expression, Frame, Kind, Semantic, Term, UNKNOWN, bytes};
 use oxc_ast::ast::{CallExpression, NewExpression, StaticMemberExpression};
+use oxc_span::GetSpan;
 
-fn unbound<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a str> {
+pub(super) fn unbound<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a str> {
     let Expression::Identifier(id) = e.without_parentheses() else {
         return None;
     };
@@ -32,6 +33,88 @@ pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<T
         _ => return None,
     };
     Some(Term::Global(bytes(n.span), kind))
+}
+
+pub(super) fn typed(
+    sem: &Semantic<'_>,
+    e: &Expression<'_>,
+    index: Option<&Expression<'_>>,
+) -> Option<Term> {
+    let (ctor, browser) = match e.without_parentheses() {
+        Expression::NewExpression(c) if index.is_some() => (c, false),
+        Expression::CallExpression(c) if !c.optional => {
+            let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+                return None;
+            };
+            if m.optional
+                || m.property.name != "getRandomValues"
+                || unbound(sem, &m.object)? != "crypto"
+            {
+                return None;
+            }
+            let [arg] = c.arguments.as_slice() else {
+                return None;
+            };
+            let Expression::NewExpression(n) = arg.as_expression()?.without_parentheses() else {
+                return None;
+            };
+            (n, true)
+        }
+        _ => return None,
+    };
+    let element = match unbound(sem, &ctor.callee)? {
+        "Uint8Array" | "Uint8ClampedArray" | "Int8Array" | "Uint16Array" | "Int16Array"
+        | "Uint32Array" | "Int32Array" => "number",
+        "BigInt64Array" | "BigUint64Array" => "bigint",
+        "Float32Array" | "Float64Array" if !browser => "number",
+        _ => return None,
+    };
+    let kind = if let Some(key) = index {
+        let Expression::NumericLiteral(i) = key.without_parentheses() else {
+            return None;
+        };
+        let [arg] = ctor.arguments.as_slice() else {
+            return None;
+        };
+        let Expression::NumericLiteral(n) = arg.as_expression()?.without_parentheses() else {
+            return None;
+        };
+        if !(i.value >= 0.0
+            && i.value.fract() == 0.0
+            && i.value < n.value
+            && n.value.fract() == 0.0
+            && n.value <= 9_007_199_254_740_991.0)
+        {
+            return None;
+        }
+        element
+    } else {
+        "typed_array"
+    };
+    Some(if browser {
+        Term::Random(bytes(e.span()), kind)
+    } else {
+        Term::Global(bytes(e.span()), kind)
+    })
+}
+
+pub(super) fn media_sequence(sem: &Semantic<'_>, value: &Expression<'_>) -> bool {
+    let Expression::CallExpression(call) = value.without_parentheses() else {
+        return false;
+    };
+    let Expression::StaticMemberExpression(method) = call.callee.without_parentheses() else {
+        return false;
+    };
+    let Expression::StaticMemberExpression(devices) = method.object.without_parentheses() else {
+        return false;
+    };
+    !call.optional
+        && call.arguments.is_empty()
+        && !method.optional
+        && !devices.optional
+        && method.property.name == "enumerateDevices"
+        && devices.property.name == "mediaDevices"
+        && unbound(sem, &devices.object) == Some("navigator")
 }
 
 pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
@@ -80,15 +163,16 @@ pub(super) fn constant(sem: &Semantic<'_>, m: &StaticMemberExpression<'_>) -> Op
 
 fn primitive(receiver: Kind, member: &str) -> Option<Kind> {
     match (receiver, member) {
-        ("number" | "boolean" | "string" | "bigint", "toString")
+        ("number" | "boolean" | "string" | "bigint", "toString" | "toLocaleString")
         | ("number", "toFixed" | "toExponential" | "toPrecision")
         | (
             "string",
-            "charAt" | "concat" | "normalize" | "padEnd" | "padStart" | "repeat" | "slice"
-            | "substring" | "toLowerCase" | "toUpperCase" | "trim" | "trimEnd" | "trimStart",
+            "charAt" | "concat" | "toWellFormed" | "normalize" | "padEnd" | "padStart" | "repeat"
+            | "slice" | "substring" | "toLowerCase" | "toUpperCase" | "trim" | "trimEnd"
+            | "trimStart",
         ) => Some("string"),
         ("string", "charCodeAt" | "indexOf" | "lastIndexOf" | "localeCompare") => Some("number"),
-        ("string", "includes" | "endsWith" | "startsWith") => Some("boolean"),
+        ("string", "includes" | "endsWith" | "startsWith" | "isWellFormed") => Some("boolean"),
         _ => None,
     }
 }
@@ -111,6 +195,93 @@ fn collection(receiver: Kind, member: &str) -> Option<Kind> {
 }
 
 impl Evaluation<'_> {
+    pub(super) fn numeric(&mut self, path: &str, term: &Term, depth: u8) -> Result<bool, String> {
+        if depth >= 24 || self.remaining == 0 {
+            return Ok(false);
+        }
+        self.remaining -= 1;
+        *self.budget = self
+            .budget
+            .checked_sub(1)
+            .ok_or("numeric result budget exceeded")?;
+        if term.numeric() {
+            return Ok(true);
+        }
+        match term {
+            Term::Value("number" | "bigint") => Ok(true),
+            Term::Operator("join" | "??" | "+", pair) => {
+                Ok(self.numeric(path, &pair.0, depth + 1)?
+                    && self.numeric(path, &pair.1, depth + 1)?)
+            }
+            Term::Reference(slot) | Term::Call(slot, _) => {
+                let module = &self.sites.modules[path];
+                let (owner, id) = if module.imports.contains_key(slot) {
+                    let Some(pair) = self.sites.locate(path, *slot, self.index, self.budget)?
+                    else {
+                        return Ok(false);
+                    };
+                    pair
+                } else {
+                    (path, *slot)
+                };
+                let provider = &self.sites.modules[owner];
+                if matches!(term, Term::Reference(_)) {
+                    let Some((span, expr)) = provider.defs.constants.get(&id) else {
+                        return Ok(false);
+                    };
+                    return Ok(self.record(owner, *span, "binding")?
+                        && self.numeric(owner, expr, depth + 1)?);
+                }
+                let Some(summary) = provider.defs.functions.get(&id) else {
+                    return Ok(false);
+                };
+                if summary.asynchronous
+                    || !self.record(owner, provider.functions[&id].0, "return")?
+                {
+                    return Ok(false);
+                }
+                for exit in &summary.exits {
+                    if !self.numeric(owner, exit, depth + 1)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(!summary.exits.is_empty())
+            }
+            _ => Ok(false),
+        }
+    }
+
+    pub(super) fn metadata(
+        &mut self,
+        path: &str,
+        span: super::Range,
+        inner: &Term,
+        key: &str,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let receiver = self.eval(path, inner, frame, depth + 1)?;
+        if key == "length" && matches!(receiver, "array" | "string") {
+            return Ok("number");
+        }
+        if matches!(
+            (receiver, key),
+            ("typed_array", "length" | "byteLength" | "byteOffset")
+                | ("array_buffer", "byteLength")
+                | ("set" | "map", "size")
+        ) && self.sites.modules[path]
+            .profile
+            .is_some_and(|p| p.standard_collections)
+            && self.record(path, span, "collection")?
+        {
+            return Ok("number");
+        }
+        if let Term::Reference(slot) = inner {
+            return self.project(path, *slot, key, frame, depth);
+        }
+        Ok(UNKNOWN)
+    }
+
     pub(super) fn method(
         &mut self,
         path: &str,
@@ -119,6 +290,14 @@ impl Evaluation<'_> {
         depth: u8,
     ) -> Result<Kind, String> {
         let receiver = self.eval(path, &method.receiver, frame, depth + 1)?;
+        if receiver == "string" && method.plain_search {
+            match method.name.as_str() {
+                "replace" | "replaceAll" => return Ok("string"),
+                "split" => return Ok("array"),
+                "search" => return Ok("number"),
+                _ => (),
+            }
+        }
         if let Some(ty) = primitive(receiver, &method.name) {
             return Ok(ty);
         }

@@ -4,6 +4,150 @@
 
 Build the release CLI and run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-boundaries 3` from the monorepo root with an unused output directory. The [harness](boundaries.py) starts fresh processes, includes compilation and JSON output, checks snapshot stability and saves the raw reports and median wall times. Compare source and emitted file totals separately from site counts. The workspace case also reports just the original app sites so adding packages cannot inflate that comparison.
 
+### Application links and state guards in v15
+
+Compare against `f7bc455` on the same Git worktree. Use the v14 registration inputs and flags for both builds. For the third column, add these optional host and package assumptions to v15. Use the installed `@base-ui/react` 1.9.0 from the lockfile and check the [scope of each link](../docs/application-contracts.md#resolve-external-component-and-host-links).
+
+```bash
+ui=apps/web/node_modules/@base-ui/react
+target/release/parity verify --root apps/web --application --packages packages \
+  --dependency packages/ui/node_modules/cnfast \
+  --esm-interface "$ui" drawer --esm-interface "$ui" menu \
+  --esm-interface "$ui" alert-dialog --esm-interface "$ui" select \
+  --react-runtime apps/web/node_modules/next/dist/compiled/react \
+  --react-events --standard-globals --standard-collections --browser-globals \
+  --bundler-urls --node-builtins --closed-jsx --closed-collections \
+  --framework-startup --deferred-loaders --require-initialization \
+  --plan-state-guards > guarded.json
+```
+
+| Original application              |    v14 | v15 with the same inputs | v15 with extra links |
+| --------------------------------- | -----: | -----------------------: | -------------------: |
+| Accepted boundary sites of 23,662 | 22,352 |                   22,354 |               22,490 |
+| Accepted state sites of 2,969     |  2,154 |                    2,156 |                2,156 |
+| Preserving writes of 4,695        |  3,590 |                    3,596 |                3,596 |
+| Incompatible writes               |      2 |                        2 |                    2 |
+
+Extra links cover 54 JSX uses, six namespace imports, 43 local URLs and 33 Node imports. The new destructuring rule independently establishes six writes at two state sites. All three runs still return exit 1. Only one of 2,753 files passes the independent export gate. The three coverage measures overlap and cannot be summed.
+
+With the extra links and `--plan-state-guards`, every one of the 357 sites classified as `unresolved_transition` has a rechecked candidate. There are 471 edits across 222 emitted modules. This denominator excludes 454 other unresolved state sites and both violations. Guard planning gives the original zero additional passes. Inspect [the behavioral costs](../docs/application-contracts.md#inspect-assignment-guards) before considering any change.
+
+### Array origins in v14
+
+Compare against `879381e` with the same `registrations` inputs and switches as v13. Inspect [the additional assumptions](../docs/application-contracts.md#where-the-array-comes-from) about Promise resolution, object prototypes and fulfilled browser sequences before comparing results.
+
+| Original application                            |   v13 |   v14 |
+| ----------------------------------------------- | ----: | ----: |
+| Accepted sites from the 21 selected row setters |    16 |    18 |
+| All accepted state sites                        | 2,148 | 2,154 |
+| Open state sites                                |   819 |   813 |
+| Preserving writes                               | 3,581 | 3,590 |
+| Unresolved writes                               | 1,112 | 1,103 |
+| Incompatible writes                             |     2 |     2 |
+
+The microphone and codec selectors and four related state sites gained evidence. Three CSV setters still read arrays originating in external data. The ordinary application report remains `VIOLATED`. With `--plan-state-guards` the separate candidate has 401 edits for 306 sites in 197 modules. Two receiver edits cover all three CSV setters. The guard plan can change behavior and gives the original no credit.
+
+### Selected row writes in v13
+
+Use the same `registrations` inputs as v12, including the Next runtime, and compare against `7acc8b6`. Join hook and binding checks by emitted module and half-open byte range. The [selected field rule](../docs/application-contracts.md#check-a-selected-field-against-an-event) requires ordinary collection prototypes with no inherited indexed properties. The CLI now makes this part of the host assumption explicit.
+
+| Original application                             |    v12 |    v13 |
+| ------------------------------------------------ | -----: | -----: |
+| Accepted sites from the original 85 setter sites |     28 |     44 |
+| All accepted state sites                         |  2,129 |  2,148 |
+| Open state sites                                 |    838 |    819 |
+| Preserving writes                                |  3,562 |  3,581 |
+| Unresolved writes                                |  1,131 |  1,112 |
+| Incompatible writes                              |      2 |      2 |
+| Accepted boundary obligations                    | 22,327 | 22,346 |
+
+Sixteen of the 21 pending selectors now have a direct `matched_row` witness. The other five still require array origins through table history, media device enumeration or a computed codec lookup. The additional three accepted sites use the matched value as a callback input. For those, follow `state.sources` from the argument to the handler. The application still reports `VIOLATED`. These totals exclude all proposed guard edits.
+
+### Escaped setters in v12
+
+Compare against `94f1be3` with the same `registrations` profile and Next bundled React. Match state sites by module, kind and emitted span. The v11 group consists of the 85 sites with reason `unresolved_transition` and at least one unknown `escape` write. These sites contain 87 such writes.
+
+| Evidence on that group                                           | Sites |
+| ---------------------------------------------------------------- | ----: |
+| Private result records and forwarded actions                     |    14 |
+| Destructuring, rest props, conditional spreads and event aliases |     9 |
+| Closed array and mapped row analysis                             |     5 |
+| Still open, with a separately rechecked setter adapter           |    57 |
+
+The original application gains 28 accepted hooks, for 2,129 accepted sites, 838 open and two incompatible. Of 4,695 writes, 3,562 preserve their kind, 1,131 remain unresolved and two conflict. The app still reports `VIOLATED` with 22,327 of 23,662 boundary obligations accepted.
+
+The [guard plan](../docs/application-contracts.md#when-a-setter-leaves-its-function) now includes 58 sites with setter adapters. One is outside the original 85 because it previously lacked an established payload. The 69 adapter edits cover 60 escapes, seven direct calls and two explicit updaters. The 272 sites with input guards remain separate. Together those are 330 candidate sites across 211 emitted files. All 330 remain open on the original program.
+
+### State input contracts in v11
+
+Use the v10 profile below on the same web and package snapshots as `bef013d`. Six additional sites meet the original policy, including five of the 415 sites blocked by unresolved transitions. Ten more writes preserve their kind.
+
+| Original state inventory  |   v10 |   v11 |
+| ------------------------- | ----: | ----: |
+| Accepted mutable bindings |   910 |   912 |
+| Accepted hooks            | 1,185 | 1,189 |
+| Open sites                |   872 |   866 |
+| Incompatible sites        |     2 |     2 |
+| Preserving writes         | 3,524 | 3,534 |
+| Unresolved writes         | 1,169 | 1,159 |
+
+Add [`--plan-state-guards`](../docs/application-contracts.md#plan-runtime-guards-for-unresolved-writes) before the proof options for a separate experiment. Of the 410 sites still blocked by a transition, 272 have sufficient primitive input conditions on every pending write. These cover 149 mutable bindings and 123 hooks. The candidate checks 359 inputs across 181 emitted modules, including 170 dispatches, 105 assignments and 84 additions. The other 138 sites require further modeling. The original report still rejects the same two state policies with 22,299 of 23,662 boundary checks accepted. Guarded results cannot be counted toward that total.
+
+### Callback inputs and state transitions in v10
+
+Compare with `ef6029e` using the same `registrations` profile and Next bundled React as v9. Match state sites by module, check kind and emitted span. All 2,021 accepted sites retained credit. Of 483 sites previously blocked by an unresolved transition, 68 now pass. Five more established the payload and one established the initializer. The two incompatible sites still fail.
+
+| State inventory           |    v9 |   v10 |
+| ------------------------- | ----: | ----: |
+| Accepted mutable bindings |   908 |   910 |
+| Accepted hooks            | 1,113 | 1,185 |
+| Open sites                |   946 |   872 |
+| Preserving writes         | 3,442 | 3,524 |
+| Unresolved writes         | 1,251 | 1,169 |
+
+There are 4,695 indexed transitions across 2,969 sites. A site can have several writes. The [callback rules](../docs/application-contracts.md#follow-a-callback-to-its-inputs) concern completed writes under the selected host assumptions. The whole application still reports `VIOLATED`, with 22,293 of 23,662 boundary checks accepted.
+
+### State transitions in v9
+
+Use the `registrations` profile in the next section with Next's bundled React and compare with `d85b0cc` on identical app and package sources. Count by emitted module, check kind and site span. All 2,969 state sites matched across both versions.
+
+| State sites               |    v8 |    v9 |
+| ------------------------- | ----: | ----: |
+| Accepted mutable bindings |   892 |   908 |
+| Accepted hooks            | 1,089 | 1,113 |
+| Open                      |   987 |   946 |
+| Incompatible              |     1 |     2 |
+
+Of 519 sites previously blocked by a transition, 37 now pass and 482 remain open. One formerly unknown initializer now exposes an unresolved write, bringing that category to 483. Three additional sites passed from other categories. The second rejection is an uninitialized local assigned null in an exception handler. All previously accepted state sites retained credit.
+
+The [transition inventory](../docs/application-contracts.md#check-state-transitions) covers 4,695 potential writes, setter references and optimistic rebases. Of these, 3,442 preserve the candidate kind, 1,251 lack evidence and two conflict. This includes partial evidence from open sites. The overall result remains `VIOLATED` with 22,219 of 23,662 boundary checks accepted.
+
+Lean 4.36.0 checks preservation at 2,021 sites, conditional domains for 946 open sites, rejection of two incompatible sites and acyclicity over 5,565 static edges. Only the first group earns state credit. The benchmark harness includes TypeScript compilation and report serialization. Run the certificate command separately to measure Lean.
+
+### Startup expressions and production React in v8
+
+Use the v7 dependency profile below, keeping deferred loaders enabled, to compare startup on the same 2,745 emitted modules. With the pinned packages installed, run the following from the repository root.
+
+```sh
+python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-runtime 3 \
+  packages/ui/node_modules/cnfast --react-runtime apps/web/node_modules/next/dist/compiled/react
+```
+
+Compare `linked_deferred` and `registrations`. To check the npm distribution independently, change the output directory and pass `apps/web/node_modules/react` instead. Establish which distribution and conditions your build actually selects before relying on either [runtime profile](../docs/application-contracts.md#check-react-registrations-at-startup).
+
+| Engine and inputs                 |   Median |           Range | Local startup | Closed startup |
+| --------------------------------- | -------: | --------------: | ------------: | -------------: |
+| v7 at `ccdbd65`                   | 7,880 ms |  5,217–9,620 ms |         2,371 |          1,732 |
+| v8 with the same inputs           | 6,020 ms |  5,678–7,568 ms |         2,462 |          1,893 |
+| v8 plus React 19.3.1              | 6,582 ms | 5,703–18,681 ms |         2,501 |          2,079 |
+| v8 plus Next 16.5.0 bundled React | 7,507 ms |  6,885–7,685 ms |         2,501 |          2,079 |
+
+Each release CLI ran three times in rotating order with potentially warm filesystem caches on shared x86-64 Linux, Intel Xeon Platinum 8573C, four-CPU quota, Rust 1.100.1, TypeScript 7.0.2 and Z3 5.5.0. Times include compilation of the input and JSON output. The overlapping ranges do not establish a speed gain.
+
+The language rules closed 161 more graphs. Either runtime snapshot closed a further 186, with identical module evidence across the two builds. The 40 registrations included 33 calls to `cache`, six to `createContext` and one to `memo`. The remaining 666 graphs include 216 with multiple blockers. The individually checked sites stayed at 22,179 of 23,662 with one SVG state violation. The scalar checker still covered one of 2,753 files.
+
+Lean 4.36.0 ran separately. The Next certificate checks kind preservation at 1,981 accepted sites and acyclicity for 5,565 static edges, including 1,310 assumed host edges and one checked package edge. Replaying with the npm snapshot instead failed the binding check. The kernel trusts the supplied tables as data. Their extraction, the selected runtime and future callback behavior remain outside the proof.
+
 ### Dependency startup in v7
 
 The [dependency checker](../docs/application-contracts.md#check-a-package-entry-without-executing-it) processed the same 2,745 emitted modules and 23,662 application sites as the baseline. We used the v6 deferred loader profile below, then supplied the cnfast 0.2.0 ESM entry from the tarball matching the repository's pnpm lockfile integrity value. Its entry SHA-256 was `04f9da6c9fa347ad918199a5f43a7894a1babf73c9d9a4ad61503f49cdd93ed1`. With that release installed, run `python3 crates/parity-cli/benchmarks/boundaries.py /tmp/parity-deps 3 packages/ui/node_modules/cnfast` and compare the last two profiles.

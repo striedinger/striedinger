@@ -39,9 +39,48 @@ fn dense(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<Dense> {
     })
 }
 
+impl super::Effects {
+    pub(in super::super) fn element(&self, id: u32) -> Option<(Range, &'static str)> {
+        self.dense.get(&id).map(|d| (d.span, d.kind))
+    }
+}
+
+pub(in super::super) fn literal_element(
+    sem: &Semantic<'_>,
+    e: &Expression<'_>,
+) -> Option<&'static str> {
+    dense(sem, e).map(|d| d.kind)
+}
+
+pub(in super::super) fn iterates(method: &str) -> bool {
+    matches!(
+        method,
+        "map"
+            | "filter"
+            | "every"
+            | "some"
+            | "find"
+            | "findIndex"
+            | "forEach"
+            | "flatMap"
+            | "findLast"
+            | "findLastIndex"
+    )
+}
+
 impl Bindings {
-    fn observer(&self, sem: &Semantic<'_>, node: oxc_syntax::node::NodeId) -> bool {
+    pub(in super::super) fn observer(
+        &self,
+        sem: &Semantic<'_>,
+        node: oxc_syntax::node::NodeId,
+    ) -> bool {
         let nodes = sem.nodes();
+        if let AstKind::ForOfStatement(f) = nodes.parent_kind(node)
+            && !f.r#await
+            && f.right.span() == nodes.kind(node).span()
+        {
+            return true;
+        }
         let AstKind::StaticMemberExpression(m) = nodes.parent_kind(node) else {
             return false;
         };
@@ -56,7 +95,7 @@ impl Bindings {
         }
         match m.property.name.as_str() {
             "includes" | "indexOf" | "lastIndexOf" | "join" => true,
-            "map" | "filter" | "every" | "some" | "find" | "findIndex" => {
+            method if iterates(method) => {
                 matches!(call.arguments.as_slice(),[arg] if arg.as_expression().and_then(|e|mapped::params(e,&self.effects)).is_some())
             }
             _ => false,
@@ -105,7 +144,8 @@ impl Sites {
         index: &Index,
         budget: &mut usize,
     ) -> Result<(), String> {
-        let opaque = self.opaque_modules(index);
+        let opaque = self.opaque_modules(index, true);
+        self.connect_receivers(index, budget, &opaque)?;
         let mut invalid = std::collections::BTreeSet::new();
         for (path, m) in &self.modules {
             let exported = m

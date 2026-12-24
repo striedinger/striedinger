@@ -16,13 +16,21 @@ Run `parity verify --root apps/web --application --packages packages` for a comb
 
 Run `parity verify --root apps/web --boundaries --packages packages` to check local imports, JSX content and destructuring inputs across the app and its workspace packages. Run `parity verify --root apps/web --compiler` for scalar contracts against emitted JavaScript. The [application walkthrough](docs/boundaries.md) explains which obligations each command can discharge and how to reproduce a failing component input.
 
+To investigate an unresolved state update, [follow a callback to its inputs](docs/application-contracts.md#follow-a-callback-to-its-inputs). Start with `coverage.transitions`, then inspect the hook’s `state.sources` and each write’s `dispatch` path. A passing kind invariant still allows two different numbers to be stored. Use an explicit contract to check which number is correct.
+
+For an unknown primitive write or an escaped React setter, add [`--plan-state-guards`](docs/application-contracts.md#plan-runtime-guards-for-unresolved-writes). This generates and rechecks an in-memory candidate. Guards can throw on inputs your app currently accepts. Setter adapters also change identity and can copy structured state. See the [setter contract](docs/application-contracts.md#when-a-setter-leaves-its-function) before using them. The original verdict stays in force.
+
 To [check module startup](docs/application-contracts.md#check-startup-across-imports), add `--require-initialization`. Inspect `coverage.initialization.local` for individual modules and `coverage.initialization.closure` for complete static dependency chains. Append `--emit-lean /tmp/app.lean` with an unused path to certify accepted state and dependency tables. Replay with `--check-lean /tmp/app.lean`. An artifact can cover part of a failing report. Always inspect the overall verdict.
 
 If an external import blocks startup, [check its installed ESM entry and factory calls](docs/application-contracts.md#check-a-package-entry-without-executing-it) with `--dependency DIR`. The report includes source hashes, the checked exports and any startup work that remains unsupported.
 
+For React apps, [check startup calls to cache, memo, forwardRef and createContext](docs/application-contracts.md#check-react-registrations-at-startup) against the selected production runtime. A safe registration leaves later callback behavior unchecked.
+
 For components that pass setters through helpers, [trace a mapped choice](docs/application-contracts.md#trace-a-mapped-choice-into-a-setter) to its array literal or key producer. To investigate unresolved framework imports, [separate the host from application startup](docs/application-contracts.md#separate-host-initialization-from-application-code). These optional assumptions need independent justification in your deployment.
 
 See [how Parity follows values across modules](docs/application-contracts.md#follow-a-value-across-modules) for a React example and the optional `--standard-globals` assumption. Check the individual site verdicts and their source ranges even when the application verdict blocks approval.
+
+Inspect `coverage.transitions` to [find every indexed write and replay observations](docs/application-contracts.md#check-state-transitions). The report separates writes that preserve a proposed state kind from sites where every update has been checked.
 
 See [how to check state that starts empty](docs/application-contracts.md#check-state-that-starts-empty) for an example with a list selection and a reset. See [how to trace a setter](docs/application-contracts.md#trace-a-setter-from-a-caller-to-a-write) to follow state updates through helpers and opt into the React event contract for HTML inputs.
 

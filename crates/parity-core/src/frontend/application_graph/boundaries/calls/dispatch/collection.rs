@@ -66,6 +66,8 @@ impl Rows {
 #[derive(Clone, Serialize)]
 pub(super) struct Selection {
     input: Input,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) producer: Option<(String, Range)>,
     array: Range,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) length: Option<usize>,
@@ -88,7 +90,7 @@ pub(super) struct Iterations {
     reads: BTreeMap<u32, BTreeSet<String>>,
 }
 
-fn read_only(sem: &Semantic<'_>, member: &StaticMemberExpression<'_>) -> bool {
+pub(in super::super) fn read_only(sem: &Semantic<'_>, member: &StaticMemberExpression<'_>) -> bool {
     match sem.nodes().parent_kind(member.node_id.get()) {
         AstKind::ArrowFunctionExpression(_)
         | AstKind::TemplateLiteral(_)
@@ -101,7 +103,7 @@ fn read_only(sem: &Semantic<'_>, member: &StaticMemberExpression<'_>) -> bool {
     }
 }
 
-fn element_reads(
+pub(super) fn element_reads(
     sem: &Semantic<'_>,
     id: &BindingIdentifier<'_>,
     reads: &mut BTreeSet<String>,
@@ -242,6 +244,10 @@ impl Iterations {
         Some(())
     }
 
+    pub(super) fn reads(&self, item: u32) -> Option<&BTreeSet<String>> {
+        self.reads.get(&self.source(item)?)
+    }
+
     pub(super) fn source(&self, item: u32) -> Option<u32> {
         Some(self.elements.get(&item)?.source)
     }
@@ -269,6 +275,7 @@ impl Iterations {
         Some((
             kind,
             Selection {
+                producer: None,
                 input: input.clone(),
                 array: rows.span,
                 length: rows.size,

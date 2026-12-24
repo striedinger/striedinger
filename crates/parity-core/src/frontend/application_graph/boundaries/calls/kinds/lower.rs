@@ -11,15 +11,26 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 #[derive(Clone)]
 pub(super) enum Term {
     Value(Kind),
+    FreshArray,
+    Unpack(Range, Box<Self>),
     Reference(u32),
     Read(u32, String),
     Initializer(u32),
+    Action(u32),
+    Incoming(Range),
+    Iterated(Box<super::iteration::Iteration>),
+    Metadata(Range, Box<Self>, Kind),
     Call(u32, Vec<Self>),
     Operator(Kind, Box<(Self, Self)>),
     Guard(Range, Kind),
+    NumberTest(Range, u32),
     Await(Box<Self>),
+    MediaSequence(Range),
+    Present(Range, u32),
+    Exits(Range, Vec<Self>),
     Global(Range, Kind),
     Browser(Range, Kind),
+    Random(Range, Kind),
     Method(Box<Method>),
 }
 
@@ -28,6 +39,7 @@ pub(super) struct Method {
     pub(super) span: Range,
     pub(super) receiver: Term,
     pub(super) name: String,
+    pub(super) plain_search: bool,
 }
 
 impl Query {
@@ -44,6 +56,113 @@ impl Query {
         }
     }
 
+    pub(in crate::frontend::application_graph::boundaries) fn unpack(
+        sem: &Semantic<'_>,
+        target: &oxc_ast::ast::ArrayAssignmentTarget<'_>,
+        span: oxc_span::Span,
+        slot: u32,
+    ) -> Option<Self> {
+        use oxc_ast::{AstKind, ast::AssignmentTargetMaybeDefault};
+        if target.rest.is_some() || target.elements.len() > 64 {
+            return None;
+        }
+        let AstKind::AssignmentExpression(a) = sem.nodes().parent_kind(target.node_id.get()) else {
+            return None;
+        };
+        let rhs = a.right.without_parentheses();
+        let value = if let Expression::CallExpression(call) = rhs {
+            let Expression::ArrowFunctionExpression(f) = call.callee.without_parentheses() else {
+                return None;
+            };
+            if f.r#async || call.optional {
+                return None;
+            }
+            f.get_expression()?.without_parentheses()
+        } else {
+            rhs
+        };
+        let Expression::ArrayExpression(array) = value else {
+            return None;
+        };
+        if a.operator.as_str() != "="
+            || array.elements.len() != target.elements.len()
+            || array.elements.iter().any(|el| el.as_expression().is_none())
+        {
+            return None;
+        }
+        let mut index = None;
+        for (i, item) in target.elements.iter().enumerate() {
+            let Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) = item else {
+                return None;
+            };
+            if id.span == span {
+                index = Some(i);
+            }
+        }
+        let value = array.elements[index?].as_expression()?;
+        let term = if matches!(rhs, Expression::CallExpression(_)) {
+            let Expression::CallExpression(c) = value.without_parentheses() else {
+                return None;
+            };
+            let term @ Term::Guard(..) = immediate(sem, c)? else {
+                return None;
+            };
+            term
+        } else {
+            Term::lower(sem, value)
+        };
+        Some(Self {
+            previous: Some(slot),
+            op: "=",
+            term: Term::Unpack(bytes(array.span), Box::new(term)),
+        })
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn callback(
+        sem: &Semantic<'_>,
+        expr: &Expression<'_>,
+        initializer: bool,
+    ) -> Option<Self> {
+        use oxc_ast::ast::BindingPattern;
+        use oxc_span::GetSpan;
+        let (params, body) = match expr.without_parentheses() {
+            Expression::ArrowFunctionExpression(f) if !f.r#async => {
+                (&f.params, f.get_function_body())
+            }
+            Expression::FunctionExpression(f) if !f.r#async && !f.generator => {
+                (&f.params, f.body.as_deref())
+            }
+            _ => return None,
+        };
+        if params.rest.is_some() {
+            return None;
+        }
+        let previous = match params.items.as_slice() {
+            [] => None,
+            [p] if !initializer && p.initializer.is_none() => {
+                let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                    return None;
+                };
+                Some(super::stable(sem.scoping(), id)?)
+            }
+            _ => return None,
+        };
+        if let Expression::ArrowFunctionExpression(f) = expr.without_parentheses()
+            && let Some(e) = f.get_expression()
+        {
+            return Some(Self::new(sem, e, previous, "="));
+        }
+        let mut exits = vec![];
+        if !block(sem, &body?.statements, &mut exits, 0, &mut 128)? || exits.is_empty() {
+            return None;
+        }
+        Some(Self {
+            previous,
+            op: "=",
+            term: Term::Exits(bytes(expr.span()), exits),
+        })
+    }
+
     pub(in crate::frontend::application_graph::boundaries) fn increment() -> Self {
         Self {
             previous: None,
@@ -52,11 +171,105 @@ impl Query {
         }
     }
 
+    pub(in crate::frontend::application_graph::boundaries) fn action(&mut self) {
+        if let Term::Reference(id) = self.term {
+            self.term = Term::Action(id);
+        }
+    }
+
     pub(in crate::frontend::application_graph::boundaries) fn lazy_initializer(&mut self) {
         if let Term::Reference(slot) = self.term {
             self.term = Term::Initializer(slot);
         }
     }
+}
+
+fn member<'a>(expr: &'a Expression<'a>, name: &str) -> Option<&'a Expression<'a>> {
+    let Expression::StaticMemberExpression(m) = expr.without_parentheses() else {
+        return None;
+    };
+    (!m.optional && m.property.name == name).then_some(&m.object)
+}
+
+fn brand(sem: &Semantic<'_>, call: &CallExpression<'_>, value: &Expression<'_>) -> Option<Term> {
+    let method = member(&call.callee, "call")?;
+    let Expression::StaticMemberExpression(m) = method.without_parentheses() else {
+        return None;
+    };
+    let global = super::operations::unbound(sem, member(&m.object, "prototype")?)?;
+    let checked = call.arguments.first()?.as_expression()?;
+    let symbol = read(sem.scoping(), checked)?;
+    if call.optional || m.optional || read(sem.scoping(), value)? != symbol {
+        return None;
+    }
+    let Expression::Identifier(id) = checked.without_parentheses() else {
+        return None;
+    };
+    let scope = sem.scoping();
+    let binding = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+    if scope
+        .get_resolved_references(binding)
+        .any(oxc_semantic::Reference::is_write)
+    {
+        return None;
+    }
+    let span = bytes(call.span);
+    match (global, m.property.name.as_str()) {
+        ("Uint8Array", "values") => Some(Term::Global(span, "typed_array")),
+        ("Promise", "then") => Some(Term::Global(span, "promise")),
+        ("Blob", "slice") => Some(Term::Browser(span, "blob")),
+        _ => None,
+    }
+}
+
+fn immediate(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
+    let Expression::ArrowFunctionExpression(f) = c.callee.without_parentheses() else {
+        return None;
+    };
+    if f.r#async
+        || !matches!(f.params.items.as_slice(), [p] if p.initializer.is_none())
+        || f.params.rest.is_some()
+    {
+        return None;
+    }
+    let body = f.get_function_body()?;
+    if let [
+        Statement::ExpressionStatement(stmt),
+        Statement::ReturnStatement(exit),
+    ] = body.statements.as_slice()
+        && let Expression::CallExpression(check) = stmt.expression.without_parentheses()
+    {
+        let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &f.params.items[0].pattern else {
+            return None;
+        };
+        let result = exit.argument.as_ref()?;
+        if read(sem.scoping(), result)? != id.span.start {
+            return None;
+        }
+        return brand(sem, check, result);
+    }
+    let [
+        Statement::IfStatement(test),
+        Statement::ReturnStatement(exit),
+    ] = body.statements.as_slice()
+    else {
+        return None;
+    };
+    if test.alternate.is_some() || !matches!(&test.consequent, Statement::ThrowStatement(_)) {
+        return None;
+    }
+    let value = exit.argument.as_ref()?.without_parentheses();
+    if let Some(k) = state::known_kind(sem, value) {
+        return Some(Term::Value(k));
+    }
+    if let Expression::NewExpression(n) = value {
+        return super::operations::constructor(sem, n);
+    }
+    let Expression::Identifier(id) = value else {
+        return None;
+    };
+    let (kind, span) = super::super::super::guards::primitive(sem, id)?;
+    Some(Term::Guard(span, kind))
 }
 
 fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
@@ -98,7 +311,8 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
         ("Boolean" | "isFinite" | "isNaN", None)
         | ("Number", Some("isFinite" | "isSafeInteger" | "isNaN" | "isInteger"))
         | ("Array", Some("isArray"))
-        | ("Object", Some("is" | "hasOwn")) => Some("boolean"),
+        | ("Object", Some("is" | "hasOwn" | "isFrozen" | "isSealed" | "isExtensible"))
+        | ("ArrayBuffer", Some("isView")) => Some("boolean"),
         (
             "String" | "Date" | "decodeURI" | "encodeURI" | "decodeURIComponent"
             | "encodeURIComponent",
@@ -110,14 +324,90 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
             "Object",
             Some("keys" | "values" | "entries" | "getOwnPropertyNames" | "getOwnPropertySymbols"),
         ) => Some("array"),
-        ("Object", Some("fromEntries")) => Some("record"),
+        ("Object", Some("fromEntries" | "create")) => Some("record"),
         _ => None,
     }
 }
 
 impl Term {
+    pub(super) fn numeric(&self) -> bool {
+        matches!(
+            self,
+            Self::Operator(
+                "numeric" | "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "|" | "&" | "^",
+                _
+            )
+        )
+    }
+
     pub(super) fn lower(sem: &Semantic<'_>, e: &Expression<'_>) -> Self {
         Self::build(sem, e, 0, &mut 128)
+    }
+
+    fn call(sem: &Semantic<'_>, c: &CallExpression<'_>, depth: u8, left: &mut usize) -> Self {
+        let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
+        if let Some(term) = immediate(sem, c) {
+            return term;
+        }
+        if let Some(browser) = super::operations::browser(sem, c) {
+            return browser;
+        }
+        if let Some(ty) = global(sem, c) {
+            return Self::Global(bytes(c.span), ty);
+        }
+        if let Some(slot) = read(sem.scoping(), &c.callee)
+            && c.arguments.len() <= 16
+            && let Some(args) = c
+                .arguments
+                .iter()
+                .map(|a| a.as_expression().map(&mut sub))
+                .collect::<Option<Vec<_>>>()
+        {
+            return Self::Call(slot, args);
+        }
+        if let Expression::StaticMemberExpression(m) = c.callee.without_parentheses()
+            && !m.optional
+            && m.property.name.len() <= 32
+        {
+            return Self::Method(Box::new(Method {
+                span: bytes(c.span),
+                receiver: sub(&m.object),
+                name: m.property.name.to_string(),
+                plain_search: c.arguments.is_empty()
+                    || c.arguments
+                        .first()
+                        .and_then(|a| a.as_expression())
+                        .is_some_and(|arg| {
+                            matches!(
+                                arg.without_parentheses(),
+                                Expression::StringLiteral(_) | Expression::RegExpLiteral(_)
+                            )
+                        }),
+            }));
+        }
+        Self::Value(UNKNOWN)
+    }
+
+    fn identifier(
+        sem: &Semantic<'_>,
+        e: &Expression<'_>,
+        id: &oxc_ast::ast::IdentifierReference<'_>,
+    ) -> Self {
+        if let Some((kind, span)) = super::super::super::guards::primitive(sem, id) {
+            return Self::Guard(span, kind);
+        }
+        if let Some(slot) = read(sem.scoping(), e) {
+            if let Some(span) = super::super::super::guards::number_test(sem, id) {
+                return Self::NumberTest(span, slot);
+            }
+            if let Some(span) = super::super::super::guards::nonnull(sem, id)
+                && super::super::origins::find_binding(sem, e)
+            {
+                return Self::Present(span, slot);
+            }
+            return Self::Reference(slot);
+        }
+        Self::Value(UNKNOWN)
     }
 
     fn build(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Self {
@@ -125,50 +415,27 @@ impl Term {
             return Self::Value(UNKNOWN);
         }
         *left -= 1;
+        if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
+            return Self::FreshArray;
+        }
         if let Some(kind) = state::known_kind(sem, e) {
             return Self::Value(kind);
         }
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
         match e.without_parentheses() {
-            Expression::AwaitExpression(a) => Self::Await(Box::new(sub(&a.argument))),
-            Expression::Identifier(id) => {
-                if let Some((kind, span)) = super::super::super::guards::primitive(sem, id) {
-                    return Self::Guard(span, kind);
-                }
-                read(sem.scoping(), e).map_or(Self::Value(UNKNOWN), Self::Reference)
+            Expression::AwaitExpression(a)
+                if super::operations::media_sequence(sem, &a.argument) =>
+            {
+                Self::MediaSequence(bytes(a.span))
             }
+            Expression::AwaitExpression(a) => Self::Await(Box::new(sub(&a.argument))),
+            Expression::Identifier(id) => Self::identifier(sem, e, id),
+            Expression::RegExpLiteral(_) => Self::Value("regexp"),
             Expression::NewExpression(n) => {
                 super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
             }
-            Expression::CallExpression(c) if !c.optional => {
-                if let Some(browser) = super::operations::browser(sem, c) {
-                    return browser;
-                }
-                if let Some(ty) = global(sem, c) {
-                    return Self::Global(bytes(c.span), ty);
-                }
-                if let Some(slot) = read(sem.scoping(), &c.callee)
-                    && c.arguments.len() <= 16
-                    && let Some(args) = c
-                        .arguments
-                        .iter()
-                        .map(|a| a.as_expression().map(&mut sub))
-                        .collect::<Option<Vec<_>>>()
-                {
-                    return Self::Call(slot, args);
-                }
-                if let Expression::StaticMemberExpression(m) = c.callee.without_parentheses()
-                    && !m.optional
-                    && m.property.name.len() <= 32
-                {
-                    return Self::Method(Box::new(Method {
-                        span: bytes(c.span),
-                        receiver: sub(&m.object),
-                        name: m.property.name.to_string(),
-                    }));
-                }
-                Self::Value(UNKNOWN)
-            }
+            Expression::CallExpression(c) if !c.optional => super::operations::typed(sem, e, None)
+                .unwrap_or_else(|| Self::call(sem, c, depth, left)),
             Expression::ConditionalExpression(c) => {
                 Self::Operator("join", Box::new((sub(&c.consequent), sub(&c.alternate))))
             }
@@ -190,7 +457,9 @@ impl Term {
                 )
             }
             Expression::ComputedMemberExpression(m) if !m.optional => {
-                if let Some(slot) = read(sem.scoping(), &m.object)
+                if let Some(term) = super::operations::typed(sem, &m.object, Some(&m.expression)) {
+                    term
+                } else if let Some(slot) = read(sem.scoping(), &m.object)
                     && let Some(k) = super::heap::key(&m.expression)
                 {
                     Self::Read(slot, k)
@@ -198,8 +467,20 @@ impl Term {
                     Self::Value(UNKNOWN)
                 }
             }
-            Expression::StaticMemberExpression(m) if !m.optional && m.property.name == "length" => {
-                Self::Operator("length", Box::new((sub(&m.object), Self::Value(UNKNOWN))))
+            Expression::StaticMemberExpression(m)
+                if !m.optional
+                    && matches!(
+                        m.property.name.as_str(),
+                        "length" | "byteLength" | "byteOffset" | "size"
+                    ) =>
+            {
+                let key = match m.property.name.as_str() {
+                    "length" => "length",
+                    "byteLength" => "byteLength",
+                    "byteOffset" => "byteOffset",
+                    _ => "size",
+                };
+                Self::Metadata(bytes(m.span), Box::new(sub(&m.object)), key)
             }
             Expression::StaticMemberExpression(m) if !m.optional => {
                 if let Some(constant) = super::operations::constant(sem, m) {

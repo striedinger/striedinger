@@ -11,8 +11,10 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 
 mod heap;
+mod iteration;
 mod lower;
 mod operations;
+mod props;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use lower::Query;
@@ -24,9 +26,12 @@ const UNKNOWN: Kind = "unknown";
 pub(super) struct Definitions {
     aliases: BTreeMap<u32, u32>,
     allocations: BTreeMap<u32, heap::Allocation>,
+    arguments: BTreeMap<u32, Vec<heap::Allocation>>,
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
     established: BTreeMap<u32, (Range, Kind)>,
+    pub(super) props: BTreeMap<u32, (u32, String)>,
+    configs: BTreeMap<Range, props::Config>,
     inputs: BTreeMap<u32, Vec<(Range, Term)>>,
 }
 
@@ -48,16 +53,7 @@ impl Bindings {
         if self.profile.is_none() || self.effects.dynamic {
             return;
         }
-        for check in &self.extra {
-            if check.status == "MODEL_CHECKED"
-                && let Some(state) = &check.state
-                && state.initial_empty.is_none()
-                && let Some(slot) = state.symbol
-                && let Some(span) = check.span
-            {
-                self.defs.established.insert(slot, (span, state.invariant));
-            }
-        }
+        self.seed_inputs();
         let exports = self
             .exports
             .values()
@@ -80,6 +76,12 @@ impl Bindings {
                         self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
+                AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
+                AstKind::CallExpression(call)
+                    if self.profile.is_some_and(|p| p.standard_collections) =>
+                {
+                    self.iteration_callback(sem, call);
+                }
                 AstKind::VariableDeclarator(d) => {
                     self.defs.allocation(
                         sem,
@@ -100,6 +102,23 @@ impl Bindings {
                     ) || stable(sem.scoping(), id).is_none()
                     {
                         continue;
+                    }
+                    if !exports.contains(&id.span.start)
+                        && v.kind == VariableDeclarationKind::Const
+                        && !matches!(
+                            sem.nodes().parent_kind(v.node_id.get()),
+                            AstKind::ExportDeclaration(_)
+                        )
+                    {
+                        match expr.without_parentheses() {
+                            Expression::ArrowFunctionExpression(f) => {
+                                self.inputs(sem, id, &f.params);
+                            }
+                            Expression::FunctionExpression(f) if f.id.is_none() && !f.generator => {
+                                self.inputs(sem, id, &f.params);
+                            }
+                            _ => (),
+                        }
                     }
                     match expr.without_parentheses() {
                         Expression::FunctionExpression(f) if !f.generator => {
@@ -128,6 +147,24 @@ impl Bindings {
         }
     }
 
+    fn seed_inputs(&mut self) {
+        for check in &self.extra {
+            if check.status == "MODEL_CHECKED"
+                && let Some(state) = &check.state
+                && state.initial_empty.is_none()
+                && let Some(slot) = state.symbol
+                && let Some(span) = check.span
+            {
+                self.defs.established.insert(slot, (span, state.invariant));
+            }
+        }
+        for (&slot, &span) in &self.effects.callbacks {
+            self.defs
+                .inputs
+                .insert(slot, vec![(span, Term::Incoming(span))]);
+        }
+    }
+
     fn inputs(
         &mut self,
         sem: &Semantic<'_>,
@@ -141,13 +178,21 @@ impl Bindings {
             return;
         }
         let mut calls = vec![];
+        let mut sends = vec![];
         for r in sem.scoping().get_resolved_references(symbol) {
+            if calls.len() + sends.len() >= 16 {
+                return;
+            }
+            let reference = bytes(sem.nodes().kind(r.node_id()).span());
+            if self.effects.sent(reference) {
+                sends.push(reference);
+                continue;
+            }
             let AstKind::CallExpression(c) = sem.nodes().parent_kind(r.node_id()) else {
                 return;
             };
             if c.optional
                 || c.callee.span() != sem.nodes().kind(r.node_id()).span()
-                || calls.len() >= 16
                 || c.arguments.len() > 16
                 || c.arguments.iter().any(|a| a.as_expression().is_none())
             {
@@ -155,11 +200,11 @@ impl Bindings {
             }
             calls.push(c);
         }
-        if calls.is_empty() {
+        if calls.is_empty() && sends.is_empty() {
             return;
         }
         for (i, param) in params.items.iter().enumerate() {
-            if param.initializer.is_some() {
+            if param.initializer.is_some() || (i > 0 && !sends.is_empty()) {
                 continue;
             }
             let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
@@ -168,6 +213,10 @@ impl Bindings {
             let Some(slot) = stable(sem.scoping(), binding) else {
                 continue;
             };
+            let [start, end] = self.functions[&id.span.start].0;
+            if sends.is_empty() && self.effects.arguments.range(start..end).next().is_none() {
+                self.defs.object_inputs(sem, binding, &calls, i);
+            }
             let facts = calls
                 .iter()
                 .map(|c| {
@@ -177,6 +226,7 @@ impl Bindings {
                         arg.map_or(Term::Value("undefined"), |e| Term::lower(sem, e)),
                     )
                 })
+                .chain(sends.iter().map(|&s| (s, Term::Incoming(s))))
                 .collect();
             self.defs.inputs.insert(slot, facts);
         }
@@ -238,6 +288,7 @@ struct Frame<'a> {
     params: &'a [Option<u32>],
     args: Vec<Kind>,
     previous: Option<(u32, Kind)>,
+    action_input: Option<Kind>,
 }
 
 struct Evaluation<'a> {
@@ -301,6 +352,9 @@ impl Evaluation<'_> {
                 UNKNOWN
             });
         }
+        if let Some((component, key)) = defs.props.get(&id) {
+            return self.prop(owner, *component, key, depth);
+        }
         if let Some(inputs) = defs.inputs.get(&id) {
             let mut result = None;
             for (span, term) in inputs {
@@ -326,6 +380,30 @@ impl Evaluation<'_> {
         } else {
             self.eval(owner, expr, &Frame::default(), depth + 1)
         }
+    }
+
+    fn incoming(&mut self, path: &str, span: Range) -> Result<Kind, String> {
+        let writes = self
+            .sites
+            .dispatch(path, span, None, self.index, self.budget, self.trace)?;
+        let Some(first) = writes.first() else {
+            return Ok(UNKNOWN);
+        };
+        if first.output == UNKNOWN
+            || writes
+                .iter()
+                .any(|w| w.output != first.output || w.via.is_empty())
+        {
+            return Ok(UNKNOWN);
+        }
+        for write in &writes {
+            for (provider, reference, rule) in write.origins() {
+                if !self.record(provider, reference, rule)? {
+                    return Ok(UNKNOWN);
+                }
+            }
+        }
+        Ok(first.output)
     }
 
     fn fulfilled(kind: Kind) -> Kind {
@@ -359,7 +437,7 @@ impl Evaluation<'_> {
                 ))
             });
         let Some((provider, span, summary)) = target else {
-            return if matches!(term, Term::Initializer(_)) {
+            return if matches!(term, Term::Initializer(_) | Term::Action(_)) {
                 self.reference(path, slot, frame, depth)
             } else {
                 Ok(UNKNOWN)
@@ -383,19 +461,88 @@ impl Evaluation<'_> {
             params: &summary.params,
             ..Frame::default()
         };
+        if matches!(term, Term::Action(_)) {
+            child.args.push(frame.action_input.unwrap_or(UNKNOWN));
+        }
         for arg in args.iter().take(summary.params.len()) {
             child.args.push(self.eval(path, arg, frame, depth + 1)?);
         }
+        let ty = self.join(provider, &summary.exits, &child, depth)?;
+        if awaited
+            && ty == "array"
+            && self.sites.modules[provider]
+                .profile
+                .is_some_and(|p| p.standard_collections && p.standard_globals)
+            && summary.exits.iter().all(|exit| match exit {
+                Term::FreshArray => true,
+                Term::Method(m) => matches!(m.name.as_str(), "map" | "filter" | "slice"),
+                _ => false,
+            })
+            && self.record(provider, span, "fresh_array")?
+        {
+            return Ok("array");
+        }
+        Ok(if awaited { Self::fulfilled(ty) } else { ty })
+    }
+
+    fn join(
+        &mut self,
+        path: &str,
+        exits: &[Term],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
         let mut joined = None;
-        for exit in &summary.exits {
-            let next = self.eval(provider, exit, &child, depth + 1)?;
+        for exit in exits {
+            let next = self.eval(path, exit, frame, depth + 1)?;
             if next == UNKNOWN || joined.is_some_and(|ty| ty != next) {
                 return Ok(UNKNOWN);
             }
             joined = Some(next);
         }
-        let ty = joined.unwrap_or(UNKNOWN);
-        Ok(if awaited { Self::fulfilled(ty) } else { ty })
+        Ok(joined.unwrap_or(UNKNOWN))
+    }
+
+    fn operator(
+        &mut self,
+        path: &str,
+        op: Kind,
+        pair: &(Term, Term),
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let left = self.eval(path, &pair.0, frame, depth + 1)?;
+        if op == "??" && !matches!(left, UNKNOWN | "null" | "undefined") {
+            return Ok(left);
+        }
+        let right = self.eval(path, &pair.1, frame, depth + 1)?;
+        Ok(match op {
+            "??" if matches!(left, "null" | "undefined") => right,
+            "join" if left == right => left,
+            "numeric" if left == "bigint" => "bigint",
+            "numeric" if matches!(left, "string" | "number" | "boolean" | "null" | "undefined") => {
+                "number"
+            }
+            _ => state::binary(op, left, right),
+        })
+    }
+
+    fn present(
+        &mut self,
+        path: &str,
+        span: Range,
+        slot: u32,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if let Some(lookup) = self.sites.modules[path].origins.selected.get(&slot)
+            && self.record(path, span, "guard")?
+            && self.record(path, *lookup, "finite_lookup")?
+        {
+            Ok("string")
+        } else {
+            self.reference(path, slot, frame, depth)
+        }
     }
 
     fn eval(
@@ -416,16 +563,52 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::FreshArray => Ok("array"),
+            Term::Unpack(span, value)
+                if module.profile.is_some_and(|p| p.standard_collections)
+                    && self.record(path, *span, "collection")? =>
+            {
+                self.eval(path, value, frame, depth + 1)
+            }
+            Term::Incoming(span) => self.incoming(path, *span),
+            Term::Exits(span, exits) if self.record(path, *span, "return")? => {
+                self.join(path, exits, frame, depth)
+            }
+            Term::Unpack(..) | Term::Exits(..) => Ok(UNKNOWN),
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
+            Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
+            Term::Metadata(span, inner, key) => {
+                self.metadata(path, *span, inner, key, frame, depth)
+            }
             Term::Reference(slot) => self.reference(path, *slot, frame, depth),
+            Term::NumberTest(span, slot) => {
+                if module.profile.is_some_and(|p| p.standard_globals)
+                    && self.record(path, *span, "global")?
+                {
+                    Ok("number")
+                } else {
+                    self.reference(path, *slot, frame, depth)
+                }
+            }
             Term::Guard(span, kind) => Ok(if self.record(path, *span, "guard")? {
                 kind
             } else {
                 UNKNOWN
             }),
-            Term::Call(slot, _) | Term::Initializer(slot) => {
+            Term::Call(slot, _) | Term::Initializer(slot) | Term::Action(slot) => {
                 self.invoke(path, *slot, term, frame, depth, false)
             }
+            Term::MediaSequence(span) => Ok(
+                if module.profile.is_some_and(|p| {
+                    p.browser_globals && p.standard_collections && p.standard_globals
+                }) && self.record(path, *span, "media_sequence")?
+                {
+                    "array"
+                } else {
+                    UNKNOWN
+                },
+            ),
+            Term::Present(span, slot) => self.present(path, *span, *slot, frame, depth),
             Term::Await(inner) => {
                 if let Term::Call(slot, _) = inner.as_ref() {
                     self.invoke(path, *slot, inner, frame, depth, true)
@@ -433,29 +616,20 @@ impl Evaluation<'_> {
                     Ok(Self::fulfilled(self.eval(path, inner, frame, depth + 1)?))
                 }
             }
-            Term::Operator(op, pair) => {
-                let left = self.eval(path, &pair.0, frame, depth + 1)?;
-                if *op == "??" && !matches!(left, UNKNOWN | "null" | "undefined") {
-                    return Ok(left);
-                }
-                let right = self.eval(path, &pair.1, frame, depth + 1)?;
-                Ok(match *op {
-                    "??" if matches!(left, "null" | "undefined") => right,
-                    "join" if left == right => left,
-                    "numeric" if left == "bigint" => "bigint",
-                    "length" if matches!(left, "string" | "array") => "number",
-                    "numeric"
-                        if matches!(
-                            left,
-                            "string" | "number" | "boolean" | "null" | "undefined"
-                        ) =>
-                    {
-                        "number"
-                    }
-                    _ => state::binary(op, left, right),
-                })
-            }
+            Term::Operator(op, pair) => self.operator(path, op, pair, frame, depth),
             Term::Method(m) => self.method(path, m, frame, depth),
+            Term::Random(span, output) => {
+                if module
+                    .profile
+                    .is_some_and(|p| p.browser_globals && p.standard_globals)
+                    && self.record(path, *span, "global")?
+                    && self.record(path, *span, "browser")?
+                {
+                    Ok(output)
+                } else {
+                    Ok(UNKNOWN)
+                }
+            }
             Term::Browser(span, output) => {
                 if module.profile.is_some_and(|p| p.browser_globals)
                     && self.record(path, *span, "browser")?
@@ -564,6 +738,7 @@ impl Sites {
         };
         let frame = Frame {
             previous: query.previous.map(|s| (s, prior)),
+            action_input: Some(prior),
             ..Frame::default()
         };
         let rhs = engine.eval(path, &query.term, &frame, 0)?;
@@ -571,7 +746,20 @@ impl Sites {
             "=" | "??" | "||" | "&&" => rhs,
             "increment" if prior == "bigint" => "bigint",
             "increment" if matches!(prior, "number" | "string" | "boolean") => "number",
+            "+" if matches!(prior, "number" | "bigint")
+                && rhs == UNKNOWN
+                && engine.numeric(path, &query.term, 0)? =>
+            {
+                prior
+            }
             op => state::binary(op, prior, rhs),
         })
+    }
+}
+
+impl Definitions {
+    pub(super) fn array(&self, slot: u32) -> Option<Range> {
+        let &(span, kind) = self.established.get(&slot)?;
+        (kind == "array").then_some(span)
     }
 }

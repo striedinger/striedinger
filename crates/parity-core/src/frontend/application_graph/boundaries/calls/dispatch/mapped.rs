@@ -1,5 +1,5 @@
 use super::{BTreeMap, Effects, Index, Range, Sites, bytes, fields, read, stable, state};
-use crate::frontend::application_graph::boundaries::framework::returned;
+use oxc_ast::ast::{FunctionBody, Statement};
 use oxc_ast::{
     AstKind,
     ast::{BindingPattern, CallExpression, Expression, FormalParameters, VariableDeclarationKind},
@@ -14,6 +14,8 @@ type Kind = &'static str;
 pub(super) struct Mapping {
     source: Range,
     rule: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filter: Option<Range>,
     callback: Range,
     #[serde(skip)]
     helper: Option<u32>,
@@ -21,7 +23,7 @@ pub(super) struct Mapping {
     provider: Option<(String, Range)>,
 }
 
-fn callee<'a>(
+pub(in super::super) fn callee<'a>(
     sem: &Semantic<'_>,
     call: &'a CallExpression<'a>,
     method: &str,
@@ -47,7 +49,7 @@ fn global(sem: &Semantic<'_>, e: &Expression<'_>, name: &str) -> bool {
     matches!(e.without_parentheses(),Expression::Identifier(id) if id.name==name && id.reference_id.get().is_some_and(|r|sem.scoping().get_reference(r).symbol_id().is_none()))
 }
 
-pub(super) fn params<'a>(
+pub(in super::super) fn params<'a>(
     f: &'a Expression<'a>,
     effects: &Effects,
 ) -> Option<&'a FormalParameters<'a>> {
@@ -105,7 +107,7 @@ impl Effects {
     }
 }
 
-fn fresh<'a>(
+pub(super) fn fresh<'a>(
     effects: &Effects,
     sem: &Semantic<'a>,
     e: &'a Expression<'a>,
@@ -148,6 +150,21 @@ struct Domain {
 }
 
 impl Domain {
+    fn from_receiver<'a>(
+        sem: &Semantic<'a>,
+        receiver: &'a Expression<'a>,
+        effects: &Effects,
+    ) -> Option<(Self, Option<Range>)> {
+        if let Expression::CallExpression(filter) = receiver
+            && let Some(source) = callee(sem, filter, "filter")
+        {
+            let predicate = filter.arguments[0].as_expression()?;
+            params(predicate, effects)?;
+            return Some((Self::lower(sem, source, effects)?, Some(bytes(filter.span))));
+        }
+        Some((Self::lower(sem, receiver, effects)?, None))
+    }
+
     fn lower<'a>(sem: &Semantic<'a>, e: &'a Expression<'a>, effects: &Effects) -> Option<Self> {
         let Some(expr) = fresh(effects, sem, e) else {
             return effects.closed.then_some(Self {
@@ -201,7 +218,16 @@ impl Domain {
     }
 }
 
-fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+fn returned<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<'a>> {
+    let (last, prefix) = body.statements.split_last()?;
+    if prefix.len()>8 || !prefix.iter().all(|s|matches!(s,Statement::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)){return None}
+    let Statement::ReturnStatement(r) = last else {
+        return None;
+    };
+    r.argument.as_ref()
+}
+
+pub(in super::super) fn result<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     match expr.without_parentheses() {
         Expression::ArrowFunctionExpression(a) => a
             .get_expression()
@@ -233,7 +259,7 @@ impl Mapping {
         if props.len() != record.properties.len() {
             return None;
         }
-        let domain = Domain::lower(sem, receiver, effects)?;
+        let (domain, filter) = Domain::from_receiver(sem, receiver, effects)?;
         let mut slots = BTreeMap::new();
         for (p, kind) in params.items.iter().zip([domain.element, "number"]) {
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
@@ -253,6 +279,7 @@ impl Mapping {
         }
         let mapping = Self {
             source: domain.source,
+            filter,
             rule: domain.rule,
             callback: bytes(f.span()),
             helper: domain.helper,
@@ -260,7 +287,7 @@ impl Mapping {
         };
         Some(super::collection::Rows {
             span: bytes(map.span),
-            size: domain.length,
+            size: domain.length.filter(|_| filter.is_none()),
             fields: data,
             mapping: Some(mapping),
         })
@@ -295,7 +322,7 @@ impl Mapping {
             if *kind == "element" {
                 *kind = array.kind;
             }
-            *length = Some(array.length);
+            *length = self.filter.is_none().then_some(array.length);
             array.span
         } else if m.effects.key_results.contains(&id) {
             m.functions[&id].0
@@ -308,4 +335,56 @@ impl Mapping {
         self.provider = Some((owner.to_owned(), span));
         Ok(true)
     }
+}
+
+pub(super) fn choices(
+    sem: &Semantic<'_>,
+    expression: &Expression<'_>,
+    effects: &Effects,
+) -> Option<BTreeMap<String, std::collections::BTreeSet<String>>> {
+    let Expression::CallExpression(map) = expression.without_parentheses() else {
+        return None;
+    };
+    let Expression::ArrayExpression(list) = callee(sem, map, "map")? else {
+        return None;
+    };
+    if !(1..=32).contains(&list.elements.len()) {
+        return None;
+    }
+    let values = list
+        .elements
+        .iter()
+        .map(|v| {
+            let Expression::StringLiteral(s) = v.as_expression()?.without_parentheses() else {
+                return None;
+            };
+            s.value
+                .as_str()
+                .filter(|k| k.len() <= 128)
+                .map(str::to_owned)
+        })
+        .collect::<Option<std::collections::BTreeSet<_>>>()?;
+    let callback = map.arguments[0].as_expression()?;
+    let param = params(callback, effects)?.items.first()?;
+    let BindingPattern::BindingIdentifier(id) = &param.pattern else {
+        return None;
+    };
+    let source = stable(sem.scoping(), id)?;
+    let Expression::ObjectExpression(row) = result(callback)?.without_parentheses() else {
+        return None;
+    };
+    if row.properties.len() > 16 {
+        return None;
+    }
+    let fields = fields(row)?;
+    if fields.len() != row.properties.len() {
+        return None;
+    }
+    Some(
+        fields
+            .into_iter()
+            .filter(|(_, expr)| read(sem.scoping(), expr) == Some(source))
+            .map(|(key, _)| (key.to_owned(), values.clone()))
+            .collect(),
+    )
 }
