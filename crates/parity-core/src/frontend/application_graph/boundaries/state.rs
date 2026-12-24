@@ -53,6 +53,8 @@ struct Transition {
     status: &'static str,
     reason: &'static str,
     output: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    also_empty: Option<&'static str>,
     boolean_successors: Option<[bool; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dispatch: Vec<Write>,
@@ -60,6 +62,10 @@ struct Transition {
 
 impl Transition {
     fn classify(&mut self, payload: &'static str, empty: Option<&'static str>, seeded: bool) {
+        if self.also_empty.is_some() && self.output != payload {
+            self.output = "unknown";
+            self.also_empty = None;
+        }
         (self.status, self.reason) = if !seeded {
             ("UNSUPPORTED", "unknown_initializer")
         } else if self.output == "unknown" {
@@ -321,6 +327,7 @@ impl State {
             span: [span.start, span.end],
             output,
             boolean_successors,
+            also_empty: None,
             dispatch: vec![],
         });
     }
@@ -363,6 +370,27 @@ impl State {
                 };
                 if t.output == "unknown" {
                     self.sources.truncate(count);
+                    if let Some(empty) = self.initial_empty
+                        && let Some([a, b]) = query.alternatives()
+                    {
+                        let left = eval(&a, prior, &mut self.sources)?;
+                        let right = eval(&b, prior, &mut self.sources)?;
+                        let payload = if left == empty {
+                            right
+                        } else if right == empty {
+                            left
+                        } else {
+                            "unknown"
+                        };
+                        if !matches!(payload, "unknown" | "null" | "undefined")
+                            && (self.invariant == "unknown" || payload == self.invariant)
+                        {
+                            t.output = payload;
+                            t.also_empty = Some(empty);
+                        } else {
+                            self.sources.truncate(count);
+                        }
+                    }
                 }
             }
         }
@@ -398,6 +426,15 @@ impl State {
                 .find(|&ty| ty != "unknown" && ty != self.invariant && Some(ty) != empty)
                 .unwrap_or_else(|| {
                     if writes.iter().all(|w| w.output == self.invariant) {
+                        self.invariant
+                    } else if empty.is_some()
+                        && self.invariant != "unknown"
+                        && writes.iter().any(|w| w.output == self.invariant)
+                        && writes
+                            .iter()
+                            .all(|w| w.output == self.invariant || Some(w.output) == empty)
+                    {
+                        transition.also_empty = empty;
                         self.invariant
                     } else if writes.iter().all(|w| Some(w.output) == empty) {
                         writes[0].output
@@ -629,6 +666,13 @@ fn pair_rhs(sem: &Semantic<'_>, target: &ArrayAssignmentTarget<'_>) -> Option<Sp
         .then_some(e.right.span())
 }
 
+fn function_literal(e: &Expression<'_>) -> bool {
+    matches!(
+        e.without_parentheses(),
+        Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+    )
+}
+
 fn mutable(
     sem: &Semantic<'_>,
     id: &BindingIdentifier<'_>,
@@ -641,6 +685,10 @@ fn mutable(
         .filter(|r| r.is_write());
     let mut model = State::new(sem, d.init.as_ref());
     if let Some(m) = &mut model {
+        if d.init.as_ref().is_some_and(function_literal) {
+            m.seed = None;
+            m.invariant = "function";
+        }
         m.symbol = Some(id.span.start);
         m.shadowed = shadowed(sem, d.node_id.get());
         m.binding = Some(super::calls::bytes(id.span));
@@ -653,7 +701,9 @@ fn mutable(
         let value = match sem.nodes().parent_kind(r.node_id()) {
             AstKind::AssignmentExpression(a) if a.left.span() == span => {
                 let rhs = outcome(sem, &a.right, Some(id.span.start), m.invariant, 0, &mut 128);
-                if a.operator.as_str() == "=" {
+                if a.operator.as_str() == "=" && function_literal(&a.right) {
+                    Some(("function", None))
+                } else if a.operator.as_str() == "=" {
                     Some(rhs)
                 } else {
                     a.operator
@@ -679,7 +729,7 @@ fn mutable(
                         &a.right,
                         Some(id.span.start),
                         if op == "=" {
-                            "="
+                            "store"
                         } else {
                             op.strip_suffix('=').unwrap_or("unknown")
                         },

@@ -1279,7 +1279,7 @@ fn closed_inputs_require_unanimous_calls_and_no_escape() {
 }
 
 #[test]
-fn inferred_invariants_form_an_acyclic_chain() {
+fn seeded_invariants_support_chains_and_simultaneous_induction() {
     let report = application(
         "import {useState} from 'react';
         function zero(){return 0}
@@ -1296,11 +1296,11 @@ fn inferred_invariants_form_an_acyclic_chain() {
     );
     let slots = checks(&report, "binding_state");
     assert_eq!(slots.len(), 6);
-    for s in &slots[..3] {
+    for s in &slots[..5] {
         assert_eq!(s["status"], "MODEL_CHECKED", "{s}");
         assert_eq!(s["state"]["sources"][0]["rule"], "state");
     }
-    assert!(slots[3..].iter().all(|s| s["status"] == "UNSUPPORTED"));
+    assert_eq!(slots[5]["status"], "UNSUPPORTED");
 }
 
 #[test]
@@ -3933,7 +3933,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v16");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v18");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -4351,4 +4351,239 @@ fn map_brand_checks_require_standard_globals_and_unshadowed_bindings() {
     assert_eq!(r["state_guards"]["sites"], 2);
     let plain = run(dir.path(), &["--application", "--plan-state-guards"], 2);
     assert_eq!(plain["state_guards"]["sites"], 0);
+}
+
+fn producer_states(body: &str, flags: &[&str]) -> Vec<Value> {
+    let report = origin_report(body, flags);
+    let mut states = checks(&report, "binding_state");
+    states.sort_by_key(|s| s["span"][0].as_u64());
+    states.into_iter().cloned().collect()
+}
+
+#[test]
+fn producer_defaults_are_selected_only_for_missing_or_undefined_inputs() {
+    let states = producer_states(
+        r"
+        function privateCall(x=1){let a=x; a=1}
+        privateCall(); privateCall(undefined);privateCall(2);
+        function mixed(x=1){let b=x;b=1}
+        mixed();mixed(null);
+        function escaped(x=1){let c=x;c=1}
+        escaped();external(escaped);
+        function value(x,y=x){return y}
+        export function run(v){
+            let d=value(1);d=1;
+            let e=value(1,undefined);e=1;
+            let f=value(1,null);f=null;
+            let g=value(1,v);g=1;
+        }
+    ",
+        &["--application"],
+    );
+    assert_eq!(states.len(), 7);
+    for i in [0, 3, 4] {
+        assert_eq!(states[i]["status"], "MODEL_CHECKED", "{:?}", states[i]);
+    }
+    for i in [1, 2, 5, 6] {
+        assert_eq!(states[i]["status"], "UNSUPPORTED", "{:?}", states[i]);
+    }
+    assert_eq!(states[5]["state"]["initial_empty"], "null");
+}
+
+#[test]
+fn producer_cycles_require_all_initial_values_and_all_writes() {
+    let states = producer_states(
+        r"
+        export function run(v){
+            let a=1,b=2,c=3;a=b;b=c;c=a;
+            let d=0,e=0,f=0;d=e;e=f;f=d;f=v;
+            let g=null,h=1;g=h;h=g;
+            let i=v,j=1;i=j;j=i;
+            let k=1;k=d;
+        }
+    ",
+        &["--application"],
+    );
+    assert_eq!(states.len(), 11);
+    for i in [0, 1, 2, 6] {
+        assert_eq!(states[i]["status"], "MODEL_CHECKED", "{:?}", states[i]);
+    }
+    for i in [3, 4, 5, 7, 8, 9, 10] {
+        assert_eq!(states[i]["status"], "UNSUPPORTED", "{:?}", states[i]);
+    }
+}
+
+#[test]
+fn producer_promises_do_not_predict_fulfillment_or_trust_arbitrary_species() {
+    let source = r"
+        async function uncertain(x){if (x) return x;throw 0}
+        async function empty(){}
+        async function* stream(){yield 1}
+        export async function run(x){
+            let a=uncertain(x);a=empty();
+            let b=empty();b=(async()=>x)();
+            let c=empty();c=uncertain(x).then(x);
+            let d=0;d=await uncertain(x);
+            let e=empty();e=stream();
+            let f=empty();f=x.then(x);
+            let g=empty();g=Promise.resolve(x).catch(x);
+            let h=empty();h=await empty();
+        }";
+    for (flags, chain) in [
+        (&["--application"][..], "UNSUPPORTED"),
+        (
+            &["--application", "--standard-globals"][..],
+            "MODEL_CHECKED",
+        ),
+    ] {
+        let states = producer_states(source, flags);
+        assert_eq!(states.len(), 8);
+        for s in &states[..2] {
+            assert_eq!(s["state"]["invariant"], "promise");
+            assert_eq!(s["status"], "MODEL_CHECKED", "{s}");
+        }
+        assert_eq!(states[2]["status"], chain);
+        for s in &states[3..] {
+            assert_eq!(s["status"], "UNSUPPORTED", "{s}");
+        }
+    }
+}
+
+#[test]
+fn producer_views_must_be_fresh_and_all_callers_must_agree() {
+    let source = r"
+        async function view(buf){return new DataView(buf)}
+        async function indirect(buf){const v=new DataView(buf);alter(v);return v}
+        function read(v){let n=v.getUint32(0);n=1;let large=0n;large=v.getBigInt64(0)}
+        function mixed(v){let i=0;i=v.byteLength}
+        export async function run(buf){
+            const v=await view(buf);read(v);mixed(v);mixed(buf);
+            let bad=0;bad=(await indirect(buf)).getInt8(0);
+            let method=0;method=v.readInt32(0);
+        }
+        export function shadow(DataView){let n=0;n=new DataView().getUint8(0)}
+    ";
+    for flags in [
+        &["--application", "--standard-globals"][..],
+        &["--application", "--standard-collections"][..],
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+        ][..],
+    ] {
+        let states = producer_states(source, flags);
+        assert_eq!(states.len(), 6);
+        for (i, s) in states.iter().enumerate() {
+            let expected = if i < 2 && flags.len() == 3 {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            };
+            assert_eq!(s["status"], expected, "{s}");
+        }
+    }
+}
+
+#[test]
+fn producer_web_results_require_the_selected_host_and_real_bindings() {
+    let source = r"
+        export async function run(file, fake){
+            let text;text=new TextDecoder().decode(file);
+            let stream;stream=await navigator.mediaDevices.getUserMedia({});
+            let bitmap=null;bitmap=file ? await createImageBitmap(file) : null;
+            let canvas;canvas=new OffscreenCanvas(1,1);
+            let context;context=new AudioContext();
+            let other;other=await fake.mediaDevices.getUserMedia({});
+        }
+        export function f(TextDecoder){let data;data=new TextDecoder().decode()}
+    ";
+    let enabled = producer_states(
+        source,
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+            "--browser-globals",
+        ],
+    );
+    for (s, kind) in enabled.iter().zip([
+        "string",
+        "media_stream",
+        "image_bitmap",
+        "offscreen_canvas",
+        "audio_context",
+        "unknown",
+        "unknown",
+    ]) {
+        assert_eq!(s["state"]["invariant"], kind, "{s}");
+    }
+    assert_eq!(enabled.len(), 7);
+    assert_eq!(enabled[2]["state"]["transitions"][0]["also_empty"], "null");
+    for s in producer_states(
+        source,
+        &[
+            "--application",
+            "--standard-globals",
+            "--standard-collections",
+        ],
+    ) {
+        assert_eq!(s["status"], "UNSUPPORTED", "{s}");
+    }
+}
+
+#[test]
+fn producer_functions_are_values_only_in_plain_storage() {
+    let report = origin_report(
+        r"
+        import {useState} from 'react';
+        export function run(x){
+            let a=()=>1;a=async function f(){};
+            const [value,send]=useState(a);send(a);
+            let resolveLater;
+            new Promise(resolve=>{resolveLater=resolve});
+            let forged;
+            new x(resolve=>{forged=resolve});
+            let recursive;
+            new Promise(function task(resolve){recursive=resolve;task(1)});
+        }
+    ",
+        &["--application", "--standard-globals"],
+    );
+    let states = checks(&report, "binding_state");
+    assert_eq!(states.len(), 4);
+    for s in &states[..2] {
+        assert_eq!(s["state"]["invariant"], "function", "{s}");
+    }
+    for s in &states[2..] {
+        assert_eq!(s["status"], "UNSUPPORTED", "{s}");
+    }
+    assert_eq!(checks(&report, "hook_state")[0]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn producer_nullable_joins_keep_both_outcomes_and_reject_incompatible_arms() {
+    let states = producer_states(
+        r"
+        export function run(flag,x){
+            let a=null;a=flag?null:'ok';
+            let b;b=flag?{}:undefined;
+            let c=null;c=flag?{}:undefined;
+            let d=null;d=flag?null:x;
+            let e=1;e=flag?1:null;
+            let f=null;f=flag?1:null;f=flag?'bad':null;
+        }",
+        &["--application"],
+    );
+    assert_eq!(states.len(), 6);
+    for s in &states[..2] {
+        assert_eq!(s["status"], "MODEL_CHECKED", "{s}");
+        assert_eq!(
+            s["state"]["initial_empty"],
+            s["state"]["transitions"][0]["also_empty"]
+        );
+    }
+    for s in &states[2..] {
+        assert_eq!(s["status"], "UNSUPPORTED", "{s}");
+    }
 }

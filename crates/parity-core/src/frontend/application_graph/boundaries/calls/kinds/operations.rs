@@ -39,6 +39,9 @@ pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<T
         "WeakMap" => "weak_map",
         "Promise" => "promise",
         "Date" => "date",
+        "DataView" => "data_view",
+        "AudioContext" => return Some(Term::Browser(bytes(n.span), "audio_context")),
+        "OffscreenCanvas" => return Some(Term::Browser(bytes(n.span), "offscreen_canvas")),
         "RegExp" => "regexp",
         "Array" => "array",
         "ArrayBuffer" => "array_buffer",
@@ -114,28 +117,48 @@ pub(super) fn typed(
     })
 }
 
-pub(super) fn media_sequence(sem: &Semantic<'_>, value: &Expression<'_>) -> bool {
+pub(super) fn web_result(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<Kind> {
     let Expression::CallExpression(call) = value.without_parentheses() else {
-        return false;
+        return None;
     };
+    if call.optional {
+        return None;
+    }
+    if unbound(sem, &call.callee) == Some("createImageBitmap") {
+        return Some("image_bitmap");
+    }
     let Expression::StaticMemberExpression(method) = call.callee.without_parentheses() else {
-        return false;
+        return None;
     };
     let Expression::StaticMemberExpression(devices) = method.object.without_parentheses() else {
-        return false;
+        return None;
     };
-    !call.optional
-        && call.arguments.is_empty()
-        && !method.optional
-        && !devices.optional
-        && method.property.name == "enumerateDevices"
-        && devices.property.name == "mediaDevices"
-        && unbound(sem, &devices.object) == Some("navigator")
+    if method.optional
+        || devices.optional
+        || devices.property.name != "mediaDevices"
+        || unbound(sem, &devices.object)? != "navigator"
+    {
+        return None;
+    }
+    match method.property.name.as_str() {
+        "enumerateDevices" if call.arguments.is_empty() => Some("array"),
+        "getUserMedia" | "getDisplayMedia" => Some("media_stream"),
+        _ => None,
+    }
 }
 
 pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
     let key = match c.callee.without_parentheses() {
         Expression::StaticMemberExpression(m) if !m.optional => {
+            if let Expression::NewExpression(n) = m.object.without_parentheses() {
+                let ty = match (unbound(sem, &n.callee)?, m.property.name.as_str()) {
+                    ("TextEncoder", "encode") => "typed_array",
+                    ("TextDecoder", "decode") => "string",
+                    ("Date", "getTime") => return Some(Term::Global(bytes(c.span), "number")),
+                    _ => return None,
+                };
+                return Some(Term::Browser(bytes(c.span), ty));
+            }
             match (unbound(sem, &m.object)?, m.property.name.as_str()) {
                 ("window" | "globalThis", key) => key,
                 ("performance", "now") => return Some(Term::Browser(bytes(c.span), "number")),
@@ -202,9 +225,15 @@ fn collection(receiver: Kind, member: &str) -> Option<Kind> {
         ) => Some("array"),
         ("array", "join") => Some("string"),
         (
+            "data_view",
+            "getInt8" | "getInt16" | "getInt32" | "getUint8" | "getUint16" | "getUint32"
+            | "getFloat16" | "getFloat32" | "getFloat64",
+        )
+        | (
             "array",
             "findIndex" | "findLastIndex" | "indexOf" | "lastIndexOf" | "push" | "unshift",
         ) => Some("number"),
+        ("data_view", "getBigInt64" | "getBigUint64") => Some("bigint"),
         ("array", "some" | "every" | "includes") => Some("boolean"),
         _ => None,
     }
@@ -284,6 +313,7 @@ impl Evaluation<'_> {
             (receiver, key),
             ("typed_array", "length" | "byteLength" | "byteOffset")
                 | ("array_buffer", "byteLength")
+                | ("data_view", "byteLength" | "byteOffset")
                 | ("set" | "map", "size")
         ) && self.sites.modules[path]
             .profile
@@ -306,6 +336,25 @@ impl Evaluation<'_> {
         depth: u8,
     ) -> Result<Kind, String> {
         let receiver = self.eval(path, &method.receiver, frame, depth + 1)?;
+        if receiver == "promise"
+            && matches!(method.name.as_str(), "then" | "catch" | "finally")
+            && self.sites.modules[path]
+                .profile
+                .is_some_and(|p| p.standard_globals)
+            && match &method.receiver {
+                Term::Promise(_) => true,
+                Term::Call(slot, _) => self
+                    .sites
+                    .locate(path, *slot, self.index, self.budget)?
+                    .is_some_and(|(owner, id)| {
+                        self.sites.modules[owner].defs.asynchronous.contains(&id)
+                    }),
+                _ => false,
+            }
+            && self.record(path, method.span, "global")?
+        {
+            return Ok("promise");
+        }
         if receiver == "string" && method.plain_search {
             match method.name.as_str() {
                 "replace" | "replaceAll" => return Ok("string"),

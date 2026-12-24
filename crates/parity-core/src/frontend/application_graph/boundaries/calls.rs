@@ -698,6 +698,38 @@ impl Sites {
         Ok(Some(result))
     }
 
+    fn resolve_state(
+        &self,
+        path: &str,
+        check: &mut Check,
+        index: &Index,
+        budget: &mut usize,
+    ) -> Result<(), String> {
+        if check.reason == "unsupported_state_protocol" {
+            return Ok(());
+        }
+        let Some(mut state) = check.state.take() else {
+            return Ok(());
+        };
+        state.refine(|query, prior, trace| {
+            self.evaluate_kind(path, query, prior, index, budget, trace)
+        })?;
+        *check = if check.kind == "hook_state" {
+            let prior = if state.initial_empty.is_some() {
+                "unknown"
+            } else {
+                state.invariant
+            };
+            state.link(check, |span, trace| {
+                self.dispatch(path, span, Some(prior), index, budget, trace)
+            })?
+        } else {
+            let [a, b] = check.span.ok_or("missing state range")?;
+            state.check(check.kind, Span::new(a, b))
+        };
+        Ok(())
+    }
+
     pub fn check(
         &self,
         path: &str,
@@ -707,27 +739,7 @@ impl Sites {
     ) -> Result<Vec<Check>, String> {
         let mut out = self.modules[path].extra.clone();
         for check in &mut out {
-            if check.reason == "unsupported_state_protocol" {
-                continue;
-            }
-            if let Some(mut state) = check.state.take() {
-                state.refine(|query, prior, trace| {
-                    self.evaluate_kind(path, query, prior, index, budget, trace)
-                })?;
-                if check.kind == "hook_state" {
-                    let prior = if state.initial_empty.is_some() {
-                        "unknown"
-                    } else {
-                        state.invariant
-                    };
-                    *check = state.link(check, |span, trace| {
-                        self.dispatch(path, span, Some(prior), index, budget, trace)
-                    })?;
-                } else {
-                    let [a, b] = check.span.ok_or("missing state range")?;
-                    *check = state.check(check.kind, Span::new(a, b));
-                }
-            }
+            self.resolve_state(path, check, index, budget)?;
         }
         for (span, loader) in &self.modules[path].loaders {
             let mut check = Check::at("loader", "unknown_loader_export", *span);

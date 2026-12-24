@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v15":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v17":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v15"
+    report["semantic_model"] = "compiled-application-contracts-v17"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1261,7 +1261,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v15"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v17"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
@@ -1442,3 +1442,60 @@ with tempfile.TemporaryDirectory() as temp:
         """
         subprocess.run([engine, "-e", program.replace("PREFIX", seed["prefix"]).replace("SUFFIX", seed["suffix"])],
                        check=True, timeout=10)
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    app = root / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    script = """
+        async function open(buffer){return new DataView(buffer)}
+        async function sample(flag, seed = 1) {
+            let left = 1, right = 2;
+            left = right;
+            right = left;
+            let optional = null;
+            optional = flag ? seed : null;
+            const view = await open(new ArrayBuffer(8));
+            let wide = 0n;
+            wide = view.getBigUint64(0, true);
+            let resolver;
+            new Promise(resolve => {resolver = resolve});
+            return [left, right, optional, wide, resolver].map(x=>x === null ? "null" : typeof x)
+        }
+        export function probe(flag) {return sample(flag)}
+    """
+    (app / "producer.js").write_text(script)
+    args = [cli, "verify", "--root", app, "--application", "--standard-globals", "--standard-collections"]
+    def analyze_producers(*extra):
+        result = subprocess.run([*args, *extra], timeout=45, capture_output=True)
+        report = json.loads(result.stdout)
+        combined.validate(report)
+        return report
+
+    report = analyze_producers()
+    rows = sorted((c for c in report["project"]["modules"]["producer.js"]["checks"]
+                   if "state" in c), key=lambda c:c["span"])
+    if len(rows) != 5 or any(c["status"] != "MODEL_CHECKED" for c in rows):
+        raise RuntimeError(rows)
+    alternative = rows[2]["state"]["transitions"][0]
+    if alternative["also_empty"] != "null" or alternative["output"] != "number":
+        raise RuntimeError(alternative)
+    alternative["also_empty"] = "undefined"
+    if combined.is_valid(report):
+        raise RuntimeError("accepted a foreign sentinel")
+    alternative["also_empty"] = "null"
+    harness = script.replace("export ", "") + """
+        Promise.all([probe(true),probe(false)]).then(values=>console.log(JSON.stringify(values)))
+    """
+    for engine in ("node", "bun"):
+        output = subprocess.run([engine, "-e", harness], check=True, timeout=10, capture_output=True)
+        observed = json.loads(output.stdout)
+        initial = ["number", "number", "null", "bigint", "undefined"]
+        runs = [dict(module="producer.js", site=s["span"], initial=start,
+                     writes=[dict(span=s["state"]["transitions"][0]["span"],output=kind)])
+                for sample in observed for s,start,kind in zip(rows,initial,sample,strict=True)]
+        trace = root / "producer.json"
+        trace.write_text(json.dumps(dict(binding=report["state_binding"],runs=runs)))
+        replay = analyze_producers("--state-trace",trace)["state_trace"]
+        if (replay["status"], replay["conflicts"], replay["writes"]) != ("TESTED_ONLY", 0, 10):
+            raise RuntimeError((engine,replay))

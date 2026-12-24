@@ -41,6 +41,12 @@ fn tag(value: &Json) -> Result<usize, String> {
         "worker",
         "weak_set",
         "weak_map",
+        "function",
+        "data_view",
+        "audio_context",
+        "offscreen_canvas",
+        "image_bitmap",
+        "media_stream",
     ]
     .iter()
     .position(|t| value == *t)
@@ -68,18 +74,29 @@ struct Tables {
     edges: Vec<(u64, u64)>,
 }
 
+fn outputs(t: &Json, empty: usize, writes: &mut BTreeSet<usize>) -> Result<(), String> {
+    writes.insert(tag(&t["output"])?);
+    if let Some(value) = t.get("also_empty") {
+        if !matches!(empty, 1 | 2) || tag(value)? != empty {
+            return Err("invalid empty alternative".into());
+        }
+        writes.insert(empty);
+    }
+    if let Some(entries) = t.get("dispatch") {
+        for w in entries.as_array().ok_or("invalid dispatch")? {
+            writes.insert(tag(&w["output"])?);
+        }
+    }
+    Ok(())
+}
+
 impl Tables {
     fn state(&mut self, s: &Json, status: &Json) -> Result<(), String> {
         let inv = tag(&s["invariant"])?;
         let empty = s.get("initial_empty").map(tag).transpose()?.unwrap_or(0);
         let mut writes = BTreeSet::new();
         for t in s["transitions"].as_array().ok_or("missing transitions")? {
-            writes.insert(tag(&t["output"])?);
-            if let Some(entries) = t.get("dispatch") {
-                for w in entries.as_array().ok_or("invalid dispatch")? {
-                    writes.insert(tag(&w["output"])?);
-                }
-            }
+            outputs(t, empty, &mut writes)?;
         }
         if status == "MODEL_CHECKED" {
             self.sites += 1;
@@ -183,18 +200,7 @@ impl Tables {
             .as_array()
             .ok_or("missing setter writes")?
         {
-            for w in t
-                .get("dispatch")
-                .and_then(Json::as_array)
-                .into_iter()
-                .flatten()
-                .chain([t])
-            {
-                let k = tag(&w["output"])?;
-                if k != 0 {
-                    known.insert(k);
-                }
-            }
+            outputs(t, empty, &mut known)?;
             if t["output"] == "unknown" {
                 pending += 1;
                 if !matches!(
@@ -230,6 +236,7 @@ impl Tables {
                 }
             }
         }
+        known.remove(&0);
         if pending == 0 || pending != requirements.len() {
             return Err("invalid result contract".into());
         }
