@@ -56,6 +56,7 @@ export type MapSelection =
 export interface SubwayMapLabels {
   readonly title: string;
   readonly searchPlaceholder: string;
+  readonly backToArrivals: string;
   readonly clearSearch: string;
   readonly noResults: string;
   readonly allLines: string;

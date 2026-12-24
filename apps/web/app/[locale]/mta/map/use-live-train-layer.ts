@@ -4,16 +4,34 @@ import { useEffect, useEffectEvent } from "react";
 
 import type { LiveTrain } from "./types";
 
-import { createRailwayLayer, railwayLayerId, type RailwayScene } from "./railway-layer";
-import { createCarInstances, createTrainHitAreas, findVisibleTrains } from "./railway-scene";
+import { containsPoint, toLocalPoint, type LocalBounds } from "./local-space";
+import { createRailwayLayer, railwayLayerId } from "./railway-layer";
 import { trackGeometry } from "./subway-map-data";
-import { createTrainPainter } from "./train-painter";
+import { createTrainCanvas } from "./train-canvas";
+import { findNearestTrain, registerTrainFinder } from "./train-finder";
 import { getTrainScale } from "./train-placement";
+import { samplePath } from "./train-positions";
 import { createTrainSimulator, type SimulatedTrain } from "./train-simulator";
-import { setSourceData } from "./use-subway-map";
 
-const frameIntervalMilliseconds = 32;
-const hitAreaIntervalMilliseconds = 500;
+const stepIntervalMilliseconds = 100;
+const slowestFrameMilliseconds = 250;
+const fastTrainMetersPerSecond = 20;
+const framesPerPixel = 4;
+
+function readBounds<MapType extends MapLibreMap>(
+  map: Readonly<MapType>,
+  marginMeters: number,
+): LocalBounds {
+  const bounds = map.getBounds();
+  const [west, north] = toLocalPoint([bounds.getWest(), bounds.getNorth()]);
+  const [east, south] = toLocalPoint([bounds.getEast(), bounds.getSouth()]);
+  return {
+    west: west - marginMeters,
+    east: east + marginMeters,
+    north: north - marginMeters,
+    south: south + marginMeters,
+  };
+}
 
 export function useLiveTrainLayer<MapType extends MapLibreMap>(
   map: Readonly<MapType> | null,
@@ -30,71 +48,104 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       if (!map) return undefined;
       const activeMap = map;
       const simulator = createTrainSimulator(trackGeometry);
-      const painter = createTrainPainter(activeMap);
+      const canvas = createTrainCanvas(activeMap);
       const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      let simulatedTrains: readonly SimulatedTrain[] = [];
+      let previousTrains: ReadonlyMap<string, SimulatedTrain> = new Map();
+      let currentTrains: ReadonlyMap<string, SimulatedTrain> = new Map();
+      let matrix: Readonly<Float32Array> | null = null;
       let frameId = 0;
-      let lastFrameTime = Number.NEGATIVE_INFINITY;
-      let lastHitAreaTime = Number.NEGATIVE_INFINITY;
+      let lastStepTime = Number.NEGATIVE_INFINITY;
+      let lastPaintTime = Number.NEGATIVE_INFINITY;
 
-      function readScene(): RailwayScene {
-        const zoom = activeMap.getZoom();
-        const scale = getTrainScale(zoom);
-        return {
-          cars: scale.isDetailed
-            ? createCarInstances(
-                findVisibleTrains(activeMap, simulatedTrains, scale),
-                scale,
-                readProps().selectedTrainId,
-              )
-            : new Float32Array(),
-          scale,
-          zoom,
-          isDark: colorSchemeQuery.matches,
-        };
+      function collectVisibleTrains(time: number): SimulatedTrain[] {
+        const progress = Math.min(1, (time - lastStepTime) / stepIntervalMilliseconds);
+        const bounds = readBounds(activeMap, 400);
+        const { selectedRoute: visibleRoute, selectedTrainId: selectedId } = readProps();
+        const visibleTrains: SimulatedTrain[] = [];
+        let selectedTrain: SimulatedTrain | null = null;
+        for (const [trainId, { train, path, distance }] of currentTrains) {
+          if (visibleRoute !== null && train.route !== visibleRoute) continue;
+          const previous = previousTrains.get(trainId);
+          const start = previous?.path === path ? previous.distance : distance;
+          const shownDistance = start + (distance - start) * progress;
+          const point = samplePath(path, shownDistance);
+          if (!point || !containsPoint(bounds, point.local)) continue;
+          const shownTrain = { train, path, distance: shownDistance };
+          if (trainId === selectedId) selectedTrain = shownTrain;
+          else visibleTrains.push(shownTrain);
+        }
+        if (selectedTrain) visibleTrains.push(selectedTrain);
+        return visibleTrains;
       }
 
-      function addRailwayLayer() {
-        if (activeMap.getLayer("subway-stations") && !activeMap.getLayer(railwayLayerId))
-          activeMap.addLayer(createRailwayLayer(readScene), "subway-stations");
+      function stepSimulation(time: number) {
+        if (time - lastStepTime < stepIntervalMilliseconds) return;
+        previousTrains = currentTrains;
+        currentTrains = simulator.step(readProps().trains, Date.now() / 1_000);
+        lastStepTime = time;
       }
 
       function paintTrains() {
-        const scale = getTrainScale(activeMap.getZoom());
-        painter.paint(
-          findVisibleTrains(activeMap, simulatedTrains, scale),
-          scale,
-          readProps().selectedTrainId,
+        if (!matrix) return;
+        const time = performance.now();
+        lastPaintTime = time;
+        canvas.paint({
+          trains: collectVisibleTrains(time),
+          matrix,
+          scale: getTrainScale(activeMap.getZoom()),
+          selectedTrainId: readProps().selectedTrainId,
+          isDark: colorSchemeQuery.matches,
+        });
+      }
+
+      function addRailwayLayer() {
+        if (!activeMap.getLayer("subway-stations") || activeMap.getLayer(railwayLayerId)) return;
+        activeMap.addLayer(
+          createRailwayLayer(
+            function readView() {
+              return {
+                bounds: readBounds(activeMap, 100),
+                zoom: activeMap.getZoom(),
+                isDark: colorSchemeQuery.matches,
+              };
+            },
+            function saveMatrix(nextMatrix) {
+              matrix = nextMatrix;
+            },
+          ),
+          "subway-stations",
         );
       }
 
-      function renderFrame(frameTime: number) {
+      function renderFrame(time: number) {
         frameId = requestAnimationFrame(renderFrame);
-        if (frameTime - lastFrameTime < frameIntervalMilliseconds) return;
-        lastFrameTime = frameTime;
-        const props = readProps();
-        simulatedTrains = [...simulator.step(props.trains, Date.now() / 1_000).values()].filter(
-          function matchesRoute({ train }) {
-            return props.selectedRoute === null || train.route === props.selectedRoute;
-          },
+        stepSimulation(time);
+        const { metersPerPixel } = getTrainScale(activeMap.getZoom());
+        const frameMilliseconds = Math.min(
+          slowestFrameMilliseconds,
+          (1_000 * metersPerPixel) / (fastTrainMetersPerSecond * framesPerPixel),
         );
-        const scale = getTrainScale(activeMap.getZoom());
-        if (scale.isDetailed) activeMap.triggerRepaint();
-        else paintTrains();
-        if (frameTime - lastHitAreaTime < hitAreaIntervalMilliseconds) return;
-        lastHitAreaTime = frameTime;
-        setSourceData(activeMap, "trains", createTrainHitAreas(simulatedTrains, scale));
+        if (time - lastPaintTime >= frameMilliseconds) paintTrains();
       }
 
       addRailwayLayer();
       activeMap.on("styledata", addRailwayLayer);
       activeMap.on("render", paintTrains);
+      const unregisterTrainFinder = registerTrainFinder(activeMap, function findTrain(point) {
+        return findNearestTrain(
+          activeMap,
+          collectVisibleTrains(performance.now()),
+          getTrainScale(activeMap.getZoom()),
+          point,
+        );
+      });
       frameId = requestAnimationFrame(renderFrame);
       return function stopAnimating() {
         cancelAnimationFrame(frameId);
         activeMap.off("styledata", addRailwayLayer);
         activeMap.off("render", paintTrains);
-        painter.remove();
+        unregisterTrainFinder();
+        canvas.remove();
       };
     },
     [map],

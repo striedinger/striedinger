@@ -1,12 +1,14 @@
 "use client";
 import type * as React from "react";
 
+import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
 import { MenuIcon } from "@workspace/icons/menu-icon";
 import { SearchIcon } from "@workspace/icons/search-icon";
 import { TramIcon } from "@workspace/icons/tram-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import type { MapStation, SubwayMapLabels } from "./types";
@@ -119,6 +121,13 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
       )}
     >
       <div className="flex h-12 items-center gap-1 pr-1.5 pl-1.5">
+        <Link
+          href="/mta"
+          aria-label={labels.backToArrivals}
+          className="flex size-10 shrink-0 items-center justify-center rounded-full text-ios-tint outline-none hover:bg-ios-tertiary-fill focus-visible:ring-2 focus-visible:ring-ios-tint/50 [&_svg]:size-5.5"
+        >
+          <ChevronLeftIcon />
+        </Link>
         {appSwitcher ? (
           <button
             type="button"

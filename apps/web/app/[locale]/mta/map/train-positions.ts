@@ -1,6 +1,7 @@
 import type { LiveTrain, TrackSegment, TrainStop } from "./types";
 
 import { groupRoutesByColor } from "../route-colors";
+import { toLocalPoint, type LocalPoint } from "./local-space";
 
 type Coordinate = readonly [number, number];
 
@@ -13,6 +14,7 @@ export interface TrackGeometry {
 
 export interface TrackPoint {
   readonly coordinate: Coordinate;
+  readonly local: LocalPoint;
   readonly bearing: number;
 }
 
@@ -25,6 +27,7 @@ interface TrainPathLeg {
 
 interface TrainPathPoint {
   readonly coordinate: Coordinate;
+  readonly local: LocalPoint;
   readonly distance: number;
 }
 
@@ -221,6 +224,10 @@ export function samplePath(path: TrainPath, distance: number): TrackPoint | null
       start.coordinate[0] + (end.coordinate[0] - start.coordinate[0]) * ratio,
       start.coordinate[1] + (end.coordinate[1] - start.coordinate[1]) * ratio,
     ],
+    local: [
+      start.local[0] + (end.local[0] - start.local[0]) * ratio,
+      start.local[1] + (end.local[1] - start.local[1]) * ratio,
+    ],
     bearing: bearingBetween(start.coordinate, end.coordinate),
   };
 }
@@ -293,7 +300,11 @@ function createTrainPath(
     const previous = points.at(-1);
     const length = previous ? metersBetween(previous.coordinate, coordinate) : 0;
     if (previous && length === 0) return;
-    points.push({ coordinate, distance: (previous?.distance ?? 0) + length });
+    points.push({
+      coordinate,
+      local: toLocalPoint(coordinate),
+      distance: (previous?.distance ?? 0) + length,
+    });
   }
 
   for (const [index, stationId] of stationIds.entries()) {

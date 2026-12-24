@@ -18,6 +18,7 @@ interface MapPalette {
   readonly building: string;
   readonly buildingOutline: string;
   readonly buildingWall: string;
+  readonly buildingTower: string;
   readonly minorRoad: string;
   readonly majorRoad: string;
   readonly roadCasing: string;
@@ -42,6 +43,7 @@ const palettes: Readonly<Record<MapColorScheme, MapPalette>> = {
     building: "#e8eaed",
     buildingOutline: "#dadce0",
     buildingWall: "#eceff3",
+    buildingTower: "#d9e4f0",
     minorRoad: "#ffffff",
     majorRoad: "#ffffff",
     roadCasing: "#dadce0",
@@ -64,6 +66,7 @@ const palettes: Readonly<Record<MapColorScheme, MapPalette>> = {
     building: "#2d2f33",
     buildingOutline: "#36383d",
     buildingWall: "#3a3d43",
+    buildingTower: "#46505f",
     minorRoad: "#3a3d42",
     majorRoad: "#474a50",
     roadCasing: "#2a2c30",
@@ -201,7 +204,6 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
       basemap: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
       tracks: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       stations: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
-      trains: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "user-location": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
@@ -278,7 +280,17 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
         minzoom: 14.5,
         layout: { visibility: "none" },
         paint: {
-          "fill-extrusion-color": palette.buildingWall,
+          "fill-extrusion-color": [
+            "interpolate",
+            ["linear"],
+            ["coalesce", ["get", "render_height"], 6],
+            0,
+            palette.building,
+            60,
+            palette.buildingWall,
+            260,
+            palette.buildingTower,
+          ],
           "fill-extrusion-height": [
             "interpolate",
             ["linear"],
@@ -504,19 +516,6 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
           "circle-radius": 7,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2.5,
-        },
-      },
-      {
-        id: "trains",
-        type: "line",
-        source: "trains",
-        paint: {
-          "line-opacity": 0,
-          "line-width": zoomRamp([
-            [10, 12],
-            [16, 26],
-            [19, 60],
-          ]),
         },
       },
     ],

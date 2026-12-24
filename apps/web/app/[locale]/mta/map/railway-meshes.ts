@@ -1,10 +1,10 @@
 import type { TrackSegment } from "./types";
 
-import { toLocalPoint, type LocalPoint } from "./local-space";
+import { toLocalPoint, type LocalBounds, type LocalPoint } from "./local-space";
 import { trackLayout, trackSegments } from "./subway-map-data";
 import { smoothStep } from "./train-placement";
 
-export const trackVertexSize = 7;
+const trackVertexSize = 7;
 export const carVertexSize = 7;
 
 const trackStepMeters = 20;
@@ -24,6 +24,12 @@ const carProfile = [
   [-0.5, 0.16],
   [-0.44, 0.04],
 ] as const;
+
+export interface TrackRange {
+  readonly first: number;
+  readonly count: number;
+  readonly bounds: LocalBounds;
+}
 
 interface TrackSample {
   readonly center: LocalPoint;
@@ -51,8 +57,12 @@ function resamplePath(path: readonly LocalPoint[]): TrackSample[] {
   return samples;
 }
 
-export function createTrackMesh(): Float32Array<ArrayBuffer> {
+export function createTrackMesh(): {
+  readonly vertices: Float32Array<ArrayBuffer>;
+  readonly ranges: readonly TrackRange[];
+} {
   const vertices: number[] = [];
+  const ranges: TrackRange[] = [];
 
   function addRibbon(
     samples: readonly TrackSample[],
@@ -79,6 +89,7 @@ export function createTrackMesh(): Float32Array<ArrayBuffer> {
   }
 
   function addSegment(segment: TrackSegment) {
+    const first = vertices.length / trackVertexSize;
     const samples = resamplePath(segment.path.map(toLocalPoint));
     const length = samples.at(-1)?.along ?? 0;
     const normals = samples.map(function toNormal(_, index): LocalPoint {
@@ -103,11 +114,27 @@ export function createTrackMesh(): Float32Array<ArrayBuffer> {
         },
       );
     }
+    const eastings = samples.map(function readEasting(sample) {
+      return sample.center[0];
+    });
+    const southings = samples.map(function readSouthing(sample) {
+      return sample.center[1];
+    });
+    ranges.push({
+      first,
+      count: vertices.length / trackVertexSize - first,
+      bounds: {
+        west: Math.min(...eastings),
+        east: Math.max(...eastings),
+        north: Math.min(...southings),
+        south: Math.max(...southings),
+      },
+    });
   }
 
   for (const segment of trackSegments)
     if (!trackLayout.expressKeys.has(segment.key)) addSegment(segment);
-  return new Float32Array(vertices);
+  return { vertices: new Float32Array(vertices), ranges };
 }
 
 export function createCarMesh(): Float32Array<ArrayBuffer> {

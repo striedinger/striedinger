@@ -1,10 +1,4 @@
-import type {
-  GeoJSONSource,
-  Map as MapLibreMap,
-  MapGeoJSONFeature,
-  MapMouseEvent,
-  PointLike,
-} from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, Point } from "maplibre-gl";
 
 import maplibrePackage from "maplibre-gl/package.json" with { type: "json" };
 import { useEffect, useEffectEvent, useState } from "react";
@@ -13,9 +7,12 @@ import type { MapSelection } from "./types";
 
 import { buildingVolumeLayerId, createMapStyle, type MapColorScheme } from "./map-style";
 import { createStationFeatures, createTrackFeatures } from "./subway-map-data";
+import { findTrainAt } from "./train-finder";
 
 const newYorkCenter: [number, number] = [-73.955, 40.728];
-const interactiveLayers = ["trains", "subway-stations"];
+const stationLayerId = "subway-stations";
+const stationReachPixels = 8;
+const hoverIntervalMilliseconds = 80;
 
 export function setSourceData<
   MapType extends MapLibreMap,
@@ -30,17 +27,22 @@ function readColorScheme<QueryType extends MediaQueryList>(
   return query.matches ? "dark" : "light";
 }
 
-function findSelection<FeatureType extends MapGeoJSONFeature>(
-  features: ReadonlyArray<Readonly<FeatureType>>,
+function findSelection<MapType extends MapLibreMap, PointType extends Point>(
+  map: Readonly<MapType>,
+  point: Readonly<PointType>,
 ): MapSelection | null {
-  for (const layerId of interactiveLayers) {
-    const feature = features.find(function isLayerFeature(candidate) {
-      return candidate.layer.id === layerId;
-    });
-    const id: unknown = feature?.properties["id"];
-    if (typeof id === "string") return { kind: layerId === "trains" ? "train" : "station", id };
-  }
-  return null;
+  const trainId = findTrainAt(map, point);
+  if (trainId !== null) return { kind: "train", id: trainId };
+  if (!map.getLayer(stationLayerId)) return null;
+  const [feature] = map.queryRenderedFeatures(
+    [
+      [point.x - stationReachPixels, point.y - stationReachPixels],
+      [point.x + stationReachPixels, point.y + stationReachPixels],
+    ],
+    { layers: [stationLayerId] },
+  );
+  const id: unknown = feature?.properties["id"];
+  return typeof id === "string" ? { kind: "station", id } : null;
 }
 
 function applyStaticLayers<MapType extends MapLibreMap>(
@@ -103,7 +105,8 @@ export function useSubwayMap<ElementType extends HTMLElement>(
           ],
           attributionControl: false,
           maxPitch: 68,
-          canvasContextAttributes: { antialias: true },
+          pixelRatio: Math.min(window.devicePixelRatio, 2),
+          canvasContextAttributes: { antialias: window.devicePixelRatio < 2 },
         });
         createdMap = instance;
         instance.on("load", function handleLoad() {
@@ -116,23 +119,17 @@ export function useSubwayMap<ElementType extends HTMLElement>(
         instance.on("click", function handleClick<
           EventType extends MapMouseEvent,
         >(event: Readonly<EventType>) {
-          const radius = 8;
-          const box: [PointLike, PointLike] = [
-            [event.point.x - radius, event.point.y - radius],
-            [event.point.x + radius, event.point.y + radius],
-          ];
-          handleSelect(
-            findSelection(instance.queryRenderedFeatures(box, { layers: interactiveLayers })),
-          );
+          handleSelect(findSelection(instance, event.point));
         });
-        for (const layerId of interactiveLayers) {
-          instance.on("mouseenter", layerId, function showPointer() {
-            instance.getCanvas().style.cursor = "pointer";
-          });
-          instance.on("mouseleave", layerId, function resetPointer() {
-            instance.getCanvas().style.cursor = "";
-          });
-        }
+        let lastHoverTime = Number.NEGATIVE_INFINITY;
+        instance.on("mousemove", function handleHover<
+          EventType extends MapMouseEvent,
+        >(event: Readonly<EventType>) {
+          const time = performance.now();
+          if (time - lastHoverTime < hoverIntervalMilliseconds || instance.isMoving()) return;
+          lastHoverTime = time;
+          instance.getCanvas().style.cursor = findSelection(instance, event.point) ? "pointer" : "";
+        });
         colorSchemeQuery.addEventListener("change", updateColorScheme);
       }
 

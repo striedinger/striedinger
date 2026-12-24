@@ -43,6 +43,7 @@ export const messages = defineMessages({
   "Show line": "Afficher la ligne",
   "Zoom in": "Zoom avant",
   "Zoom out": "Zoom arrière",
+  "Back to arrivals list": "Retour à la liste des arrivées",
   "Switch to 3D view": "Passer à la vue 3D",
   "Switch to 2D view": "Passer à la vue 2D",
   "Show your location": "Afficher votre position",

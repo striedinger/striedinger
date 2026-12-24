@@ -32,3 +32,19 @@ export function toCoordinate(point: LocalPoint): [number, number] {
     (360 / Math.PI) * Math.atan(Math.exp(((180 - y * 360) * Math.PI) / 180)) - 90,
   ];
 }
+
+export interface LocalBounds {
+  readonly west: number;
+  readonly east: number;
+  readonly north: number;
+  readonly south: number;
+}
+
+export function containsPoint(bounds: LocalBounds, point: LocalPoint): boolean {
+  return (
+    point[0] > bounds.west &&
+    point[0] < bounds.east &&
+    point[1] > bounds.north &&
+    point[1] < bounds.south
+  );
+}

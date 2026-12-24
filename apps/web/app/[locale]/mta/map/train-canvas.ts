@@ -1,0 +1,264 @@
+import type { Map as MapLibreMap } from "maplibre-gl";
+
+import type { SimulatedTrain } from "./train-simulator";
+
+import { getRouteColor } from "../route-colors";
+import { carVertexSize, createCarMesh } from "./railway-meshes";
+import {
+  bulletFragmentShader,
+  bulletVertexShader,
+  carFragmentShader,
+  carVertexShader,
+  dashFragmentShader,
+  dashVertexShader,
+  groundFragmentShader,
+  groundVertexShader,
+} from "./railway-shaders";
+import { createRouteAtlas, getRouteCell } from "./route-atlas";
+import { getTrainShape, placeOnTrack, smoothStep, type TrainScale } from "./train-placement";
+import {
+  createShaderProgram,
+  createStaticBuffer,
+  setVertexAttributes,
+  type NumericBuffer,
+} from "./webgl-program";
+
+export interface TrainFrame {
+  readonly trains: readonly SimulatedTrain[];
+  readonly matrix: Readonly<Float32Array>;
+  readonly scale: TrainScale;
+  readonly selectedTrainId: string | null;
+  readonly isDark: boolean;
+}
+
+const cornerVertices = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
+const cornerCount = cornerVertices.length / 2;
+const instanceSize = 9;
+const highestPixelRatio = 2;
+const firstCarFlag = 1;
+const lastCarFlag = 2;
+const selectedFlag = 4;
+
+function readColorChannels(color: string): readonly [number, number, number] {
+  const value = Number.parseInt(color.slice(1), 16);
+  return [
+    Math.floor(value / 65_536) / 255,
+    (Math.floor(value / 256) % 256) / 255,
+    (value % 256) / 255,
+  ];
+}
+
+function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly<ContextType>) {
+  const carMesh = createCarMesh();
+  const instances = gl.createBuffer();
+
+  function createInstancedArray<MeshType extends NumericBuffer>(
+    mesh: Readonly<MeshType>,
+    sizes: readonly number[],
+  ) {
+    const array = gl.createVertexArray();
+    gl.bindVertexArray(array);
+    createStaticBuffer(gl, mesh);
+    setVertexAttributes(gl, sizes, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    setVertexAttributes(gl, [4, 4, 1], 2, 1);
+    return array;
+  }
+
+  const cornerArray = createInstancedArray(cornerVertices, [2]);
+  const carArray = createInstancedArray(carMesh, [4, 3]);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, createRouteAtlas());
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthFunc(gl.LEQUAL);
+  return {
+    cornerArray,
+    carArray,
+    carVertexCount: carMesh.length / carVertexSize,
+    dash: createShaderProgram(gl, dashVertexShader, dashFragmentShader),
+    ground: createShaderProgram(gl, groundVertexShader, groundFragmentShader),
+    car: createShaderProgram(gl, carVertexShader, carFragmentShader),
+    bullet: createShaderProgram(gl, bulletVertexShader, bulletFragmentShader),
+  };
+}
+
+export function createTrainCanvas<MapType extends MapLibreMap>(
+  map: Readonly<MapType>,
+): { readonly paint: (frame: TrainFrame) => void; readonly remove: () => void } {
+  const canvas = document.createElement("canvas");
+  canvas.style.pointerEvents = "none";
+  canvas.setAttribute("aria-hidden", "true");
+  map.getCanvasContainer().append(canvas);
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
+  let renderer = gl ? createRenderer(gl) : null;
+  let values = new Float32Array(1_024 * instanceSize);
+  let valueCount = 0;
+
+  function handleContextLoss<EventType extends Event>(event: Readonly<EventType>) {
+    event.preventDefault();
+    renderer = null;
+  }
+
+  function handleContextRestore() {
+    if (gl) renderer = createRenderer(gl);
+  }
+
+  canvas.addEventListener("webglcontextlost", handleContextLoss);
+  canvas.addEventListener("webglcontextrestored", handleContextRestore);
+
+  function addInstance(
+    train: SimulatedTrain,
+    leadMeters: number,
+    rearMeters: number,
+    scale: TrainScale,
+    flags: number,
+  ) {
+    const lead = placeOnTrack(train, leadMeters, scale);
+    const rear = placeOnTrack(train, rearMeters, scale);
+    if (!lead || !rear) return;
+    if (valueCount + instanceSize > values.length) {
+      const grown = new Float32Array(values.length * 2);
+      grown.set(values);
+      values = grown;
+    }
+    const { route } = train.train;
+    const deltaX = lead[0] - rear[0];
+    const deltaY = lead[1] - rear[1];
+    const length = Math.hypot(deltaX, deltaY) || 1;
+    const [red, green, blue] = readColorChannels(getRouteColor(route));
+    values[valueCount] = (lead[0] + rear[0]) / 2;
+    values[valueCount + 1] = (lead[1] + rear[1]) / 2;
+    values[valueCount + 2] = deltaX / length;
+    values[valueCount + 3] = deltaY / length;
+    values[valueCount + 4] = red;
+    values[valueCount + 5] = green;
+    values[valueCount + 6] = blue;
+    values[valueCount + 7] = flags;
+    values[valueCount + 8] = getRouteCell(route);
+    valueCount += instanceSize;
+  }
+
+  function uploadInstances(): number {
+    gl?.bufferData(gl.ARRAY_BUFFER, values.subarray(0, valueCount), gl.DYNAMIC_DRAW);
+    const count = valueCount / instanceSize;
+    valueCount = 0;
+    return count;
+  }
+
+  function resizeCanvas(): number {
+    const { clientWidth: width, clientHeight: height } = map.getCanvas();
+    const ratio = Math.min(window.devicePixelRatio, highestPixelRatio);
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    return ratio;
+  }
+
+  function paintDashes({ trains, matrix, scale, selectedTrainId }: TrainFrame) {
+    if (!gl || !renderer) return;
+    for (const train of trains) {
+      const reach = getTrainShape(train.train.route, scale).lengthMeters / 2;
+      addInstance(
+        train,
+        reach,
+        -reach,
+        scale,
+        train.train.id === selectedTrainId ? selectedFlag : 0,
+      );
+    }
+    const count = uploadInstances();
+    renderer.dash.bind(matrix, {
+      u_pixel: scale.metersPerPixel,
+      u_width: scale.width,
+      u_length: scale.width * scale.carAspect,
+    });
+    gl.bindVertexArray(renderer.cornerArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
+  }
+
+  function paintCars({ trains, matrix, scale, selectedTrainId, isDark }: TrainFrame) {
+    if (!gl || !renderer) return;
+    for (const train of trains) {
+      const shape = getTrainShape(train.train.route, scale);
+      const selection = train.train.id === selectedTrainId ? selectedFlag : 0;
+      for (let car = 0; car < shape.carCount; car += 1) {
+        const front = shape.lengthMeters / 2 - car * shape.carPitchMeters;
+        addInstance(
+          train,
+          front - shape.carMeters * 0.15,
+          front - shape.carMeters * 0.85,
+          scale,
+          selection +
+            (car === 0 ? firstCarFlag : 0) +
+            (car === shape.carCount - 1 ? lastCarFlag : 0),
+        );
+      }
+    }
+    const carCount = uploadInstances();
+    const shared = {
+      u_width: scale.widthMeters,
+      u_aspect: scale.carAspect,
+      u_dark: Number(isDark),
+    };
+    gl.bindVertexArray(renderer.cornerArray);
+    for (const beam of isDark ? [0, 1] : [0]) {
+      renderer.ground.bind(matrix, { ...shared, u_beam: beam });
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, carCount);
+    }
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    renderer.car.bind(matrix, { ...shared, u_detail: smoothStep(11, 13.5, scale.width) });
+    gl.bindVertexArray(renderer.carArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, renderer.carVertexCount, carCount);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+  }
+
+  function paintBullets({ trains, matrix, scale }: TrainFrame, pixelRatio: number) {
+    if (!gl || !renderer) return;
+    for (const train of trains) {
+      const shape = getTrainShape(train.train.route, scale);
+      const middleCar = Math.floor(shape.carCount / 2);
+      const center = (shape.lengthMeters - shape.carMeters) / 2 - middleCar * shape.carPitchMeters;
+      addInstance(train, center + 1, center - 1, scale, 0);
+    }
+    const count = uploadInstances();
+    renderer.bullet.bind(matrix, {
+      u_lift: scale.widthMeters * 1.9,
+      u_radius: Math.max(8.5, scale.width * 0.55) * pixelRatio,
+      u_viewWidth: canvas.width,
+      u_viewHeight: canvas.height,
+    });
+    gl.bindVertexArray(renderer.cornerArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
+  }
+
+  return {
+    paint(frame) {
+      if (!gl || !renderer) return;
+      const pixelRatio = resizeCanvas();
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      if (frame.scale.isDetailed) {
+        paintCars(frame);
+        paintBullets(frame, pixelRatio);
+      } else paintDashes(frame);
+    },
+    remove() {
+      canvas.removeEventListener("webglcontextlost", handleContextLoss);
+      canvas.removeEventListener("webglcontextrestored", handleContextRestore);
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
+    },
+  };
+}

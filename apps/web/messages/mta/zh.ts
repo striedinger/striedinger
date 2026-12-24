@@ -43,6 +43,7 @@ export const messages = defineMessages({
   "Show line": "显示线路",
   "Zoom in": "放大",
   "Zoom out": "缩小",
+  "Back to arrivals list": "返回到站列表",
   "Switch to 3D view": "切换到 3D 视图",
   "Switch to 2D view": "切换到 2D 视图",
   "Show your location": "显示你的位置",

@@ -15,7 +15,7 @@ void main() {
   v_platform = step(2.5, lane);
   float outer = lane == 2.0 || lane == 4.0 ? 1.23 * u_spread : 0.0;
   float offset = 0.62 + outer + v_platform * 1.12;
-  float halfWidth = mix(0.56, 0.42, v_platform);
+  float halfWidth = mix(0.68, 0.42, v_platform);
   v_side = a_lane.y * halfWidth * sign(a_lane.x);
   v_along = a_along / u_width;
   vec2 position = a_center + a_normal * (sign(a_lane.x) * offset + a_lane.y * halfWidth) * u_width;
@@ -46,9 +46,14 @@ void main() {
   vec3 slab = mix(vec3(0.93, 0.92, 0.90), vec3(0.34, 0.35, 0.38), u_dark);
   slab = mix(slab, vec3(0.98, 0.78, 0.12), smoothstep(-0.33 + pixel, -0.33, v_side));
   slab *= 1.0 - 0.18 * smoothstep(0.36, 0.42, v_side);
-  float edge = mix(smoothstep(0.56, 0.56 - 2.0 * pixel, across), 1.0, v_platform);
-  float alpha = u_alpha * edge;
-  color = vec4(mix(track, slab, v_platform) * alpha, alpha);
+  float seam = smoothstep(0.03 + blur * 0.3, 0.03, abs(fract(v_along * 0.8) - 0.5)) * (1.0 - smoothstep(0.1, 0.4, blur));
+  slab *= 1.0 - 0.07 * seam;
+  float grit = fract(sin(dot(floor(vec2(v_along, v_side) * 16.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  track *= 1.0 + grit * 0.12 * (1.0 - smoothstep(0.02, 0.05, pixel));
+  float bed = mix(smoothstep(0.54 + pixel, 0.54 - pixel, across), 1.0, v_platform);
+  float border = smoothstep(0.68, 0.52, across) * 0.28 * (1.0 - bed);
+  float alpha = u_alpha * (bed + border);
+  color = vec4(mix(track, slab, v_platform) * bed * u_alpha, alpha);
 }`;
 
 export const groundVertexShader = `#version 300 es
@@ -123,7 +128,10 @@ flat out vec3 v_color;
 flat out float v_first;
 flat out float v_last;
 out float v_cap;
+flat out float v_cell;
+layout(location = 4) in float a_cell;
 void main() {
+  v_cell = a_cell;
   float flags = a_paint.a;
   v_first = mod(flags, 2.0);
   v_last = mod(floor(flags / 2.0), 2.0);
@@ -153,6 +161,8 @@ flat in vec3 v_color;
 flat in float v_first;
 flat in float v_last;
 in float v_cap;
+flat in float v_cell;
+uniform sampler2D u_atlas;
 uniform float u_aspect;
 uniform float u_detail;
 uniform float u_dark;
@@ -182,7 +192,12 @@ void main() {
       float pane = band(v_point.z, 0.56, 0.95) * band(across, 0.03, 0.35);
       base = mix(base, vec3(0.20, 0.27, 0.35), pane * facing);
       shine = mix(shine, 1.0, pane);
-      float lamp = band(v_point.z, 0.27, 0.40) * band(across, 0.22, 0.39);
+      vec2 sign = (vec2(v_point.x, v_point.z) - vec2(0.0, 0.40)) / 0.15;
+      vec2 cell = vec2(mod(v_cell, 8.0), floor(v_cell / 8.0));
+      vec2 place = vec2(sign.x * -v_cap, -sign.y) * 0.5 + 0.5;
+      vec4 bullet = textureGrad(u_atlas, (cell + clamp(place, 0.0, 1.0)) / vec2(8.0, 4.0), dFdx(place) / vec2(8.0, 4.0), dFdy(place) / vec2(8.0, 4.0));
+      base = mix(base, bullet.rgb, bullet.a * step(max(abs(sign.x), abs(sign.y)), 1.0) * u_detail);
+      float lamp = band(v_point.z, 0.24, 0.36) * band(across, 0.27, 0.42);
       vec3 lampColor = v_cap > 0.0 ? vec3(1.0, 0.96, 0.78) : vec3(1.0, 0.16, 0.12);
       base = mix(base, lampColor, lamp);
       glow = lamp;
@@ -224,5 +239,85 @@ void main() {
   float light = 0.60 + 0.50 * max(dot(normal, sun), 0.0);
   light *= mix(1.0, 0.72, u_dark);
   float sparkle = pow(max(dot(normal, normalize(sun + vec3(0.0, 0.2, 0.9))), 0.0), 28.0) * 0.22 * shine;
-  color = vec4(mix(base * light + sparkle, base, glow), 1.0);
+  float ground = mix(0.62, 1.0, smoothstep(0.02, 0.42, v_point.z));
+  float gap = mix(0.72, 1.0, smoothstep(0.0, 0.22, 0.5 * u_aspect - abs(v_point.y)));
+  float shade = mix(1.0, ground * mix(1.0, gap, 1.0 - abs(v_cap)), u_detail);
+  vec3 sky = mix(vec3(0.78, 0.87, 0.97), vec3(0.16, 0.20, 0.30), u_dark);
+  float reflection = shine * 0.30 * smoothstep(0.35, 1.05, v_point.z) * u_detail;
+  vec3 lit = mix(base * light * shade, sky, reflection * (1.0 - glow)) + sparkle;
+  color = vec4(mix(lit, base, glow), 1.0);
+}`;
+
+export const dashVertexShader = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_corner;
+layout(location = 2) in vec4 a_place;
+layout(location = 3) in vec4 a_paint;
+uniform mat4 u_matrix;
+uniform float u_pixel;
+uniform float u_width;
+uniform float u_length;
+out vec2 v_point;
+out vec3 v_color;
+flat out float v_selected;
+void main() {
+  v_color = a_paint.rgb;
+  v_selected = step(3.5, a_paint.a);
+  v_point = a_corner * (vec2(u_width, u_length) * 0.5 + 9.0);
+  vec2 forward = a_place.zw;
+  vec2 right = vec2(-forward.y, forward.x);
+  vec2 position = a_place.xy + (right * v_point.x + forward * v_point.y) * u_pixel;
+  gl_Position = u_matrix * vec4(position, 0.0, 1.0);
+}`;
+
+export const dashFragmentShader = `#version 300 es
+precision highp float;
+in vec2 v_point;
+in vec3 v_color;
+flat in float v_selected;
+uniform float u_width;
+uniform float u_length;
+out vec4 color;
+void main() {
+  float radius = u_width * 0.5;
+  float reach = u_length * 0.5 - radius;
+  float distance = length(vec2(v_point.x, max(abs(v_point.y) - reach, 0.0))) - radius;
+  float blur = max(fwidth(distance), 0.01) * 0.75;
+  float body = smoothstep(blur, -blur, distance);
+  float outline = smoothstep(blur, -blur, distance - 1.2);
+  float shadow = smoothstep(4.5, 0.0, distance) * 0.26;
+  float halo = smoothstep(blur, -blur, distance - 7.0) * 0.4 * v_selected;
+  float nose = smoothstep(reach - 0.5, reach + 0.5, v_point.y) * 0.45;
+  vec3 paint = mix(v_color, vec3(1.0), nose);
+  vec4 result = vec4(v_color * halo, max(halo, shadow));
+  result = mix(result, vec4(1.0), outline);
+  color = mix(result, vec4(paint, 1.0), body);
+}`;
+
+export const bulletVertexShader = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_corner;
+layout(location = 2) in vec4 a_place;
+layout(location = 4) in float a_cell;
+uniform mat4 u_matrix;
+uniform float u_lift;
+uniform float u_radius;
+uniform float u_viewWidth;
+uniform float u_viewHeight;
+out vec2 v_texture;
+void main() {
+  vec2 cell = vec2(mod(a_cell, 8.0), floor(a_cell / 8.0));
+  v_texture = (cell + vec2(a_corner.x, -a_corner.y) * 0.5 + 0.5) / vec2(8.0, 4.0);
+  vec4 center = u_matrix * vec4(a_place.xy, u_lift, 1.0);
+  center.xy += a_corner * u_radius * 2.0 / vec2(u_viewWidth, u_viewHeight) * center.w;
+  gl_Position = center;
+}`;
+
+export const bulletFragmentShader = `#version 300 es
+precision highp float;
+in vec2 v_texture;
+uniform sampler2D u_atlas;
+out vec4 color;
+void main() {
+  color = texture(u_atlas, v_texture);
 }`;

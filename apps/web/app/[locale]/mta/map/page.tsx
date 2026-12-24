@@ -40,6 +40,7 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
   const labels: SubwayMapLabels = {
     title: translate("Live subway map"),
     searchPlaceholder: translate("Search subway stations"),
+    backToArrivals: translate("Back to arrivals list"),
     clearSearch: translate("Clear search"),
     noResults: translate("No stations found"),
     allLines: translate("All lines"),
