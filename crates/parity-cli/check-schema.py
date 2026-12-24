@@ -1227,3 +1227,33 @@ with tempfile.TemporaryDirectory() as temp:
         """
         for engine in ("node", "bun"):
             subprocess.run([engine, "-e", program], check=True, timeout=10)
+
+with tempfile.TemporaryDirectory() as work:
+    app = Path(work) / "app"
+    package = Path(work) / "packages" / "sample"
+    package.mkdir(parents=True)
+    app.mkdir()
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"sample":"1.0.0"}}')
+    (app / "a.js").write_text("import {value} from 'sample';export const bad=unknown();")
+    (package / "package.json").write_text('{"name":"sample","version":"1.0.0","type":"module"}')
+    (package / "index.js").write_text("export const value=1;")
+    command = [cli, "verify", "--root", app, "--application", "--package-snapshot", package.parent]
+    result = subprocess.run(command, capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    combined.validate(report)
+    project = report["project"]
+    check_link = next(c for c in project["modules"]["a.js"]["checks"] if "link" in c)
+    if result.returncode != 2 or check_link["link"]["bindings"] != {"value": "sample/index.js"}:
+        raise RuntimeError(report)
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v15"),
+                              (report["policy"], "package_snapshot", False),
+                              (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
+                              (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
+                              (check_link, "reason", "local_request"),
+                              (check_link["link"], "rule", "node_metadata")]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"accepted invalid package evidence for {key}")
+        obj[key] = saved

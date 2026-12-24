@@ -50,6 +50,8 @@ struct Inventory {
 
 #[derive(Serialize, PartialEq)]
 struct Edge {
+    #[serde(skip)]
+    side_effect_only: bool,
     kind: &'static str,
     specifier: String,
     target: Option<String>,
@@ -176,16 +178,9 @@ impl Module {
         (None, None)
     }
 
-    fn scan(
-        files: &Files<'_>,
-        assets: &Assets,
-        path: &str,
-        sem: &Semantic<'_>,
-        remaining: &mut usize,
-        bundler_json: bool,
-    ) -> Result<Self, String> {
-        let mut out = Self {
-            sha256: sha256(sem.source_text().as_bytes()),
+    fn empty(text: &str) -> Self {
+        Self {
+            sha256: sha256(text.as_bytes()),
             requests: Vec::new(),
             url_bases: Vec::new(),
             inventory: Inventory::default(),
@@ -195,7 +190,18 @@ impl Module {
             exports: links::Exports::default(),
             unresolved_bindings: vec![],
             barriers: BTreeSet::new(),
-        };
+        }
+    }
+
+    fn scan(
+        files: &Files<'_>,
+        assets: &Assets,
+        path: &str,
+        sem: &Semantic<'_>,
+        remaining: &mut usize,
+        bundler_json: bool,
+    ) -> Result<Self, String> {
+        let mut out = Self::empty(sem.source_text());
         for node in sem.nodes().iter() {
             let edge = match node.kind() {
                 AstKind::ImportDeclaration(d) if bundler_json && links::bundler_json(d) => {
@@ -276,6 +282,7 @@ impl Module {
                 out.barriers.insert("json_requires_asset");
             }
             out.requests.push(Edge {
+                side_effect_only,
                 kind,
                 specifier: specifier.to_owned(),
                 target,

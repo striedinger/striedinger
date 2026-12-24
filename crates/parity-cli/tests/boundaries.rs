@@ -3907,3 +3907,275 @@ fn application_links_require_unshadowed_receiver_checks_and_the_same_returned_bi
         .collect();
     assert_eq!(accepted, [0, 5, 6], "{slots:?}");
 }
+
+const SNAPSHOT: [&str; 3] = ["--application", "--package-snapshot", "host"];
+
+fn snapshot_case(entry: &str, manifest: &str, body: &str) -> TempDir {
+    tree(&[
+        ("app/package.json", r#"{"dependencies":{"lib":"^1.2.3"}}"#),
+        ("app/entry.js", entry),
+        ("app/opaque.js", "export const missing=unknown();"),
+        ("host/lib/package.json", manifest),
+        ("host/lib/index.js", body),
+        ("host/lib/a.js", "export const a=1;export default 4;"),
+        ("host/lib/b.js", "export const a=2;"),
+    ])
+}
+
+const LIB: &str = r#"{"name":"lib","version":"1.3.1","type":"module"}"#;
+
+#[test]
+fn snapshot_tracks_actual_bindings_and_preserves_startup() {
+    let dir = snapshot_case(
+        "import {a,b,c} from 'lib';import('lib');",
+        LIB,
+        "export * from './a.js';export {default as b} from './a.js'; export * as c from './b.js';",
+    );
+    let baseline = run(dir.path(), &["--application"], 2);
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v16");
+    let found = checks(&r, "module");
+    assert_eq!(found.len(), 2);
+    assert_eq!(
+        found[0]["link"]["bindings"],
+        serde_json::json!({"a":"lib/a.js","b":"lib/a.js","c":"lib/b.js"})
+    );
+    assert_eq!(found[1]["link"]["rule"], "dynamic_entry");
+    assert_eq!(
+        baseline["project"]["modules"]["entry.js"]["initialization"],
+        r["project"]["modules"]["entry.js"]["initialization"]
+    );
+    let files = &r["project"]["package_files"];
+    assert_eq!(files["hashes"].as_object().unwrap().len(), 4);
+    fs::write(
+        dir.path().join("host/lib/a.js"),
+        "export const a=3; export default 4;",
+    )
+    .unwrap();
+    let changed = run(dir.path(), &SNAPSHOT, 2);
+    assert_ne!(&changed["project"]["package_files"], files);
+    assert_eq!(changed["project"]["modules"], r["project"]["modules"]);
+}
+
+#[test]
+fn snapshot_rejects_unsatisfied_and_ambiguous_exports() {
+    for source in [
+        "export * from './a.js';export * from './b.js';",
+        "export {a} from './absent.js';",
+        "export {a} from '../other.js';",
+        "export {a} from './index.js';",
+        "export {a};",
+        "export const a=;",
+        "exports.a=1;",
+        "export * from './absent.js';export * from './a.js';",
+        "export * from './a.js';export {no as a} from './b.js';",
+    ] {
+        let dir = snapshot_case("import {a} from 'lib';import 'lib';", LIB, source);
+        let r = run(dir.path(), &SNAPSHOT, 2);
+        assert!(
+            checks(&r, "module")
+                .iter()
+                .all(|c| c["status"] == "UNSUPPORTED" && c.get("link").is_none()),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn snapshot_respects_order_specificity_encapsulation_and_owner_version() {
+    let dir = snapshot_case(
+        "import {a} from 'lib';import {a as other} from 'lib/sub/a';import 'lib/a.js';",
+        r#"{"name":"lib","version":"1.2.3","exports":{".":{"default":"./a.js","import":"./bad.js"},"./*":null,"./sub/*":"./*.js"}}"#,
+        "",
+    );
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    let links = checks(&r, "module");
+    assert_eq!(links[0]["link"]["entry"], "lib/a.js");
+    assert_eq!(links[1]["link"]["entry"], "lib/a.js");
+    assert_eq!(links[2]["status"], "UNSUPPORTED");
+    for content in [
+        r#"{"name":"lib","version":"1.2.2"}"#,
+        r#"{"name":"lib","version":"2.2.2"}"#,
+        r#"{"name":"other","version":"1.2.3"}"#,
+        r#"{"name":"lib","version":"1.2.3","exports":{"import":"./a.js","import":null}}"#,
+        r#"{"name":"lib","version":"1.2.3","exports":"./../lib/a.js"}"#,
+        r#"{"name":"lib","version":"1.2.3","exports":{"import":null,"default":"./a.js"}}"#,
+    ] {
+        fs::write(dir.path().join("host/lib/package.json"), content).unwrap();
+        let r = run(dir.path(), &SNAPSHOT, 2);
+        assert!(
+            checks(&r, "module")
+                .iter()
+                .all(|c| c["status"] == "UNSUPPORTED"),
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn snapshot_assets_and_metadata_preserve_unknown_operations() {
+    let dir = tree(&[
+        ("app/package.json", r#"{"dependencies":{"lib":"1.3.1"}}"#),
+        (
+            "app/entry.js",
+            "import './site.css';import data from './ok.json';import bad from './bad.json';import css from './other.css';new URL('./note.txt',import.meta.url);",
+        ),
+        ("app/node.mjs", "import.meta.resolve('lib');"),
+        (
+            "app/unknown.mjs",
+            "import.meta.resolve('lib');import.meta.resolve(name);",
+        ),
+        ("app/hidden.mjs", "import.meta.resolve('other');"),
+        (
+            "app/nourl.mjs",
+            "const URL=Object;new URL('./note.txt',import.meta.url);",
+        ),
+        ("app/site.css", ""),
+        ("app/other.css", ""),
+        ("app/ok.json", "[]"),
+        ("app/bad.json", "{"),
+        ("app/note.txt", "text"),
+        ("host/lib/package.json", LIB),
+        ("host/lib/index.js", "export const x=1;"),
+        (
+            "host/other/package.json",
+            r#"{"name":"other","version":"1.3.1"}"#,
+        ),
+        ("host/other/index.js", ""),
+    ]);
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--package-snapshot",
+            "host",
+            "--browser-globals",
+            "--bundler-urls",
+            "--node-builtins",
+        ],
+        2,
+    );
+    let rules = checks(&r, "module")
+        .iter()
+        .filter_map(|c| c["link"]["rule"].as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        rules,
+        [
+            "css_effect",
+            "json_default",
+            "asset_url",
+            "asset_set",
+            "node_metadata"
+        ]
+    );
+    for key in ["unknown.mjs", "hidden.mjs", "nourl.mjs"] {
+        assert_eq!(
+            r["project"]["modules"][key]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["kind"] == "module")
+                .unwrap()["status"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn snapshot_distinguishes_namespace_forwarding_and_package_scope() {
+    let dir = snapshot_case(
+        "import {api} from 'lib';",
+        LIB,
+        "import * as api from './missing.js'; export {api};",
+    );
+    let report = run(dir.path(), &SNAPSHOT, 2);
+    assert_eq!(checks(&report, "module")[0]["status"], "UNSUPPORTED");
+    let dir = tree(&[
+        ("app/package.json", r#"{"dependencies":{"lib":"1.0.0"}}"#),
+        (
+            "app/main.js",
+            "import x from 'lib/sub/module.js';export const bad=unknown();",
+        ),
+        (
+            "host/lib/package.json",
+            r#"{"name":"lib","version":"1.0.0"}"#,
+        ),
+        ("host/lib/sub/module.js", "const x=1;"),
+    ]);
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    assert_eq!(
+        checks(&r, "module")[0]["link"]["bindings"]["default"],
+        "lib/sub/module.js"
+    );
+    assert!(
+        r["project"]["package_files"]["absent"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "lib/sub/package.json")
+    );
+    fs::write(
+        dir.path().join("host/lib/sub/package.json"),
+        r#"{"type":"module"}"#,
+    )
+    .unwrap();
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    assert_eq!(checks(&r, "module")[0]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn snapshot_rejects_fake_commonjs_and_node_overrides() {
+    let dir = tree(&[
+        (
+            "app/package.json",
+            r#"{"dependencies":{"next":"16.5.0","fs":"1.0.0"}}"#,
+        ),
+        (
+            "app/main.mjs",
+            "import {cookies} from 'next/headers';import.meta.resolve('fs');",
+        ),
+        (
+            "host/next/package.json",
+            r#"{"name":"next","version":"16.5.0"}"#,
+        ),
+        ("host/next/headers.js", "exports.cookies=1;"),
+        ("host/fs/package.json", r#"{"name":"fs","version":"1.0.0"}"#),
+        ("host/fs/index.js", ""),
+    ]);
+    let r = run(
+        dir.path(),
+        &[
+            "--application",
+            "--package-snapshot",
+            "host",
+            "--node-builtins",
+        ],
+        2,
+    );
+    let checks = checks(&r, "module");
+    assert_eq!(checks.len(), 2);
+    assert!(checks.iter().all(|c| c["status"] == "UNSUPPORTED"));
+}
+
+#[cfg(unix)]
+#[test]
+fn snapshot_refuses_symlinks_inside_package_roots() {
+    let dir = snapshot_case("import 'lib/linked.js';", LIB, "");
+    std::os::unix::fs::symlink("index.js", dir.path().join("host/lib/linked.js")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_parity"))
+        .current_dir(dir.path())
+        .args(["verify", "--root", "app"])
+        .args(SNAPSHOT)
+        .output()
+        .unwrap();
+    let r: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(!output.status.success());
+    assert!(
+        r["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("symlink in package snapshot")
+    );
+    assert!(r.get("project").is_none());
+}

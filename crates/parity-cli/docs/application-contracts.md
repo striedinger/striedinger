@@ -285,6 +285,28 @@ The [runtime checker](../../parity-core/src/frontend/application_graph/boundarie
 
 Without this option no registration summary is inferred from a package name. The report records the distribution and five hashes in `project.react_runtime`. Each `initialization.registrations` item contains the emitted call range, original export name and checked entry scope (`both` or `client`). Pin the hashes along with the policy when replaying evidence.
 
+### Verify package and asset links
+
+A module check asks whether a request selects an entry and its requested static names under the declared resolver. For example, if a package re-exports `parse` from a second file, deleting that binding must reopen the check even when the entry still exists. Add `--package-snapshot DIR` after all `--esm-interface` arguments and before the runtime or policy flags. The flag selects model v16. Omitting it preserves v15.
+
+```sh
+parity verify --root apps/web --application --packages packages \
+  --package-snapshot "$DIR" > links.json
+jq '.project.modules | to_entries[] | .key as $file | .value.checks[] |
+    select(.kind == "module" and (.link or .status != "MODEL_CHECKED")) |
+    [$file, .request, .reason, .link]' links.json
+```
+
+Supply a frozen, case-sensitive directory containing `pkg/package.json`, `@scope/name/package.json` and their package trees. [Build the web benchmark snapshot](../benchmarks/README.md#package-resolution-in-v16) from locked archives. The verifier reads UTF-8 files without running dependencies. Symlinks inside this directory are rejected. Keep it immutable during the run. The caller owns provenance, version selection and the correspondence with the deployed bundler configuration. Do not use this contract for multiple installed versions of the same package or loader remapping.
+
+- **Ownership.** The importing package must declare the dependency, development dependency or peer. An optional `DIR/package.json` supplies hoisted development dependencies when the owner has no declaration. Release triples, caret and tilde triples are supported. Workspace names, aliases, dependency and interface inputs take precedence.
+- **Resolution.** Ordered export conditions use `import` and `default`, exact keys before the most specific wildcard. Null blocks a path. Without an export map the bundler prefers `module` over `main`, then `index.js`. Extensionless legacy and relative requests support a file, a JS suffix or a directory index. Array targets, cycles on the searched path and unknown star contributors can leave a check open.
+- **Evidence.** A `snapshot_link` check records the rule, entry and static binding providers. Oxc validates JavaScript and follows direct, renamed, namespace and star exports. Distinct star providers conflict. A dynamic import only establishes its literal entry. Namespace imports do not establish particular property values. CommonJS assumes default interop. Named CommonJS evidence requires the [reviewed file digests and names](../../parity-core/src/frontend/application_graph/boundaries/catalog/commonjs.json). Oversized parser inputs require a reviewed digest and still undergo parsing.
+- **Hosts.** Relative side-effect CSS, valid JSON defaults and literal text URLs use the exact application assets. URL rules require `--browser-globals --bundler-urls`. Under `--node-builtins`, emitted MJS can use the modeled Node filename comparison, URL base and literal package resolution with Node import conditions. A computed directory URL establishes only availability of the base. Next 16.5.0 with React 19.3.1 assumes the compiler replaces the exact Google font and root parameter stubs. The checked evidence is the pinned catalog entry or the single dynamic root layout with a default export. Font generation, component placement and actual host behavior remain assumptions.
+- **Replay.** Inspect `project.package_files.hashes` and `absent` for SHA-256 identities and negative regular-file lookups. These participate in the existing state certificate binding. Changes to relevant bytes or resolution require regeneration. The limits are 4,096 paths, 4 MiB per file, 64 MiB total, depth 24 and 250,000 binding steps.
+
+A successful link can coexist with a throwing package initializer. Inspect `initialization`, scalar exports, state checks and the top-level verdict separately. Linking preserves the original source barriers. It never approves startup, invocation, successful dynamic import, computed URL destinations, all internal dependencies or the application's behavior. The Lean state certificate trusts the linker and host inputs.
+
 ### Check a package entry without executing it
 
 A static import requires two separate checks. The imported module must finish initializing, and any factory called by the importer must itself return safely. A `sideEffects: false` entry in a manifest establishes neither property.

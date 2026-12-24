@@ -147,6 +147,9 @@ pub(super) struct Registry {
 }
 
 impl Registry {
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        self.modules.keys().map(String::as_str)
+    }
     pub(super) fn contains(&self, name: &str) -> bool {
         self.modules.contains_key(name)
     }
