@@ -22,6 +22,12 @@ pub(super) struct State {
     #[serde(skip)]
     seed: Option<Query>,
     #[serde(skip)]
+    binding: Option<[u32; 2]>,
+    #[serde(skip)]
+    input: Option<[u32; 2]>,
+    #[serde(skip)]
+    shadowed: bool,
+    #[serde(skip)]
     pub(super) symbol: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     sources: Vec<Source>,
@@ -279,6 +285,9 @@ impl State {
         let initial_empty = matches!(ty, "null" | "undefined").then_some(ty);
         Some(Self {
             seed,
+            binding: None,
+            input: expr.map(|e| super::calls::bytes(e.span())),
+            shadowed: false,
             symbol: None,
             sources: vec![],
             invariant: if initial_empty.is_some() {
@@ -489,13 +498,14 @@ fn hook_seed(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
 
 fn shadowed(sem: &Semantic<'_>, node: oxc_semantic::NodeId) -> bool {
     let scope = sem.nodes().get_node(node).scope_id();
-    ["Array", "Set", "Blob", "Promise", "Uint8Array"]
+    ["Array", "Map", "Set", "Blob", "Promise", "Uint8Array"]
         .iter()
         .any(|key| sem.scoping().find_binding(scope, (*key).into()).is_some())
 }
 
 fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     let mut model = hook_seed(sem, call)?;
+    model.shadowed = shadowed(sem, call.node_id.get());
     let nodes = sem.nodes();
     let AstKind::VariableDeclarator(d) = nodes.parent_kind(call.node_id.get()) else {
         return None;
@@ -516,6 +526,7 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     if p.rest.is_none()
         && let [Some(BindingPattern::BindingIdentifier(value))] = p.elements.as_slice()
     {
+        model.binding = Some(super::calls::bytes(value.span));
         model.symbol = stable(sem.scoping(), value);
         return Some(model);
     }
@@ -531,6 +542,7 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
     }
     stable(sem.scoping(), id)?;
     if let Some(BindingPattern::BindingIdentifier(value)) = &p.elements[0] {
+        model.binding = Some(super::calls::bytes(value.span));
         model.symbol = stable(sem.scoping(), value);
     }
     for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
@@ -630,6 +642,8 @@ fn mutable(
     let mut model = State::new(sem, d.init.as_ref());
     if let Some(m) = &mut model {
         m.symbol = Some(id.span.start);
+        m.shadowed = shadowed(sem, d.node_id.get());
+        m.binding = Some(super::calls::bytes(id.span));
     }
     let mut seen = false;
     for r in writes {
@@ -758,4 +772,23 @@ pub(super) fn optimistic(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Check
         check.state = Some(state);
     }
     check
+}
+
+impl Check {
+    #[must_use]
+    pub fn state_binding(&self) -> Option<[u32; 2]> {
+        self.state.as_ref()?.binding
+    }
+
+    #[must_use]
+    pub fn state_initializer(&self) -> Option<([u32; 2], bool)> {
+        let state = self.state.as_ref()?;
+        state.seed.as_ref()?;
+        Some((state.input?, state.shadowed))
+    }
+
+    #[must_use]
+    pub const fn emitted_span(&self) -> Option<[u32; 2]> {
+        self.span
+    }
 }

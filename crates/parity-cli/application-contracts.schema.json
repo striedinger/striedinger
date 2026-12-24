@@ -424,7 +424,7 @@
           "binding": { "$ref": "#/$defs/hash" },
           "sha256": { "$ref": "#/$defs/hash" },
           "axioms": { "const": [] },
-          "theorems": { "enum": [1, 2, 3, 4, 5, 6, 7] },
+          "theorems": { "enum": [1, 2, 3, 4, 5, 6, 7, 8] },
           "scope": { "type": "string" },
           "path": { "type": "string" },
           "state_sites": { "$ref": "#/$defs/count" },
@@ -548,14 +548,18 @@
                             "string",
                             "record",
                             "set",
-                            "array"
+                            "array",
+                            "blob",
+                            "promise",
+                            "typed_array",
+                            "map"
                           ]
                         },
                         "mode": { "const": "setter" },
                         "prefix": { "type": "string", "minLength": 4, "maxLength": 160 },
                         "suffix": {
                           "type": "string",
-                          "pattern": "^\\(p=>\\(\\(v\\)=>\\{if\\(",
+                          "pattern": "^\\(p=>\\(\\(v\\)=>\\{(?:if\\(|(?:Map|Blob|Promise|Uint8Array)\\.prototype\\.)",
                           "maxLength": 300
                         }
                       }
@@ -626,12 +630,13 @@
                             "set",
                             "typed_array",
                             "promise",
-                            "blob"
+                            "blob",
+                            "map"
                           ]
                         },
                         "prefix": { "type": "string", "maxLength": 200 },
                         "suffix": { "const": "))" },
-                        "mode": { "const": "assignment" }
+                        "mode": { "enum": ["assignment", "initializer"] }
                       }
                     },
                     {
@@ -743,16 +748,60 @@
                                       "array",
                                       "typed_array",
                                       "blob",
-                                      "promise"
+                                      "promise",
+                                      "map"
                                     ]
                                   },
                                   { "enum": ["null", "undefined"] }
                                 ]
                               }
                             }
+                          },
+                          {
+                            "type": "object",
+                            "required": ["initial", "admitted"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "initial": { "$ref": "#/$defs/span" },
+                              "admitted": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 1,
+                                "items": {
+                                  "enum": [
+                                    "number",
+                                    "bigint",
+                                    "boolean",
+                                    "string",
+                                    "array",
+                                    "record",
+                                    "set",
+                                    "typed_array",
+                                    "promise",
+                                    "blob",
+                                    "map"
+                                  ]
+                                }
+                              }
+                            }
                           }
                         ]
                       }
+                    },
+                    "proposed": {
+                      "enum": [
+                        "number",
+                        "bigint",
+                        "boolean",
+                        "string",
+                        "array",
+                        "record",
+                        "set",
+                        "typed_array",
+                        "promise",
+                        "blob",
+                        "map"
+                      ]
                     }
                   }
                 }
@@ -760,8 +809,35 @@
             }
           }
         },
-        "effect": { "type": "string", "minLength": 1 }
-      }
+        "effect": { "type": "string", "minLength": 1 },
+        "hints_sha256": { "$ref": "#/$defs/hash" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["hints_sha256"] },
+          "else": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "edits": {
+                      "items": { "properties": { "mode": { "not": { "const": "initializer" } } } }
+                    },
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "proposed": false,
+                          "requires": { "items": { "properties": { "initial": false } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "allOf": [
@@ -3362,9 +3438,17 @@
                         "not": {
                           "required": ["mode", "kind"],
                           "properties": {
-                            "mode": { "const": "assignment" },
+                            "mode": { "enum": ["assignment", "initializer", "setter"] },
                             "kind": {
-                              "enum": ["array", "record", "set", "typed_array", "promise", "blob"]
+                              "enum": [
+                                "array",
+                                "record",
+                                "set",
+                                "typed_array",
+                                "promise",
+                                "blob",
+                                "map"
+                              ]
                             }
                           }
                         }

@@ -53,6 +53,7 @@ type Row = (usize, usize, Vec<usize>);
 struct Tables {
     guarded: BTreeSet<Row>,
     setters: BTreeSet<Row>,
+    proposals: BTreeSet<Row>,
     inputs: BTreeSet<(usize, Vec<usize>, Vec<&'static str>)>,
     guard_digest: Option<String>,
     sites: usize,
@@ -134,20 +135,50 @@ impl Tables {
         Ok(())
     }
 
-    fn result_contract(&mut self, check: &Json, requirements: &[Json]) -> Result<(), String> {
+    fn result_contract(
+        &mut self,
+        check: &Json,
+        entry: &Json,
+        requirements: &[Json],
+    ) -> Result<(), String> {
         let state = &check["state"];
-        let inv = tag(&state["invariant"])?;
+        let payload = entry.get("proposed").unwrap_or(&state["invariant"]);
+        let inv = tag(payload)?;
+        if inv <= 2 || payload != &entry["candidate"]["state"]["invariant"] {
+            return Err("invalid result payload".into());
+        }
+        let seed = match check["reason"].as_str() {
+            Some("unresolved_transition") if entry.get("proposed").is_none() => false,
+            Some("unestablished_payload")
+                if state["invariant"] == "unknown" && state.get("initial_empty").is_some() =>
+            {
+                false
+            }
+            Some("unmodeled_initializer" | "unmodeled_state_or_binding")
+                if state["invariant"] == "unknown" && state.get("initial_empty").is_none() =>
+            {
+                true
+            }
+            _ => return Err("invalid result contract origin".into()),
+        };
+        if seed
+            && !requirements
+                .iter()
+                .any(|r| r["initial"].is_array() && r["admitted"] == json!([payload]))
+        {
+            return Err("missing initializer contract".into());
+        }
         let empty = state
             .get("initial_empty")
             .map(tag)
             .transpose()?
             .unwrap_or(0);
-        let mut allowed = vec![&state["invariant"]];
+        let mut allowed = vec![payload];
         if empty != 0 {
             allowed.push(&state["initial_empty"]);
         }
         let mut known = BTreeSet::new();
-        let mut pending = 0;
+        let mut pending = usize::from(seed);
         for t in state["transitions"]
             .as_array()
             .ok_or("missing setter writes")?
@@ -169,7 +200,28 @@ impl Tables {
                 if !matches!(
                     (check["kind"].as_str(), t["operation"].as_str()),
                     (Some("hook_state"), Some("escape" | "dispatch" | "update"))
-                        | (Some("binding_state"), Some("=" | "pattern" | "+="))
+                        | (
+                            Some("binding_state"),
+                            Some(
+                                "=" | "pattern"
+                                    | "+="
+                                    | "??="
+                                    | "&&="
+                                    | "||="
+                                    | "*="
+                                    | "-="
+                                    | "/="
+                                    | "%="
+                                    | "**="
+                                    | "&="
+                                    | "|="
+                                    | "^="
+                                    | "<<="
+                                    | ">>="
+                                    | "++"
+                                    | "--"
+                            )
+                        )
                 ) || !requirements
                     .iter()
                     .any(|r| r["result_of"] == t["span"] && r["admitted"] == json!(allowed))
@@ -178,14 +230,15 @@ impl Tables {
                 }
             }
         }
-        if pending == 0
-            || pending != requirements.len()
-            || check["reason"] != "unresolved_transition"
-        {
+        if pending == 0 || pending != requirements.len() {
             return Err("invalid result contract".into());
         }
-        self.setters
-            .insert((inv, empty, known.into_iter().collect()));
+        let rows = if entry.get("proposed").is_some() {
+            &mut self.proposals
+        } else {
+            &mut self.setters
+        };
+        rows.insert((inv, empty, known.into_iter().collect()));
         Ok(())
     }
 
@@ -207,8 +260,10 @@ impl Tables {
                     let req = entry["requires"]
                         .as_array()
                         .ok_or("missing guard contract")?;
-                    if req.iter().any(|r| r.get("result_of").is_some()) {
-                        self.result_contract(prior, req)?;
+                    if entry.get("proposed").is_some()
+                        || req.iter().any(|r| r.get("result_of").is_some())
+                    {
+                        self.result_contract(prior, entry, req)?;
                     } else {
                         self.input_contract(prior)?;
                     }
@@ -317,6 +372,7 @@ impl Tables {
                 + tables.guarded.len()
                 + tables.inputs.len()
                 + tables.setters.len()
+                + tables.proposals.len()
                 > 1024
         {
             return Err("application certificate table limit exceeded".into());
@@ -432,6 +488,17 @@ impl Tables {
             }
         }
         self.partial(&mut script, &mut expected);
+        if !self.proposals.is_empty() {
+            let proposals = self
+                .proposals
+                .iter()
+                .map(|(kind, seed, known)| format!("(⟨{seed},0,{known:?}⟩,{kind})"))
+                .collect::<Vec<_>>()
+                .join(",");
+            let _ = writeln!(script, "def proposedSlots : List Proposal := [{proposals}]");
+            script.push_str("theorem sourceUnderProposals : ∀ p ∈ proposedSlots, p.1 ∈ partialSlots ∧ p.1.payload = 0 ∧ ∀ actions : SetterAction → Prop, (∀ a, actions a → a.preserves (complete p)) → ∀ k, SetterReached (complete p) actions k → (complete p).accepts k = true := proposalInvariant partialSlots proposedSlots (by decide)\n#print axioms sourceUnderProposals\n");
+            expected.push_str("'sourceUnderProposals' does not depend on any axioms\n");
+        }
         if !self.edges.is_empty() {
             self.links(&mut script);
             script.push_str("#print axioms initialization\n");
@@ -499,7 +566,7 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         proof["guard_digest"] = json!(binding);
         let scope = proof["scope"].as_str().unwrap_or_default();
         proof["scope"] = json!(format!(
-            "{scope} Input contracts require admitted arguments. Result contracts require every pending assignment, data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
+            "{scope} Proposed payloads require the specified initial kind or the recorded empty seed. Input contracts require admitted arguments. Result contracts require every pending assignment, data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
         ));
     }
     if tables.open_sites > 0 || tables.rejected_sites > 0 {

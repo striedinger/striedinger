@@ -93,6 +93,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
+    let hints = guards::hint_path(guard_plan, &mut rest)?;
     let certificate = certificate::options(combined, &mut rest);
     let trace = compiled::trace_option(combined, &mut rest)?;
     let reducers = parse_reducers(combined, &mut rest)?;
@@ -147,12 +148,14 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
             compiled::combine(&project, report);
             compiled::transitions(&project, trace, report)?;
             if guard_plan {
+                let suggestions = guards::suggestions(&tree, &emitted, &project, hints)?;
                 drop(project);
                 guards::plan(
                     &tree,
                     emitted,
                     report,
                     options.ok_or("missing application policy")?,
+                    &suggestions,
                     runtime,
                 )?;
             }

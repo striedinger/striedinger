@@ -1386,3 +1386,59 @@ def compare_package_namespaces():
 
 
 compare_package_namespaces()
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "tsconfig.json").write_text('{"compilerOptions":{"moduleResolution":"bundler","strict":true,"target":"ESNext"}}')
+    (app / "entry.ts").write_text("""
+        export function next(start:number, item: { amount:number, value:string }) {
+            let amount = start;
+            amount += item.amount;
+            let label: string | null = null;
+            label = item.value;
+            let mixed: string | number | null = null;
+            mixed = getValue();
+            return [amount, label, mixed];
+        }
+    """)
+    helper = directory / "src/app/emission/state-hints.mts"
+    hints = Path(temp) / "hints.json"
+    data = subprocess.check_output(["node", helper, app], timeout=30)
+    hints.write_bytes(data)
+    bindings = json.loads(data)["entry.ts"]["bindings"]
+    if bindings != {"amount": "number", "label": "string"}:
+        raise RuntimeError(bindings)
+    output = Path(temp) / "proposals.lean"
+    command = [cli, "verify", "--root", app, "--application"]
+    baseline = guard_report()
+    options = [plan, "--state-hints", hints]
+    result = guard_report(*options, "--emit-lean", output)
+    guards = result["state_guards"]
+    if guards["sites"] != 2 or result["project"] != baseline["project"]:
+        raise RuntimeError(guards)
+    if "sourceUnderProposals" not in output.read_text() or result["proof_artifacts"][0]["axioms"]:
+        raise RuntimeError("missing checked proposal theorem")
+    if not guard_report(*options, "--check-lean", output)["proof_artifacts"]:
+        raise RuntimeError("proposal replay failed")
+    hints.write_bytes(data + b" ")
+    if guard_report(*options, "--check-lean", output)["proof_artifacts"]:
+        raise RuntimeError("changed input hints accepted")
+    digest = guards.pop("hints_sha256")
+    if combined.is_valid(result):
+        raise RuntimeError("missing hint digest accepted")
+    guards["hints_sha256"] = digest
+    seed = next(e for e in guards["modules"]["entry.js"]["edits"] if e.get("mode") == "initializer")
+    for engine in ("node", "bun"):
+        program = """
+        let reads=0;
+        const start = value => PREFIX(++reads,value)SUFFIX;
+        for(const value of [NaN,-0,Infinity]) {
+            if(!Object.is(start(value),value))throw Error("changed initializer");
+        }
+        let rejected = false;
+        try { start("2"); } catch { rejected = true; }
+        if(!rejected || reads!==4)throw Error("unvalidated initializer");
+        """
+        subprocess.run([engine, "-e", program.replace("PREFIX", seed["prefix"]).replace("SUFFIX", seed["suffix"])],
+                       check=True, timeout=10)
