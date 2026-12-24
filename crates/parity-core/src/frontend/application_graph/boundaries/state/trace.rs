@@ -52,6 +52,12 @@ fn tag(kind: &str) -> Result<&str, String> {
             | "worker"
             | "weak_set"
             | "weak_map"
+            | "function"
+            | "data_view"
+            | "audio_context"
+            | "offscreen_canvas"
+            | "image_bitmap"
+            | "media_stream"
     ) {
         Ok(kind)
     } else {
@@ -181,6 +187,7 @@ impl CompiledProject<'_> {
                 seen.insert((key, w.span));
                 let conflict = t.output != "unknown"
                     && t.output != value
+                    && t.also_empty != Some(value)
                     && (t.dispatch.is_empty()
                         || !t
                             .dispatch

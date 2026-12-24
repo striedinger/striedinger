@@ -12,6 +12,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     FreshArray,
+    Promise(Range),
     Unpack(Range, Box<Self>),
     Reference(u32),
     Read(u32, String),
@@ -25,7 +26,7 @@ pub(super) enum Term {
     Guard(Range, Kind),
     NumberTest(Range, u32),
     Await(Box<Self>),
-    MediaSequence(Range),
+    WebResult(Range, Kind),
     Present(Range, u32),
     Exits(Range, Vec<Self>),
     Global(Range, Kind),
@@ -161,6 +162,22 @@ impl Query {
             op: "=",
             term: Term::Exits(bytes(expr.span()), exits),
         })
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn alternatives(
+        &self,
+    ) -> Option<[Self; 2]> {
+        if !matches!(self.op, "store" | "=" | "??" | "&&" | "||") {
+            return None;
+        }
+        let Term::Operator("join", pair) = &self.term else {
+            return None;
+        };
+        Some([&pair.0, &pair.1].map(|term| Self {
+            previous: self.previous,
+            op: self.op,
+            term: term.clone(),
+        }))
     }
 
     pub(in crate::frontend::application_graph::boundaries) fn increment() -> Self {
@@ -348,6 +365,15 @@ impl Term {
 
     fn call(sem: &Semantic<'_>, c: &CallExpression<'_>, depth: u8, left: &mut usize) -> Self {
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
+        match c.callee.without_parentheses() {
+            Expression::ArrowFunctionExpression(f) if f.r#async => {
+                return Self::Promise(bytes(c.span));
+            }
+            Expression::FunctionExpression(f) if f.r#async && !f.generator => {
+                return Self::Promise(bytes(c.span));
+            }
+            _ => (),
+        }
         if let Some(term) = immediate(sem, c) {
             return term;
         }
@@ -426,13 +452,14 @@ impl Term {
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
         match e.without_parentheses() {
             Expression::AwaitExpression(a)
-                if super::operations::media_sequence(sem, &a.argument) =>
+                if let Some(kind) = super::operations::web_result(sem, &a.argument) =>
             {
-                Self::MediaSequence(bytes(a.span))
+                Self::WebResult(bytes(a.span), kind)
             }
             Expression::AwaitExpression(a) => Self::Await(Box::new(sub(&a.argument))),
             Expression::Identifier(id) => Self::identifier(sem, e, id),
             Expression::RegExpLiteral(_) => Self::Value("regexp"),
+            Expression::ImportExpression(i) => Self::Promise(bytes(i.span)),
             Expression::NewExpression(n) => {
                 super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
             }
