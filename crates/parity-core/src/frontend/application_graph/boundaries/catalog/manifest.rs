@@ -77,7 +77,7 @@ fn subpath<'a>(map: &'a [(String, Target)], key: &str) -> Option<(&'a Target, Op
         .filter_map(|(k, t)| {
             let (prefix, suffix) = k.split_once('*')?;
             let part = key.strip_prefix(prefix)?.strip_suffix(suffix)?;
-            (clean(part) && !suffix.contains('*'))
+            (!part.is_empty() && !suffix.contains('*'))
                 .then_some(((prefix.len(), k.len()), (t, Some(part.to_owned()))))
         })
         .max_by_key(|(rank, _)| *rank)

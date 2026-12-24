@@ -4,9 +4,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::Statement;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_syntax::module_record::{
-    ExportExportName, ExportImportName, ExportLocalName, ImportImportName,
-};
+use oxc_syntax::module_record::{ExportExportName, ExportImportName, ExportLocalName};
 use serde::{Deserialize, Serialize};
 use std::{rc::Rc, sync::LazyLock};
 
@@ -63,11 +61,6 @@ impl Exports {
             return None;
         }
         let record = &parsed.module_record;
-        let imports: BTreeMap<_, _> = record
-            .import_entries
-            .iter()
-            .map(|e| (e.local_name.name.as_str(), e))
-            .collect();
         let mut out = Self {
             empty: parsed.program.body.is_empty(),
             esm: record.has_module_syntax,
@@ -87,27 +80,10 @@ impl Exports {
             let binding = match &e.import_name {
                 ExportImportName::Name(n) => Binding::Forward(source()?, n.name.to_string()),
                 ExportImportName::All => Binding::Namespace(source()?),
-                ExportImportName::Null => {
-                    let local = match &e.local_name {
-                        ExportLocalName::Name(n) | ExportLocalName::Default(n) => n.name.as_str(),
-                        ExportLocalName::Null => key,
-                    };
-                    if let Some(entry) = imports.get(local) {
-                        let from = entry.module_request.name.to_string();
-                        match &entry.import_name {
-                            ImportImportName::Name(id) => {
-                                Binding::Forward(from, id.name.to_string())
-                            }
-                            ImportImportName::Default(_) => {
-                                Binding::Forward(from, "default".into())
-                            }
-                            ImportImportName::NamespaceObject => Binding::Namespace(from),
-                            ImportImportName::Source(_) => return None,
-                        }
-                    } else {
-                        Binding::Local(local.to_owned())
-                    }
-                }
+                ExportImportName::Null => Binding::Local(match &e.local_name {
+                    ExportLocalName::Name(n) => n.name.to_string(),
+                    ExportLocalName::Default(_) | ExportLocalName::Null => "*default*".into(),
+                }),
                 _ => return None,
             };
             if key.len() > 512

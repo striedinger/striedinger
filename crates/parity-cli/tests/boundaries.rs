@@ -4179,3 +4179,69 @@ fn snapshot_refuses_symlinks_inside_package_roots() {
     );
     assert!(r.get("project").is_none());
 }
+
+#[test]
+fn snapshot_ranks_wildcards_before_validating_the_expanded_target() {
+    let dir = tree(&[
+        ("app/package.json", r#"{"dependencies":{"lib":"1.0.0"}}"#),
+        (
+            "app/entry.js",
+            "import 'lib/private/index.js';import 'lib/private.js';import 'lib/public.js';",
+        ),
+        (
+            "host/lib/package.json",
+            r#"{"name":"lib","version":"1.0.0","exports":{"./*":"./*","./private*":null,"./public*":"./allowed*"}}"#,
+        ),
+        ("host/lib/private.js", ""),
+        ("host/lib/private/index.js", ""),
+        ("host/lib/allowed.js", ""),
+    ]);
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    let sites = checks(&r, "module");
+    assert_eq!(sites[0]["status"], "UNSUPPORTED");
+    assert_eq!(sites[1]["status"], "UNSUPPORTED");
+    assert_eq!(sites[2]["link"]["entry"], "lib/allowed.js");
+}
+
+#[test]
+fn snapshot_distinguishes_default_expressions_from_live_reexports() {
+    let dir = tree(&[
+        ("app/package.json", r#"{"dependencies":{"lib":"1.0.0"}}"#),
+        (
+            "app/entry.js",
+            "import {value} from 'lib';import thing from 'lib/copy.js';export const bad=unknown();",
+        ),
+        (
+            "host/lib/package.json",
+            r#"{"name":"lib","version":"1.0.0","type":"module"}"#,
+        ),
+        (
+            "host/lib/index.js",
+            "export * from './a.js';export * from './b.js';",
+        ),
+        (
+            "host/lib/a.js",
+            "export {default as value} from './source.js';",
+        ),
+        ("host/lib/b.js", "export {x as value} from './source.js';"),
+        ("host/lib/source.js", "export let x=1;export default x;x=2;"),
+        (
+            "host/lib/copy.js",
+            "import {x} from './source.js';export default x;",
+        ),
+    ]);
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    let sites = checks(&r, "module");
+    assert_eq!(sites[0]["status"], "UNSUPPORTED");
+    assert_eq!(sites[1]["link"]["bindings"]["default"], "lib/copy.js");
+    fs::write(
+        dir.path().join("host/lib/source.js"),
+        "export let x=1;export {x as default};x=2;",
+    )
+    .unwrap();
+    let r = run(dir.path(), &SNAPSHOT, 2);
+    assert_eq!(
+        checks(&r, "module")[0]["link"]["bindings"]["value"],
+        "lib/source.js"
+    );
+}
