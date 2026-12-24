@@ -7,6 +7,7 @@ import type { LiveBus, LiveTrain, MapSelection } from "./types";
 import { getBusScale, placeBus, type PlacedBus } from "./bus-placement";
 import { createBusSimulator, sampleBusPath, type SimulatedBus } from "./bus-simulator";
 import { containsPoint, toLocalPoint, type LocalBounds } from "./local-space";
+import { showTracksUnderground } from "./map-style";
 import { createRailwayLayer, railwayLayerId } from "./railway-layer";
 import { trackGeometry } from "./subway-map-data";
 import { createTrainCanvas } from "./train-canvas";
@@ -19,7 +20,6 @@ const stepIntervalMilliseconds = 100;
 const slowestFrameMilliseconds = 250;
 const fastTrainMetersPerSecond = 20;
 const framesPerPixel = 4;
-const fadedTrackVisibility = 0.3;
 
 function readBounds<MapType extends MapLibreMap>(
   map: Readonly<MapType>,
@@ -133,6 +133,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           buses: collectVisibleBuses(time),
           busScale: getBusScale(activeMap.getZoom(), scale.metersPerPixel),
           selectedBusId,
+          areTrainsUnderground: readProps().buses.length > 0,
           isDark: colorSchemeQuery.matches,
         });
       }
@@ -146,7 +147,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
                 bounds: readBounds(activeMap, 100),
                 zoom: activeMap.getZoom(),
                 isDark: colorSchemeQuery.matches,
-                trackVisibility: readProps().buses.length > 0 ? fadedTrackVisibility : 1,
+                areTracksHidden: readProps().buses.length > 0,
               };
             },
             function saveMatrix(nextMatrix) {
@@ -155,6 +156,10 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           ),
           "subway-stations",
         );
+      }
+
+      function updateTrackStyle() {
+        showTracksUnderground(activeMap, readProps().buses.length > 0);
       }
 
       function renderFrame(time: number) {
@@ -170,6 +175,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
 
       addRailwayLayer();
       activeMap.on("styledata", addRailwayLayer);
+      activeMap.on("styledata", updateTrackStyle);
       activeMap.on("render", paintTrains);
       const unregisterVehicleFinder = registerVehicleFinder(activeMap, function findVehicle(point) {
         const time = performance.now();
@@ -188,6 +194,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       return function stopAnimating() {
         cancelAnimationFrame(frameId);
         activeMap.off("styledata", addRailwayLayer);
+        activeMap.off("styledata", updateTrackStyle);
         activeMap.off("render", paintTrains);
         unregisterVehicleFinder();
         canvas.remove();
@@ -198,11 +205,8 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
 
   const hasBuses = buses.length > 0;
   useEffect(
-    function repaintTracks() {
-      if (map && hasBuses) map.triggerRepaint();
-      return function repaintWithoutBuses() {
-        if (hasBuses) map?.triggerRepaint();
-      };
+    function updateTracks() {
+      if (map) showTracksUnderground(map, hasBuses);
     },
     [map, hasBuses],
   );

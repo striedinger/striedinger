@@ -78,7 +78,7 @@ export interface SubwayMapLabels {
   readonly view2d: string;
   readonly showBuses: string;
   readonly hideBuses: string;
-  readonly busesNearby: string;
+  readonly busesInView: string;
   readonly zoomForBuses: string;
   readonly busesUnavailable: string;
   readonly bus: string;

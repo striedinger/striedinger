@@ -2,6 +2,7 @@ import type {
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
   LayerSpecification,
+  Map as MapLibreMap,
   StyleSpecification,
 } from "maplibre-gl";
 
@@ -194,6 +195,49 @@ function roadLayers(palette: MapPalette): LayerSpecification[] {
   ];
 }
 
+function getTrackCasingOpacity(isUnderground: boolean): number {
+  return isUnderground ? 0 : 0.85;
+}
+
+function getTrackLineOpacity(isUnderground: boolean): ExpressionSpecification {
+  return [
+    "case",
+    ["boolean", ["get", "muted"], false],
+    isUnderground ? 0.1 : 0.18,
+    isUnderground ? 0.4 : 1,
+  ];
+}
+
+function getTrackLineWidth(isUnderground: boolean) {
+  return zoomRamp(
+    isUnderground
+      ? [
+          [13, 1.5],
+          [17, 2],
+        ]
+      : [
+          [9, 1.2],
+          [13, 3],
+          [16, 6],
+          [17, 3],
+        ],
+  );
+}
+
+export function showTracksUnderground<MapType extends MapLibreMap>(
+  map: Readonly<MapType>,
+  isUnderground: boolean,
+): void {
+  if (!map.getLayer("subway-tracks")) return;
+  map.setPaintProperty(
+    "subway-tracks-casing",
+    "line-opacity",
+    getTrackCasingOpacity(isUnderground),
+  );
+  map.setPaintProperty("subway-tracks", "line-opacity", getTrackLineOpacity(isUnderground));
+  map.setPaintProperty("subway-tracks", "line-width", getTrackLineWidth(isUnderground));
+}
+
 export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
   const palette = palettes[scheme];
   return {
@@ -311,7 +355,7 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": palette.labelHalo,
-          "line-opacity": 0.85,
+          "line-opacity": getTrackCasingOpacity(false),
           "line-width": zoomRamp([
             [9, 2],
             [13, 5],
@@ -340,13 +384,8 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": ["get", "color"],
-          "line-opacity": ["case", ["boolean", ["get", "muted"], false], 0.18, 1],
-          "line-width": zoomRamp([
-            [9, 1.2],
-            [13, 3],
-            [16, 6],
-            [17, 3],
-          ]),
+          "line-opacity": getTrackLineOpacity(false),
+          "line-width": getTrackLineWidth(false),
           "line-offset": [
             "interpolate",
             ["exponential", 1.5],

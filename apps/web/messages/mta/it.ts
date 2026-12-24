@@ -46,7 +46,7 @@ export const messages = defineMessages({
   "Back to arrivals list": "Torna all'elenco degli arrivi",
   "Show buses": "Mostra autobus",
   "Hide buses": "Nascondi autobus",
-  "buses nearby": "autobus nelle vicinanze",
+  "Buses in view": "Autobus visibili",
   "Zoom in to see buses": "Ingrandisci per vedere gli autobus",
   "Live bus data is temporarily unavailable.":
     "I dati in tempo reale degli autobus non sono al momento disponibili.",

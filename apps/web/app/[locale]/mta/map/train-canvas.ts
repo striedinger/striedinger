@@ -20,6 +20,8 @@ import {
   carVertexShader,
   dashFragmentShader,
   dashVertexShader,
+  fadeFragmentShader,
+  fadeVertexShader,
   groundFragmentShader,
   groundVertexShader,
 } from "./railway-shaders";
@@ -40,6 +42,7 @@ export interface TrainFrame {
   readonly buses: readonly PlacedBus[];
   readonly busScale: BusScale;
   readonly selectedBusId: string | null;
+  readonly areTrainsUnderground: boolean;
   readonly isDark: boolean;
 }
 
@@ -47,6 +50,7 @@ const cornerVertices = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 
 const cornerCount = cornerVertices.length / 2;
 const instanceSize = 9;
 const highestPixelRatio = 2;
+const undergroundOpacity = 0.42;
 const firstCarFlag = 1;
 const lastCarFlag = 2;
 const selectedFlag = 4;
@@ -109,6 +113,7 @@ function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly
     busTexture: createLabelTexture(gl, busLabels.canvas),
     routeTexture: createLabelTexture(gl, createRouteAtlas()),
     carVertexCount: carMesh.length / carVertexSize,
+    fade: createShaderProgram(gl, fadeVertexShader, fadeFragmentShader),
     dash: createShaderProgram(gl, dashVertexShader, dashFragmentShader),
     ground: createShaderProgram(gl, groundVertexShader, groundFragmentShader),
     car: createShaderProgram(gl, carVertexShader, carFragmentShader),
@@ -290,6 +295,16 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
     gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
   }
 
+  function fadeTrains(matrix: Readonly<Float32Array>) {
+    if (!gl || !renderer) return;
+    gl.blendFunc(gl.ZERO, gl.SRC_ALPHA);
+    renderer.fade.bind(matrix, { u_opacity: undergroundOpacity });
+    gl.bindVertexArray(renderer.cornerArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, 1);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+  }
+
   function paintBuses(
     { buses, matrix, busScale, selectedBusId, isDark }: TrainFrame,
     ratio: number,
@@ -351,12 +366,12 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.BLEND);
-      paintBuses(frame, pixelRatio);
       gl.bindTexture(gl.TEXTURE_2D, renderer.routeTexture);
-      if (frame.scale.isDetailed) {
-        paintCars(frame);
-        paintBullets(frame, pixelRatio);
-      } else paintDashes(frame);
+      if (frame.scale.isDetailed) paintCars(frame);
+      else paintDashes(frame);
+      if (frame.areTrainsUnderground && frame.trains.length > 0) fadeTrains(frame.matrix);
+      if (frame.scale.isDetailed) paintBullets(frame, pixelRatio);
+      paintBuses(frame, pixelRatio);
     },
     remove() {
       canvas.removeEventListener("webglcontextlost", handleContextLoss);

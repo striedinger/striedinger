@@ -37,7 +37,7 @@ export function LiveStatus<Props extends LiveStatusProps>({
     off: null,
     far: labels.zoomForBuses,
     loading: null,
-    live: `${busState.visibleCount} ${labels.busesNearby}`,
+    live: `${labels.busesInView}: ${busState.visibleCount}`,
     error: labels.busesUnavailable,
   }[busState.status];
 

@@ -54,7 +54,7 @@ export const messages = defineMessages({
   "Back to arrivals list": "Back to arrivals list",
   "Show buses": "Show buses",
   "Hide buses": "Hide buses",
-  "buses nearby": "buses nearby",
+  "Buses in view": "Buses in view",
   "Zoom in to see buses": "Zoom in to see buses",
   "Live bus data is temporarily unavailable.": "Live bus data is temporarily unavailable.",
   Bus: "Bus",

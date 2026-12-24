@@ -46,7 +46,7 @@ export const messages = defineMessages({
   "Back to arrivals list": "到着一覧に戻る",
   "Show buses": "バスを表示",
   "Hide buses": "バスを非表示",
-  "buses nearby": "台のバスが付近を走行中",
+  "Buses in view": "表示中のバス",
   "Zoom in to see buses": "拡大するとバスが表示されます",
   "Live bus data is temporarily unavailable.": "バスのリアルタイム情報は一時的に利用できません。",
   Bus: "バス",

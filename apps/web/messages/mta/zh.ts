@@ -46,7 +46,7 @@ export const messages = defineMessages({
   "Back to arrivals list": "返回到站列表",
   "Show buses": "显示公交车",
   "Hide buses": "隐藏公交车",
-  "buses nearby": "辆公交车在附近",
+  "Buses in view": "可见公交车",
   "Zoom in to see buses": "放大地图以查看公交车",
   "Live bus data is temporarily unavailable.": "公交车实时数据暂时不可用。",
   Bus: "公交车",

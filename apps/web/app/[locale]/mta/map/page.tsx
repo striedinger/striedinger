@@ -51,7 +51,7 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
     view2d: translate("Switch to 2D view"),
     showBuses: translate("Show buses"),
     hideBuses: translate("Hide buses"),
-    busesNearby: translate("buses nearby"),
+    busesInView: translate("Buses in view"),
     zoomForBuses: translate("Zoom in to see buses"),
     busesUnavailable: translate("Live bus data is temporarily unavailable."),
     bus: translate("Bus"),
