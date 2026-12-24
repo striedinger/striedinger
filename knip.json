@@ -7,7 +7,11 @@
         "crates/parity-cli/src/app/emission/replay.mts",
         ".github/scripts/submit-indexnow.mjs!"
       ],
-      "project": ["**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}!", "test/**"]
+      "project": [
+        "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}!",
+        "!crates/parity-cli/src/app/emission/realm.mts!",
+        "test/**"
+      ]
     },
     "apps/web": {
       "entry": [
