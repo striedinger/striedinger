@@ -3038,7 +3038,9 @@ fn provenance_inline_assertions_require_an_unavoidable_throw_and_stable_binding(
     let r = run(dir.path(), &["--application"], 1);
     let hooks = checks(&r, "hook_state");
     assert_eq!(hooks[0]["status"], "MODEL_CHECKED");
-    assert!(hooks[1..5].iter().all(|h| h["status"] == "UNSUPPORTED"));
+    assert!(hooks[1..4].iter().all(|h| h["status"] == "UNSUPPORTED"));
+    assert_eq!(hooks[4]["status"], "VIOLATED");
+    assert_eq!(hooks[4]["state"]["transitions"][0]["output"], "promise");
     assert_eq!(hooks[5]["status"], "VIOLATED");
 }
 
