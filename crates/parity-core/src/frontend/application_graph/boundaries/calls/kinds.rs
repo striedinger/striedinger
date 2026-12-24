@@ -444,7 +444,11 @@ impl Evaluation<'_> {
             };
         };
         if summary.asynchronous && !awaited {
-            return Ok(UNKNOWN);
+            return Ok(if self.record(provider, span, "async_return")? {
+                "promise"
+            } else {
+                UNKNOWN
+            });
         }
         if !self.record(
             provider,

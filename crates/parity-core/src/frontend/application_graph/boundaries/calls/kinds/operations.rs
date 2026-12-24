@@ -13,6 +13,24 @@ pub(super) fn unbound<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&
         .then(|| id.name.as_str())
 }
 
+pub(super) fn typed_array(name: &str) -> bool {
+    matches!(
+        name,
+        "Uint8Array"
+            | "Uint8ClampedArray"
+            | "Int8Array"
+            | "Int16Array"
+            | "Uint16Array"
+            | "Int32Array"
+            | "Uint32Array"
+            | "Float32Array"
+            | "Float64Array"
+            | "BigInt64Array"
+            | "BigUint64Array"
+            | "Float16Array"
+    )
+}
+
 pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<Term> {
     let kind = match unbound(sem, &n.callee)? {
         "Set" => "set",
@@ -24,9 +42,7 @@ pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<T
         "RegExp" => "regexp",
         "Array" => "array",
         "ArrayBuffer" => "array_buffer",
-        "Uint8Array" | "Uint8ClampedArray" | "Int8Array" | "Int16Array" | "Uint16Array"
-        | "Int32Array" | "Uint32Array" | "Float32Array" | "Float64Array" | "BigInt64Array"
-        | "BigUint64Array" => "typed_array",
+        name if typed_array(name) => "typed_array",
         "URL" => return Some(Term::Browser(bytes(n.span), "url")),
         "Blob" => return Some(Term::Browser(bytes(n.span), "blob")),
         "Worker" => return Some(Term::Browser(bytes(n.span), "worker")),

@@ -11,6 +11,7 @@ fn span(value: &Json) -> Result<Span, String> {
 
 #[derive(PartialEq, Eq)]
 enum Mode {
+    Seed,
     Input,
     Setter,
     Receiver,
@@ -84,6 +85,7 @@ fn setters(
     check: &Json,
     text: &str,
     globals: bool,
+    browser: bool,
     kind: &str,
     writes: &[Json],
 ) -> Result<Vec<Edit>, String> {
@@ -94,7 +96,7 @@ fn setters(
     {
         return Ok(vec![edit]);
     }
-    let Some((condition, result)) = guard(kind, globals) else {
+    let Some(assert) = assertion(kind, globals, browser) else {
         return Ok(vec![]);
     };
     let mut pending = vec![];
@@ -112,9 +114,7 @@ fn setters(
         };
         let arg = if name == "a" { "action" } else { "a" };
         let prefix = format!("{key}({arg}=>");
-        let suffix = format!(
-            "(p=>((v)=>{{if({condition})throw \"Parity expected {kind}\";return {result}}})(typeof {arg}===\"function\"?{arg}(p):{arg})))"
-        );
+        let suffix = format!("(p=>{assert}(typeof {arg}===\"function\"?{arg}(p):{arg})))");
         pending.push(Edit {
             range,
             site,
@@ -132,6 +132,7 @@ fn setters(
 fn assertion(kind: &str, globals: bool, browser: bool) -> Option<String> {
     if globals {
         let method = match kind {
+            "map" => Some("Map.prototype.has.call(v,0)"),
             "typed_array" => Some("Uint8Array.prototype.values.call(v)"),
             "promise" => Some("Promise.prototype.then.call(v,()=>{},()=>{})"),
             "blob" if browser => Some("Blob.prototype.slice.call(v,0,0)"),
@@ -147,13 +148,205 @@ fn assertion(kind: &str, globals: bool, browser: bool) -> Option<String> {
     ))
 }
 
-fn edits(check: &Json, text: &str, policy: &Json) -> Result<Vec<Edit>, String> {
-    if check["reason"] != "unresolved_transition" {
+pub(super) fn hint_path<'a>(
+    guard_plan: bool,
+    rest: &mut &'a [String],
+) -> Result<Option<&'a str>, String> {
+    Ok(if guard_plan && super::take_flag(rest, "--state-hints") {
+        let (file, tail) = rest
+            .split_first()
+            .filter(|(f, _)| !f.is_empty() && !f.starts_with("--"))
+            .ok_or("expected state hint path")?;
+        *rest = tail;
+        Some(file.as_str())
+    } else {
+        None
+    })
+}
+
+pub(super) struct Suggestions {
+    digest: Option<String>,
+    sites: BTreeMap<String, BTreeMap<Span, Proposal>>,
+}
+
+struct Proposal {
+    kind: Option<String>,
+    seed: Option<(Span, bool)>,
+}
+
+pub(super) fn suggestions(
+    tree: &Snapshot,
+    emitted: &Snapshot,
+    project: &parity_core::CompiledProject<'_>,
+    path: Option<&str>,
+) -> Result<Suggestions, String> {
+    let mut sites = BTreeMap::new();
+    let Some(path) = path else {
+        return Ok(Suggestions {
+            digest: None,
+            sites,
+        });
+    };
+    let data = crate::proof::read_bounded(path, 8 * 1024 * 1024)?;
+    let hints: Json = serde_json::from_str(&data).map_err(|_| "invalid state hints")?;
+    let files = hints
+        .as_object()
+        .ok_or("expected state hints by source file")?;
+    for (key, module) in project.modules() {
+        let file = &tree.files[key];
+        let Some(hint) = files.get(&file.path) else {
+            continue;
+        };
+        if hint["sha256"] != file.digest {
+            return Err(format!("stale state hints for {}", file.path));
+        }
+        let bindings = hint["bindings"]
+            .as_object()
+            .ok_or("missing state bindings")?;
+        let text = emitted.files[key].source()?.text;
+        let mut targets = BTreeMap::new();
+        for c in &module.checks {
+            if c.status != "UNSUPPORTED"
+                || !matches!(
+                    c.reason,
+                    "unmodeled_initializer"
+                        | "unestablished_payload"
+                        | "unmodeled_state_or_binding"
+                )
+            {
+                continue;
+            }
+            let (Some(site), Some([lo, hi])) = (c.emitted_span(), c.state_binding()) else {
+                continue;
+            };
+            let name = text
+                .get(lo as usize..hi as usize)
+                .ok_or("invalid state name")?;
+            let kind = bindings
+                .get(name)
+                .map(|k| k.as_str().ok_or("invalid state hint"))
+                .transpose()?;
+            if kind.is_some_and(|k| assertion(k, true, true).is_none()) {
+                return Err("unsupported state hint".into());
+            }
+            let seed = c
+                .state_initializer()
+                .map(|(range, shadowed)| (range.map(|n| n as usize), shadowed));
+            if seed.is_none() && c.reason != "unestablished_payload" {
+                continue;
+            }
+            targets.insert(
+                site.map(|n| n as usize),
+                Proposal {
+                    kind: kind.map(str::to_owned),
+                    seed,
+                },
+            );
+        }
+        sites.insert(key.clone(), targets);
+    }
+    Ok(Suggestions {
+        digest: Some(sha256(data.as_bytes())),
+        sites,
+    })
+}
+
+fn edits(
+    check: &Json,
+    text: &str,
+    policy: &Json,
+    proposal: Option<&Proposal>,
+) -> Result<Vec<Edit>, String> {
+    if check["reason"] != "unresolved_transition" && proposal.is_none() {
         return Ok(vec![]);
     }
     let state = &check["state"];
-    let kind = state["invariant"].as_str().unwrap_or_default();
     let writes = state["transitions"].as_array().ok_or("missing writes")?;
+    let kind = if let Some(hint) = proposal {
+        let Some(kind) = hint.kind.as_deref().or_else(|| {
+            writes
+                .iter()
+                .filter_map(|t| t["output"].as_str())
+                .find(|k| !matches!(*k, "unknown" | "undefined" | "null"))
+        }) else {
+            return Ok(vec![]);
+        };
+        kind
+    } else {
+        state["invariant"].as_str().unwrap_or_default()
+    };
+    if proposal.is_some()
+        && (state["invariant"] != "unknown"
+            || writes.iter().any(|t| {
+                t["output"] != "unknown"
+                    && t["output"] != kind
+                    && t["output"] != state["initial_empty"]
+            }))
+    {
+        return Ok(vec![]);
+    }
+    let mut changes = write_edits(check, text, policy, kind, writes, proposal.is_some())?;
+    if let Some((range, shadowed)) = proposal.and_then(|p| p.seed) {
+        if changes.is_empty()
+            && writes.iter().any(|w| {
+                w["output"] == "unknown"
+                    && !numeric_write(w, kind)
+                    && !(w["operation"] == "+=" && kind == "string")
+            })
+        {
+            return Ok(vec![]);
+        }
+        let Some(assert) = assertion(
+            kind,
+            !shadowed && policy["standard_globals"] == true,
+            policy["browser_globals"] == true,
+        ) else {
+            return Ok(vec![]);
+        };
+        let site = span(&check["span"])?;
+        changes.push(Edit {
+            site,
+            write: site,
+            range,
+            mode: Mode::Seed,
+            shared: vec![],
+            kind: kind.to_owned(),
+            prefix: format!("{assert}(("),
+            suffix: "))".into(),
+        });
+    }
+    Ok(changes)
+}
+
+fn numeric_write(write: &Json, kind: &str) -> bool {
+    matches!(kind, "number" | "bigint")
+        && matches!(
+            write["operation"].as_str(),
+            Some(
+                "-=" | "*="
+                    | "/="
+                    | "%="
+                    | "**="
+                    | "&="
+                    | "|="
+                    | "^="
+                    | "<<="
+                    | ">>="
+                    | "++"
+                    | "--"
+            )
+        )
+}
+
+fn write_edits(
+    check: &Json,
+    text: &str,
+    policy: &Json,
+    kind: &str,
+    writes: &[Json],
+    proposed: bool,
+) -> Result<Vec<Edit>, String> {
+    let state = &check["state"];
     let primitive = matches!(kind, "number" | "bigint" | "string" | "boolean");
     let nullable = state.get("initial_empty").is_some();
     let globals = policy["standard_globals"] == true
@@ -167,7 +360,14 @@ fn edits(check: &Json, text: &str, policy: &Json) -> Result<Vec<Edit>, String> {
                 .iter()
                 .any(|w| w["output"] == "unknown" && w["operation"] != "dispatch"))
     {
-        return setters(check, text, globals, kind, writes);
+        return setters(
+            check,
+            text,
+            globals,
+            policy["browser_globals"] == true,
+            kind,
+            writes,
+        );
     }
     let Some(assert) = assertion(kind, globals, policy["browser_globals"] == true) else {
         return Ok(vec![]);
@@ -175,13 +375,18 @@ fn edits(check: &Json, text: &str, policy: &Json) -> Result<Vec<Edit>, String> {
     let pair = writes
         .iter()
         .any(|w| w["operation"] == "pattern" && w["output"] == "unknown");
+    let conditional = writes.iter().any(|t| {
+        t["output"] == "unknown" && matches!(t["operation"].as_str(), Some("??=" | "||=" | "&&="))
+    });
     let mut pending = vec![];
     for t in writes {
         if t["output"] != "unknown" {
             continue;
         }
         match t["operation"].as_str() {
-            Some("=" | "dispatch") => (),
+            Some("=" | "dispatch" | "??=" | "||=" | "&&=") => (),
+            _ if proposed && !nullable && numeric_write(t, kind) => continue,
+            Some("+=") if proposed && !nullable && kind == "string" => continue,
             Some("+=") if kind == "number" || !nullable && kind == "bigint" => (),
             Some("pattern") if primitive && policy["standard_collections"] == true => (),
             _ => return Ok(vec![]),
@@ -195,7 +400,7 @@ fn edits(check: &Json, text: &str, policy: &Json) -> Result<Vec<Edit>, String> {
                 format!("(([a,b])=>[{assert}(a),{assert}(b)])(("),
             )
         } else {
-            let mode = if nullable || !primitive || pair {
+            let mode = if proposed || nullable || !primitive || pair || conditional {
                 Mode::Assignment
             } else {
                 Mode::Input
@@ -238,8 +443,15 @@ fn shift([start, end]: Span, changes: &[Edit]) -> Span {
     let offset = |pos| {
         changes
             .iter()
-            .filter(|e| e.range[1] <= pos)
-            .map(|e| e.prefix.len() + e.suffix.len())
+            .map(|e| {
+                if e.range[1] <= pos {
+                    e.prefix.len() + e.suffix.len()
+                } else if e.range[0] < pos {
+                    e.prefix.len()
+                } else {
+                    0
+                }
+            })
             .sum::<usize>()
     };
     [start + offset(start), end + offset(end)]
@@ -249,6 +461,7 @@ fn rewrite(
     snapshot: &mut Snapshot,
     modules: &Json,
     policy: &Json,
+    suggestions: &Suggestions,
 ) -> Result<BTreeMap<String, Vec<Edit>>, String> {
     let mut plan = BTreeMap::new();
     let mut remaining = 4096_usize;
@@ -259,7 +472,15 @@ fn rewrite(
         };
         let mut changes = vec![];
         for check in module["checks"].as_array().ok_or("missing checks")? {
-            let group = edits(check, text, policy)?;
+            if check.get("state").is_none() {
+                continue;
+            }
+            let pos = span(&check["span"])?;
+            let proposal = suggestions
+                .sites
+                .get(path)
+                .and_then(|sites| sites.get(&pos));
+            let group = edits(check, text, policy, proposal)?;
             remaining = remaining
                 .checked_sub(group.len())
                 .ok_or("guard limit exceeded")?;
@@ -326,6 +547,48 @@ fn validate_receiver(old: &Json, new: &Json, edit: &Edit, changes: &[Edit]) -> R
     Ok(())
 }
 
+fn conditions(pos: Span, c: &Json, next: &Json, prior: &[Json], changes: &[Edit]) -> Json {
+    let invariant = &next["state"]["invariant"];
+    let proposed = c["state"]["invariant"] == "unknown";
+    let mut obligations = changes
+        .iter()
+        .filter_map(|edit| edit.target(pos).map(|write| (edit, write)))
+        .map(|(edit, write)| {
+            if edit.mode == Mode::Seed {
+                return json!({"initial":edit.range,"admitted":[invariant]});
+            }
+            if edit.mode != Mode::Input {
+                let mut admitted = vec![invariant];
+                if c["state"]["initial_empty"].is_string() {
+                    admitted.push(&c["state"]["initial_empty"]);
+                }
+                return json!({"result_of":write,"admitted":admitted});
+            }
+            let addition = prior
+                .iter()
+                .any(|t| t["span"] == json!(edit.write) && t["operation"] == "+=");
+            let admitted = if addition && edit.kind == "number" {
+                vec!["number", "boolean", "null", "undefined"]
+            } else {
+                vec![edit.kind.as_str()]
+            };
+            json!({"input":edit.range,"write":edit.write,"admitted":admitted})
+        })
+        .collect::<Vec<_>>();
+    if proposed {
+        for write in prior.iter().filter(|t| t["output"] == "unknown") {
+            if !obligations.iter().any(|r| r["result_of"] == write["span"]) {
+                obligations.push(json!({"result_of":write["span"],"admitted":[invariant]}));
+            }
+        }
+    }
+    let mut evidence = json!({"site":pos,"requires":obligations,"candidate":next});
+    if proposed {
+        evidence["proposed"] = invariant.clone();
+    }
+    evidence
+}
+
 fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<Json>, String> {
     let before = states(original)?;
     let after = states(candidate)?;
@@ -347,11 +610,19 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
         if !changes.iter().any(|e| e.target(pos).is_some()) {
             continue;
         }
+        let invariant = &next["state"]["invariant"];
+        let proposed = c["state"]["invariant"] == "unknown";
         if next["status"] != "MODEL_CHECKED"
             || next["state"]["initial_empty"] != c["state"]["initial_empty"]
-            || next["state"]["invariant"] != c["state"]["invariant"]
+            || (!proposed && invariant != &c["state"]["invariant"])
+            || changes.iter().any(|e| {
+                e.target(pos).is_some() && e.mode != Mode::Receiver && invariant != &e.kind
+            })
         {
-            return Err("guarded site failed reanalysis".into());
+            return Err(format!(
+                "guarded site {pos:?} failed reanalysis: {}",
+                next["reason"]
+            ));
         }
         let writes = next["state"]["transitions"]
             .as_array()
@@ -372,7 +643,7 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
                 let raw = [moved[0] + edit.prefix.len(), moved[1] - edit.suffix.len()];
                 if new["span"] != json!(raw)
                     || new["operation"] != "update"
-                    || new["output"] != c["state"]["invariant"]
+                    || &new["output"] != invariant
                     || new["status"] != "PRESERVES"
                     || new["input_span"] != json!([raw[1] + 1, moved[1] - 2])
                 {
@@ -384,7 +655,10 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
                 || new["operation"] != old["operation"]
                 || new["status"] != "PRESERVES"
             {
-                return Err("lost guarded write".into());
+                return Err(format!(
+                    "lost guarded write {moved:?} at {pos:?} received {}",
+                    new["span"]
+                ));
             }
             if let Some(edit) = changes
                 .iter()
@@ -393,36 +667,14 @@ fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<J
                 validate_receiver(old, new, edit, changes)?;
                 continue;
             }
-            if old["output"] == "unknown" {
+            if old["output"] == "unknown" && changes.iter().any(|e| e.target(pos) == Some(write)) {
                 let input = shift(span(&old["input_span"])?, changes);
-                if new["input_span"] != json!(input) || new["output"] != c["state"]["invariant"] {
+                if new["input_span"] != json!(input) || &new["output"] != invariant {
                     return Err("guard did not establish the expected input range and kind".into());
                 }
             }
         }
-        let obligations = changes
-            .iter()
-            .filter_map(|edit| edit.target(pos).map(|write| (edit, write)))
-            .map(|(edit, write)| {
-                if edit.mode != Mode::Input {
-                    let mut admitted = vec![&c["state"]["invariant"]];
-                    if c["state"]["initial_empty"].is_string() {
-                        admitted.push(&c["state"]["initial_empty"]);
-                    }
-                    return json!({"result_of":write,"admitted":admitted});
-                }
-                let addition = prior
-                    .iter()
-                    .any(|t| t["span"] == json!(edit.write) && t["operation"] == "+=");
-                let admitted = if addition && edit.kind == "number" {
-                    vec!["number", "boolean", "null", "undefined"]
-                } else {
-                    vec![edit.kind.as_str()]
-                };
-                json!({"input":edit.range,"write":edit.write,"admitted":admitted})
-            })
-            .collect::<Vec<_>>();
-        checked.push(json!({"site":pos,"requires":obligations,"candidate":next}));
+        checked.push(conditions(pos, c, next, prior, changes));
     }
     Ok(checked)
 }
@@ -432,6 +684,7 @@ pub(super) fn plan(
     mut emitted: Snapshot,
     report: &mut Json,
     options: compiled::Options,
+    suggestions: &Suggestions,
     runtime: ApplicationLinks<'_>,
 ) -> Result<(), String> {
     let status = report["status"].take();
@@ -441,7 +694,7 @@ pub(super) fn plan(
         json!("INCONCLUSIVE")
     };
     let original = &report["project"]["modules"];
-    let changes = rewrite(&mut emitted, original, &report["policy"])?;
+    let changes = rewrite(&mut emitted, original, &report["policy"], suggestions)?;
     let project = compiled::inspect(
         tree,
         &emitted,
@@ -455,7 +708,7 @@ pub(super) fn plan(
     for (path, m) in project.modules() {
         let edits = changes.get(path).map_or(&[][..], Vec::as_slice);
         let before = &original[path];
-        let checks = validate(before, &json!(m), edits)?;
+        let checks = validate(before, &json!(m), edits).map_err(|e| format!("{path}: {e}"))?;
         if edits.is_empty() {
             continue;
         }
@@ -473,6 +726,7 @@ pub(super) fn plan(
             );
             let edit = evidence.last_mut().ok_or("missing guard edit")?;
             match e.mode {
+                Mode::Seed => edit["mode"] = json!("initializer"),
                 Mode::Setter => edit["mode"] = json!("setter"),
                 Mode::Receiver | Mode::Pair => {
                     edit["mode"] = json!(if e.mode == Mode::Receiver {
@@ -495,6 +749,14 @@ pub(super) fn plan(
     }
     report["state_guards"] = json!({"scope":"GUARDED_CANDIDATE_ONLY","candidate_sha256":identity(&emitted),"sites":count,"writes":total,"modules":modules,
         "effect":"Input and assignment guards may reject valid values or updaters. Pair guards check both values before either write. Brand checks may allocate, throw, run species constructors and attach Promise handlers that change rejection handling. Structured array and record assignments copy their payload and can change identity, prototypes and iteration. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. Receiver guards require an array and materialize a fresh copy. They can change iteration, holes, allocation and error behavior. No equivalence or original-site credit."});
+    if let Some(digest) = &suggestions.digest {
+        let effect = &mut report["state_guards"]["effect"];
+        *effect = json!(format!(
+            "Inferred payloads are proposals only. Initializer guards can reject valid initial values, change lazy evaluation or copy structured payloads. {}",
+            effect.as_str().unwrap_or_default()
+        ));
+        report["state_guards"]["hints_sha256"] = json!(digest);
+    }
     report["status"] = status;
     Ok(())
 }

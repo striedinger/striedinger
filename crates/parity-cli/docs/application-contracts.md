@@ -108,6 +108,33 @@ The primitive input rule handles non-nullable number, BigInt, string and boolean
 
 Read `state_guards.modules[path].sites[].requires` as a conjunction of conditions on the **original program**. Every time that exact expression supplies a value to its write, the value's runtime kind must belong to `admitted`. For a direct assignment or a React data argument this means the existing primitive kind. For BigInt addition it means BigInt. For [Number addition](https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator), numbers, booleans, null and undefined all produce a Number on normal completion. A string can cause concatenation. The synthesized numeric guard uses a stricter number-only check to avoid silently admitting coercions. These are sufficient conditions. Proving callers satisfy them is a separate obligation.
 
+### Infer a state contract from a TypeScript project
+
+Use this when the original report says `unmodeled_initializer`, `unmodeled_state_or_binding` or `unestablished_payload`. These cases include a loop counter starting at an input, a hook starting at a prop and a nullable selection with an unknown setter argument.
+
+Run the helper from the repository root on a **trusted local project** with dependencies installed. It uses the workspace TypeScript 7 checker and reads the project's actual `tsconfig.json` and declaration files. The separate native verifier continues to use isolated compiler output. Keep the generated files outside the input tree.
+
+```sh
+out=$(mktemp -d)
+node crates/parity-cli/src/app/emission/state-hints.mts apps/web > "$out/hints.json"
+parity verify --root apps/web --application --packages packages \
+  --standard-globals --standard-collections --browser-globals \
+  --plan-state-guards --state-hints "$out/hints.json" \
+  --emit-lean "$out/guards.lean" > "$out/report.json"
+jq '.state_guards.modules | to_entries[] | .key as $file |
+    .value.sites[] | select(.proposed) | {file:$file,site,proposed,requires}' "$out/report.json"
+```
+
+Replay with the same options, replacing `--emit-lean` with `--check-lean`. A nonzero exit still reports the original verdict. A successful proposal requires a model-checked candidate and an intact original check inventory. It does **not** mean the app meets the proposed conditions.
+
+For example, suppose a counter starts at `start` and changes via `count += amount`. A number proposal guards the initializer and checks the addition. In the original program, the initial value and every normally completed write must be numbers. With `start = "2"` and `amount = 3`, the original can concatenate to `"23"` while the candidate throws before the first addition. The contract explains why that caller needs review.
+
+- The helper groups declarations by source-relative path and binding name. It drops conflicting types, callable types and unions without a single supported nonempty kind. A name match is only a suggestion. Generic inputs, unresolved imports and missing declarations can limit or distort inference. A structured proposal can copy an opaque class instance into a plain object and lose methods. Review every proposed domain.
+- The optional file is a JSON object keyed by source path. Each value contains the source byte digest in `sha256` and a `bindings` object mapping names to payload kinds. A stale digest on a matched file or an unsupported proposed kind at a matched site stops planning. The 8 MiB limit applies before decoding. For a listed module with no hint for a particular initializer, Parity can use a consistent known nonempty write kind. Incompatible known writes block a proposal.
+- Oxc supplies the actual emitted binding and initializer ranges. The native planner wraps the initializer expression, including a single returned expression in a recognized lazy initializer. For an empty seed it keeps the existing null or undefined marker. Logical assignments guard the right side only when evaluated. Map guards call [Map.prototype.has](https://tc39.es/ecma262/#sec-map.prototype.has) on the original receiver. Brand checks require standard globals, and Blob additionally requires browser globals.
+- `state_guards.hints_sha256` binds the exact hint bytes through the plan digest. `sites[].proposed` names the proposed payload. A requirement with `initial` refers to the original initializer result. A requirement with `result_of` covers a completed write, including writes that need no additional edit once the seed is checked. An `initializer` edit uses the declaration or hook site for `write`. The historical `writes` counter counts edits, including initializers. All offsets are half-open UTF-8 byte ranges in emitted JavaScript.
+- The Lean theorem `sourceUnderProposals` checks that each distinct proposed row belongs to the open table with an unknown payload. It fills the proposed initial kind or retains the known empty seed, checks all known outputs, and proves preservation for any finite sequence of actions satisfying the remaining conditions. A row can represent several sites. The trusted extractor binds the ranges and rows. No theorem establishes that actual callers supply the assumed values or that guards preserve application behavior.
+
 ### Inspect assignment guards
 
 Model v15 can check a nullable assignment or a structured value on normal completion. `requires[].result_of` names the original write range. For every allowed previous kind, its result must belong to `admitted`. This is a condition you must establish for the original. The candidate can be stricter. For example, a guard for a number variable initialized to `undefined` rejects another `undefined` even though the abstract domain allows that reset. For a nullable number `+=`, the analyzer checks the number and empty cases separately.

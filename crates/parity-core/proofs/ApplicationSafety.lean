@@ -68,6 +68,7 @@ structure OpenCell where
   seed : Nat
   payload : Nat
   known : List Nat
+  deriving DecidableEq
 
 def OpenCell.fill (o : OpenCell) (initial payload : Nat) (remaining : List Nat) : Cell :=
   let i := if o.seed == 0 then initial else o.seed
@@ -269,5 +270,42 @@ theorem setterInvariant (cells : List Cell) (ok : checked Cell.valid cells = tru
   | start => exact (both (both valid).1).2
   | known _ m _ => exact accepted (both valid).2 _ m
   | step _ m run ih => exact safe _ m _ _ ih run
+
+abbrev Proposal := OpenCell × Nat
+
+def complete (p : Proposal) : Cell := p.1.fill p.2 p.2 []
+
+def listed (o : OpenCell) : List OpenCell → Bool
+  | [] => false
+  | x :: xs => decide (o = x) || listed o xs
+
+theorem listedMember {o : OpenCell} {xs : List OpenCell} (h : listed o xs = true) : o ∈ xs := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs ih =>
+    cases eitherTrue h with
+    | inl eq =>
+      have same : o = x := of_decide_eq_true eq
+      subst x
+      exact .head _
+    | inr rest => exact .tail _ (ih rest)
+
+def proposed (openCells : List OpenCell) (p : Proposal) : Bool :=
+  listed p.1 openCells && p.1.payload == 0 && (complete p).valid
+
+theorem proposalInvariant (openCells : List OpenCell) (ps : List Proposal)
+    (ok : checked (proposed openCells) ps = true) :
+    ∀ p ∈ ps, p.1 ∈ openCells ∧ p.1.payload = 0 ∧
+      ∀ actions : SetterAction → Prop, (∀ a, actions a → a.preserves (complete p)) →
+      ∀ k, SetterReached (complete p) actions k → (complete p).accepts k = true := by
+  intro p member
+  have valid := both (accepted ok p member)
+  have origin := both valid.1
+  refine ⟨listedMember origin.1, Nat.eq_of_beq_eq_true origin.2, ?_⟩
+  have singleton : checked Cell.valid [complete p] = true := by
+    change ((complete p).valid && true) = true
+    rw [valid.2]
+    rfl
+  exact setterInvariant [complete p] singleton _ (.head _)
 
 end ParityApplication

@@ -1231,7 +1231,7 @@ fn unsupported_results_never_become_state_facts() {
         function recurse(x){return recurse(x)}
         function changed(x){x=opaque();return x}
         function withDefault(x=opaque()){return x}
-        async function promise(){return 0}
+        async function* promise(){yield 0}
         function replace(){return 1} replace=opaque;
         export function run(x:number){
             const [,a]=useState(0);a(mixed(x));
@@ -2092,7 +2092,7 @@ fn await_requires_all_exits_to_produce_the_same_primitive() {
     for (i, row) in hooks.iter().enumerate() {
         let status = match i {
             0 | 5 => "MODEL_CHECKED",
-            6 => "VIOLATED",
+            3 | 6 => "VIOLATED",
             _ => "UNSUPPORTED",
         };
         assert_eq!(row["status"], status, "{i}: {row}");
@@ -4244,4 +4244,111 @@ fn snapshot_distinguishes_default_expressions_from_live_reexports() {
         checks(&r, "module")[0]["link"]["bindings"]["value"],
         "lib/source.js"
     );
+}
+
+#[test]
+fn async_calls_establish_the_promise_receiver_without_unwrapping() {
+    let r = application(
+        "import {useState} from 'react';
+         async function read(){return 0}
+         export function run(){
+             let pending = read(); pending = read();
+             const [,set]=useState(0);set(read());
+         }",
+        1,
+    );
+    let state = checks(&r, "binding_state")[0];
+    assert_eq!(state["status"], "MODEL_CHECKED");
+    assert_eq!(state["state"]["invariant"], "promise");
+    let bad = checks(&r, "hook_state")[0];
+    assert_eq!(bad["status"], "VIOLATED");
+    assert_eq!(bad["state"]["transitions"][0]["output"], "promise");
+}
+
+#[test]
+fn guard_suggestions_require_real_guards_and_preserve_the_original() {
+    let source = r"
+        import {useState} from 'react';
+        export function run(x, save) {
+            let count = x.start;
+            count *= x.scale;
+            count += x.amount;
+            let task = null;
+            task ??= save(function reset(){ task = null });
+            const [label, set] = useState(null);
+            set(x.label); save(set);
+            let wrong = x; wrong = false;
+            let certain = 0; certain = 'bad';
+        }
+    ";
+    let dir = tree(&[("app/package.json", PINS), ("app/entry.ts", source)]);
+    let path = dir.path().join("hints.json");
+    let mut hints = serde_json::json!({"entry.ts":{"sha256":parity_core::sha256(source.as_bytes()),
+        "bindings":{"count":"number","task":"promise","label":"string","wrong":"number","certain":"string"}}});
+    fs::write(&path, hints.to_string()).unwrap();
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--plan-state-guards",
+        "--state-hints",
+        "hints.json",
+    ];
+    let base = run(dir.path(), &args[..2], 1);
+    let r = run(dir.path(), &args, 1);
+    for field in ["coverage", "project", "status", "state_binding"] {
+        assert_eq!(base[field], r[field]);
+    }
+    let plan = &r["state_guards"];
+    assert_eq!(plan["sites"], 3, "{}", r["diagnostic"]);
+    let sites = plan["modules"]["entry.js"]["sites"].as_array().unwrap();
+    let count = sites.iter().find(|s| s["proposed"] == "number").unwrap();
+    let req = count["requires"].as_array().unwrap();
+    assert_eq!(req.len(), 3);
+    assert!(req[0]["initial"].is_array());
+    assert!(
+        sites
+            .iter()
+            .all(|s| s["candidate"]["status"] == "MODEL_CHECKED")
+    );
+    let label = sites.iter().find(|s| s["proposed"] == "string").unwrap();
+    assert_eq!(
+        label["requires"][0]["admitted"],
+        serde_json::json!(["string", "null"])
+    );
+    for (key, value) in [
+        ("bindings", serde_json::json!({"label":"evil()"})),
+        ("sha256", serde_json::json!("stale")),
+    ] {
+        hints["entry.ts"][key] = value;
+        fs::write(&path, hints.to_string()).unwrap();
+        let bad = run(dir.path(), &args, 1);
+        assert!(bad.get("state_guards").is_none());
+        assert!(bad["diagnostic"].as_str().unwrap().contains("hint"));
+    }
+}
+
+#[test]
+fn map_brand_checks_require_standard_globals_and_unshadowed_bindings() {
+    let dir = tree(&[(
+        "app/entry.js",
+        r"
+        export function run(x){
+            let one=new Map();one=x;
+            let two=new Map();two=((v)=>{Map.prototype.has.call(v,0);return v})(x);
+            let three=new Map();three=((v)=>{Map.prototype.has.call(v,0);v=x;return v})(x);
+            let four=new Map();{const Map=x;four=x;}
+        }
+    ",
+    )]);
+    let r = run(
+        dir.path(),
+        &["--application", "--standard-globals", "--plan-state-guards"],
+        2,
+    );
+    let states = checks(&r, "binding_state");
+    assert_eq!(states[1]["status"], "MODEL_CHECKED");
+    assert_eq!(states[2]["status"], "UNSUPPORTED");
+    assert_eq!(r["state_guards"]["sites"], 2);
+    let plain = run(dir.path(), &["--application", "--plan-state-guards"], 2);
+    assert_eq!(plain["state_guards"]["sites"], 0);
 }

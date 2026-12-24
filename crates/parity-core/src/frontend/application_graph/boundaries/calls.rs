@@ -66,7 +66,7 @@ enum Target {
     Unknown,
 }
 
-fn bytes(span: Span) -> [u32; 2] {
+pub(super) fn bytes(span: Span) -> [u32; 2] {
     [span.start, span.end]
 }
 

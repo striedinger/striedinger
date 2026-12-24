@@ -215,6 +215,7 @@ fn brand(sem: &Semantic<'_>, call: &CallExpression<'_>, value: &Expression<'_>) 
     }
     let span = bytes(call.span);
     match (global, m.property.name.as_str()) {
+        ("Map", "has") => Some(Term::Global(span, "map")),
         ("Uint8Array", "values") => Some(Term::Global(span, "typed_array")),
         ("Promise", "then") => Some(Term::Global(span, "promise")),
         ("Blob", "slice") => Some(Term::Browser(span, "blob")),
@@ -319,6 +320,7 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
             None,
         )
         | ("String", Some("fromCharCode" | "fromCodePoint" | "raw")) => Some("string"),
+        (name, Some("from" | "of")) if super::operations::typed_array(name) => Some("typed_array"),
         ("Array", None | Some("from" | "of"))
         | (
             "Object",
