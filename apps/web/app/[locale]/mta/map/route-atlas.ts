@@ -1,8 +1,8 @@
 import { getRouteColor, getRouteTextColor } from "../route-colors";
 import { subwayRoutes } from "./subway-map-data";
 
-export const atlasColumns = 8;
-export const atlasRows = 4;
+const atlasColumns = 8;
+const atlasRows = 4;
 
 const cellSize = 128;
 const cellByRoute = new Map<string, number>(
