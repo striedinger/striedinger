@@ -1,3 +1,4 @@
+mod catalog;
 mod dependency;
 pub use dependency::Dependency;
 mod interface;
@@ -33,6 +34,12 @@ pub struct CompiledProject<'a> {
     react_runtime: Option<ReactRuntime>,
     #[serde(skip_serializing_if = "interface::Interfaces::empty")]
     interfaces: interface::Interfaces,
+    #[serde(skip)]
+    host: Option<framework::Profile>,
+    #[serde(skip)]
+    urls: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package_files: Option<catalog::graph::Files>,
     modules: BTreeMap<String, BoundaryModule>,
 }
 
@@ -54,6 +61,8 @@ pub struct BoundaryModule {
 pub struct Check {
     pub kind: &'static str,
     pub status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    link: Option<catalog::Receipt>,
     pub reason: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     span: Option<[u32; 2]>,
@@ -87,6 +96,7 @@ impl Check {
             kind,
             status,
             reason,
+            link: None,
             span: None,
             provider: None,
             argument: None,
@@ -523,6 +533,21 @@ fn sources<'a>(result: &mut CompiledProject<'a>, files: &Files<'a>) -> Result<()
     Ok(())
 }
 
+fn validate_aliases(
+    active: bool,
+    node: bool,
+    aliases: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    if active
+        && aliases.keys().any(|k| {
+            framework::overlaps(k) || node && ("node:".starts_with(k) || k.starts_with("node:"))
+        })
+    {
+        return Err("framework alias unsupported".into());
+    }
+    Ok(())
+}
+
 fn analyze<'a>(
     config: Option<&str>,
     files: &Files<'a>,
@@ -533,14 +558,7 @@ fn analyze<'a>(
 ) -> Result<CompiledProject<'a>, String> {
     let runtime = links.runtime;
     let (aliases, source_extensions, inherited) = options(config)?;
-    if application.is_some()
-        && aliases.keys().any(|k| {
-            framework::overlaps(k)
-                || links.node_builtins && ("node:".starts_with(k) || k.starts_with("node:"))
-        })
-    {
-        return Err("framework alias unsupported".into());
-    }
+    validate_aliases(application.is_some(), links.node_builtins, &aliases)?;
     let dependencies =
         dependency::Registry::build(runtime.dependencies, manifests, root_manifest, &aliases)?;
     let mut result = CompiledProject {
@@ -558,6 +576,9 @@ fn analyze<'a>(
         aliases,
         source_extensions,
         inherited,
+        host: application,
+        urls: links.bundler_urls,
+        package_files: None,
         modules: BTreeMap::new(),
     };
     sources(&mut result, files)?;

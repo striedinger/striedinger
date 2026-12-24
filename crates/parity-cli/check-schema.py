@@ -1227,3 +1227,162 @@ with tempfile.TemporaryDirectory() as temp:
         """
         for engine in ("node", "bun"):
             subprocess.run([engine, "-e", program], check=True, timeout=10)
+
+with tempfile.TemporaryDirectory() as work:
+    app = Path(work) / "app"
+    package = Path(work) / "packages" / "sample"
+    package.mkdir(parents=True)
+    app.mkdir()
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"sample":"1.0.0"}}')
+    (app / "a.js").write_text("import {value} from 'sample';export const bad=unknown();")
+    (package / "package.json").write_text('{"name":"sample","version":"1.0.0","type":"module"}')
+    (package / "index.js").write_text("export const value=1;")
+    (app / "info.mjs").write_text("import.meta.resolve('sample'); new URL('./note.txt', import.meta.url);")
+    (app / "note.txt").write_text("asset")
+    command = [cli, "verify", "--root", app, "--application", "--package-snapshot", package.parent,
+               "--browser-globals", "--bundler-urls", "--node-builtins"]
+    result = subprocess.run(command, capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    combined.validate(report)
+    project = report["project"]
+    check_link = next(c for c in project["modules"]["a.js"]["checks"] if "link" in c)
+    if result.returncode != 2 or check_link["link"]["bindings"] != {"value": "sample/index.js"}:
+        raise RuntimeError(report)
+    links = {c["link"]["rule"]: c for c in project["modules"]["info.mjs"]["checks"] if "link" in c}
+    if set(links) != {"node_metadata", "asset_url", "asset_set"}:
+        raise RuntimeError(links)
+    index = check_link.pop("request")
+    if combined.is_valid(report):
+        raise RuntimeError("accepted an import without a request index")
+    check_link["request"] = index
+    for rule in ("asset_set", "node_metadata"):
+        links[rule]["request"] = 0
+        if combined.is_valid(report):
+            raise RuntimeError("accepted a whole-module check with a request index")
+        del links[rule]["request"]
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v15"),
+                              (report["policy"], "package_snapshot", False),
+                              (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
+                              (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
+                              (check_link, "reason", "local_request"),
+                              (check_link["link"], "rule", "node_metadata")]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(f"accepted invalid package evidence for {key}")
+        obj[key] = saved
+
+with tempfile.TemporaryDirectory() as work:
+    app = Path(work) / "app"
+    package = Path(work) / "node_modules" / "sample"
+    (package / "private").mkdir(parents=True)
+    app.mkdir()
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "package.json").write_text('{"dependencies":{"sample":"1.0.0"}}')
+    (app / "main.js").write_text("""
+        import {value} from 'sample';
+        import 'sample/private.js';
+        import 'sample/private/file.js';
+        import 'sample/public.js';
+    """)
+    (package / "package.json").write_text(json.dumps({
+        "name": "sample", "version": "1.0.0", "type": "module",
+        "exports": {".": "./index.js", "./*": "./*", "./private*": None, "./public*": "./ok*"}
+    }))
+    for filename in ["private.js", "private/file.js", "ok.js"]:
+        (package / filename).write_text("")
+    (package / "index.js").write_text("export * from './a.js';export * from './b.js';")
+    (package / "a.js").write_text("export {default as value} from './source.js';")
+    (package / "b.js").write_text("export {x as value} from './source.js';")
+    oracle = """
+        const api = await import('sample');
+        const visible = ['private.js', 'private/file.js', 'public.js'].map(key => {
+            try { return import.meta.resolve('sample/' + key).endsWith('/ok.js'); }
+            catch (err) {
+                if (err.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw err;
+                return false;
+            }
+        });
+        console.log(JSON.stringify([Object.hasOwn(api, 'value'), ...visible]));
+    """
+    for export in ("export default x;", "export {x as default};"):
+        (package / "source.js").write_text("export let x=1;" + export + "x=2;")
+        expected = json.loads(subprocess.check_output(
+            ["node", "--input-type=module", "-e", oracle], cwd=work, timeout=10))
+        result = subprocess.run([cli, "verify", "--root", app, "--application", "--package-snapshot", package.parent],
+                                capture_output=True, timeout=30)
+        report = json.loads(result.stdout)
+        combined.validate(report)
+        sites = report["project"]["modules"]["main.js"]["checks"]
+        actual = [c["status"] == "MODEL_CHECKED" for c in sites if c["kind"] == "module"]
+        if result.returncode != 2 or actual != expected:
+            raise RuntimeError((actual, expected, report))
+
+
+def compare_package_namespaces():
+    from itertools import product
+
+    paths = [
+        "export {x as item} from './src.js';",
+        "export {default as item} from './src.js';",
+        "import {x} from './src.js'; export {x as item};",
+        "import name from './src.js'; export {name as item};",
+        "export * as item from './src.js';",
+        "import * as obj from './src.js'; export {obj as item};",
+        "export const item=0;",
+        "export const other=2;",
+        "export {x as item} from './alt.js';",
+    ]
+    origins = [
+        "export let x=1; export default x; x=2;",
+        "export let x=1; export {x as default}; x=2;",
+        "export default function x(){} export {x};",
+    ]
+    with tempfile.TemporaryDirectory() as work:
+        app = Path(work) / "app"
+        deps = Path(work) / "node_modules"
+        app.mkdir()
+        subprocess.run(["git", "init", "-q", app], check=True)
+        packages = {}
+        lines = []
+        for i, (left, right, source) in enumerate(product(paths, paths, origins)):
+            name = f"case{i}"
+            packages[name] = "1.0.0"
+            folder = deps / name
+            folder.mkdir(parents=True)
+            (folder / "package.json").write_text(json.dumps({
+                "name": name, "version": "1.0.0", "type": "module", "exports": "./index.js"
+            }))
+            (folder / "index.js").write_text("export * from './a.js';export * from './b.js';")
+            (folder / "a.js").write_text(left)
+            (folder / "b.js").write_text(right)
+            (folder / "src.js").write_text(source)
+            (folder / "alt.js").write_text("export const x=1;")
+            lines.append(f"import {{item as n{i}}} from '{name}';")
+        (app / "main.js").write_text("\n".join(lines))
+        (app / "package.json").write_text(json.dumps({"dependencies": packages}))
+        oracle = """
+            const visible = {};
+            for (let i=0; i<Number(process.argv[1]); i++) {
+                const name = 'case' + i;
+                visible[name] = Object.hasOwn(await import(name), 'item');
+            }
+            console.log(JSON.stringify(visible));
+        """
+        expected = json.loads(subprocess.check_output(
+            ["node", "--input-type=module", "-e", oracle, str(len(packages))], cwd=work, timeout=30))
+        result = subprocess.run([cli, "verify", "--root", app, "--application", "--package-snapshot", deps],
+                                capture_output=True, timeout=60)
+        report = json.loads(result.stdout)
+        combined.validate(report)
+        module = report["project"]["modules"]["main.js"]
+        actual = {
+            module["requests"][c["request"]]["specifier"]: c["status"] == "MODEL_CHECKED"
+            for c in module["checks"] if c["kind"] == "module" and "request" in c
+        }
+        if result.returncode != 2 or expected != actual:
+            raise RuntimeError((result.returncode, expected.items() ^ actual.items()))
+
+
+compare_package_namespaces()
