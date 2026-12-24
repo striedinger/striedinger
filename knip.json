@@ -16,6 +16,7 @@
     "apps/web": {
       "entry": [
         "scripts/ci-web-checks.mts!",
+        "scripts/generate-bus-routes.mts!",
         "scripts/generate-mta-stations.mts!",
         "scripts/generate-mta-map.mts!",
         "scripts/get-spotify-refresh-token.mts!",

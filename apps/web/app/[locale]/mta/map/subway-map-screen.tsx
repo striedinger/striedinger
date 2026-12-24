@@ -5,11 +5,13 @@ import { Suspense, useState } from "react";
 
 import type { LiveTrainSnapshot, MapSelection, MapStation, SubwayMapLabels } from "./types";
 
+import { smallestBusZoom } from "./bus-placement";
 import { LiveMapContent } from "./live-map-content";
 import { MapOverlay } from "./map-overlay";
 import { MapSearchBar } from "./map-search-bar";
 import { RouteChips } from "./route-chips";
 import { searchablePlaces, stationById, subwayRoutes } from "./subway-map-data";
+import { useLiveBuses } from "./use-live-buses";
 import { useLiveRefresh } from "./use-live-refresh";
 import { setSourceData, useSubwayMap } from "./use-subway-map";
 
@@ -38,6 +40,8 @@ export function SubwayMapScreen({
   const [locationState, setLocationState] = useState<LocationState>("idle");
   const isRefreshing = useLiveRefresh();
   const map = useSubwayMap(container, selectedRoute, setSelection);
+  const [areBusesShown, setAreBusesShown] = useState(false);
+  const busState = useLiveBuses(map, areBusesShown);
   const selectedStation = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
   const selectedName = selectedStation?.name ?? null;
 
@@ -86,6 +90,16 @@ export function SubwayMapScreen({
     );
   }
 
+  function toggleBuses() {
+    setAreBusesShown(!areBusesShown);
+    if (areBusesShown) {
+      if (selection?.kind === "bus") setSelection(null);
+      return;
+    }
+    if (map && map.getZoom() < smallestBusZoom)
+      map.easeTo({ zoom: smallestBusZoom + 0.4, duration: 900 });
+  }
+
   function setTrainSelection(trainId: string) {
     setSelection({ kind: "train", id: trainId });
   }
@@ -96,9 +110,11 @@ export function SubwayMapScreen({
     map,
     selection,
     selectedRoute,
+    busState,
     isRefreshing,
     locationState,
     onLocate: locateUser,
+    onToggleBuses: toggleBuses,
     onSelect: setSelection,
     onFocusStation: focusStation,
   };

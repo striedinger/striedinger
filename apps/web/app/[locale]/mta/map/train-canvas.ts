@@ -1,8 +1,17 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
+import type { BusScale, PlacedBus } from "./bus-placement";
+import type { LocalPoint } from "./local-space";
 import type { SimulatedTrain } from "./train-simulator";
 
 import { getRouteColor } from "../route-colors";
+import { createBusLabelAtlas } from "./bus-labels";
+import {
+  busFragmentShader,
+  busLabelFragmentShader,
+  busLabelVertexShader,
+  busVertexShader,
+} from "./bus-shaders";
 import { carVertexSize, createCarMesh } from "./railway-meshes";
 import {
   bulletFragmentShader,
@@ -28,6 +37,9 @@ export interface TrainFrame {
   readonly matrix: Readonly<Float32Array>;
   readonly scale: TrainScale;
   readonly selectedTrainId: string | null;
+  readonly buses: readonly PlacedBus[];
+  readonly busScale: BusScale;
+  readonly selectedBusId: string | null;
   readonly isDark: boolean;
 }
 
@@ -46,6 +58,25 @@ function readColorChannels(color: string): readonly [number, number, number] {
     (Math.floor(value / 256) % 256) / 255,
     (value % 256) / 255,
   ];
+}
+
+function createLabelTexture<
+  ContextType extends WebGL2RenderingContext,
+  SourceType extends HTMLCanvasElement,
+>(gl: Readonly<ContextType>, source: Readonly<SourceType>) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  uploadLabels(gl, source);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  return texture;
+}
+
+function uploadLabels<
+  ContextType extends WebGL2RenderingContext,
+  SourceType extends HTMLCanvasElement,
+>(gl: Readonly<ContextType>, source: Readonly<SourceType>) {
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source as HTMLCanvasElement);
+  gl.generateMipmap(gl.TEXTURE_2D);
 }
 
 function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly<ContextType>) {
@@ -67,21 +98,23 @@ function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly
 
   const cornerArray = createInstancedArray(cornerVertices, [2]);
   const carArray = createInstancedArray(carMesh, [4, 3]);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, createRouteAtlas());
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const busLabels = createBusLabelAtlas();
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthFunc(gl.LEQUAL);
   return {
     cornerArray,
     carArray,
+    busLabels,
+    busTexture: createLabelTexture(gl, busLabels.canvas),
+    routeTexture: createLabelTexture(gl, createRouteAtlas()),
     carVertexCount: carMesh.length / carVertexSize,
     dash: createShaderProgram(gl, dashVertexShader, dashFragmentShader),
     ground: createShaderProgram(gl, groundVertexShader, groundFragmentShader),
     car: createShaderProgram(gl, carVertexShader, carFragmentShader),
     bullet: createShaderProgram(gl, bulletVertexShader, bulletFragmentShader),
+    bus: createShaderProgram(gl, busVertexShader, busFragmentShader),
+    busLabel: createShaderProgram(gl, busLabelVertexShader, busLabelFragmentShader),
   };
 }
 
@@ -109,6 +142,31 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
   canvas.addEventListener("webglcontextlost", handleContextLoss);
   canvas.addEventListener("webglcontextrestored", handleContextRestore);
 
+  function pushInstance(
+    center: LocalPoint,
+    forward: LocalPoint,
+    color: string,
+    flags: number,
+    cell: number,
+  ) {
+    if (valueCount + instanceSize > values.length) {
+      const grown = new Float32Array(values.length * 2);
+      grown.set(values);
+      values = grown;
+    }
+    const [red, green, blue] = readColorChannels(color);
+    values[valueCount] = center[0];
+    values[valueCount + 1] = center[1];
+    values[valueCount + 2] = forward[0];
+    values[valueCount + 3] = forward[1];
+    values[valueCount + 4] = red;
+    values[valueCount + 5] = green;
+    values[valueCount + 6] = blue;
+    values[valueCount + 7] = flags;
+    values[valueCount + 8] = cell;
+    valueCount += instanceSize;
+  }
+
   function addInstance(
     train: SimulatedTrain,
     leadMeters: number,
@@ -119,26 +177,17 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
     const lead = placeOnTrack(train, leadMeters, scale);
     const rear = placeOnTrack(train, rearMeters, scale);
     if (!lead || !rear) return;
-    if (valueCount + instanceSize > values.length) {
-      const grown = new Float32Array(values.length * 2);
-      grown.set(values);
-      values = grown;
-    }
     const { route } = train.train;
     const deltaX = lead[0] - rear[0];
     const deltaY = lead[1] - rear[1];
     const length = Math.hypot(deltaX, deltaY) || 1;
-    const [red, green, blue] = readColorChannels(getRouteColor(route));
-    values[valueCount] = (lead[0] + rear[0]) / 2;
-    values[valueCount + 1] = (lead[1] + rear[1]) / 2;
-    values[valueCount + 2] = deltaX / length;
-    values[valueCount + 3] = deltaY / length;
-    values[valueCount + 4] = red;
-    values[valueCount + 5] = green;
-    values[valueCount + 6] = blue;
-    values[valueCount + 7] = flags;
-    values[valueCount + 8] = getRouteCell(route);
-    valueCount += instanceSize;
+    pushInstance(
+      [(lead[0] + rear[0]) / 2, (lead[1] + rear[1]) / 2],
+      [deltaX / length, deltaY / length],
+      getRouteColor(route),
+      flags,
+      getRouteCell(route),
+    );
   }
 
   function uploadInstances(): number {
@@ -241,6 +290,59 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
     gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
   }
 
+  function paintBuses(
+    { buses, matrix, busScale, selectedBusId, isDark }: TrainFrame,
+    ratio: number,
+  ) {
+    if (!gl || !renderer || buses.length === 0) return;
+    for (const bus of buses)
+      pushInstance(
+        bus.center,
+        bus.forward,
+        bus.color,
+        firstCarFlag + lastCarFlag + (bus.id === selectedBusId ? selectedFlag : 0),
+        busScale.isDetailed ? renderer.busLabels.readCell(bus.route) : 0,
+      );
+    const count = uploadInstances();
+    gl.bindVertexArray(renderer.cornerArray);
+    if (!busScale.isDetailed) {
+      renderer.dash.bind(matrix, {
+        u_pixel: busScale.metersPerPixel,
+        u_width: busScale.width,
+        u_length: busScale.width * busScale.aspect * 0.75,
+      });
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
+      return;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, renderer.busTexture);
+    if (renderer.busLabels.takeChange()) uploadLabels(gl, renderer.busLabels.canvas);
+    const shared = {
+      u_width: busScale.widthMeters,
+      u_aspect: busScale.aspect,
+      u_dark: Number(isDark),
+    };
+    for (const beam of isDark ? [0, 1] : [0]) {
+      renderer.ground.bind(matrix, { ...shared, u_beam: beam });
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
+    }
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    renderer.bus.bind(matrix, { ...shared, u_detail: smoothStep(8, 11, busScale.width) });
+    gl.bindVertexArray(renderer.carArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, renderer.carVertexCount, count);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    renderer.busLabel.bind(matrix, {
+      u_lift: busScale.widthMeters * 2.1,
+      u_height: Math.max(13, busScale.width * 0.85) * ratio,
+      u_viewWidth: canvas.width,
+      u_viewHeight: canvas.height,
+    });
+    gl.bindVertexArray(renderer.cornerArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
+  }
+
   return {
     paint(frame) {
       if (!gl || !renderer) return;
@@ -249,6 +351,8 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.BLEND);
+      paintBuses(frame, pixelRatio);
+      gl.bindTexture(gl.TEXTURE_2D, renderer.routeTexture);
       if (frame.scale.isDetailed) {
         paintCars(frame);
         paintBullets(frame, pixelRatio);

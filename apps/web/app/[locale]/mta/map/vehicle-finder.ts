@@ -1,8 +1,10 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
+import type { BusScale, PlacedBus } from "./bus-placement";
 import type { SimulatedTrain } from "./train-simulator";
+import type { MapSelection } from "./types";
 
-import { toCoordinate } from "./local-space";
+import { toCoordinate, type LocalPoint } from "./local-space";
 import { getTrainShape, placeOnTrack, type TrainScale } from "./train-placement";
 
 interface ScreenPoint {
@@ -10,25 +12,30 @@ interface ScreenPoint {
   readonly y: number;
 }
 
-type TrainFinder = (point: ScreenPoint) => string | null;
+type VehicleFinder = (point: ScreenPoint) => MapSelection | null;
 
-const finders = new WeakMap<object, TrainFinder>();
+export interface FoundVehicle {
+  readonly selection: MapSelection;
+  readonly pixels: number;
+}
+
+const finders = new WeakMap<object, VehicleFinder>();
 const smallestReachPixels = 11;
 
-export function registerTrainFinder<MapType extends MapLibreMap>(
+export function registerVehicleFinder<MapType extends MapLibreMap>(
   map: Readonly<MapType>,
-  finder: TrainFinder,
+  finder: VehicleFinder,
 ): () => void {
   finders.set(map, finder);
-  return function unregisterTrainFinder() {
+  return function unregisterVehicleFinder() {
     finders.delete(map);
   };
 }
 
-export function findTrainAt<MapType extends MapLibreMap>(
+export function findVehicleAt<MapType extends MapLibreMap>(
   map: Readonly<MapType>,
   point: ScreenPoint,
-): string | null {
+): MapSelection | null {
   return finders.get(map)?.(point) ?? null;
 }
 
@@ -51,7 +58,7 @@ export function findNearestTrain<MapType extends MapLibreMap>(
   trains: readonly SimulatedTrain[],
   scale: TrainScale,
   point: ScreenPoint,
-): string | null {
+): FoundVehicle | null {
   let nearestPixels = Math.max(smallestReachPixels, scale.width * 0.5 + 6);
   let nearestTrainId: string | null = null;
   for (const train of trains) {
@@ -68,5 +75,34 @@ export function findNearestTrain<MapType extends MapLibreMap>(
       nearestTrainId = train.train.id;
     }
   }
-  return nearestTrainId;
+  return nearestTrainId === null
+    ? null
+    : { selection: { kind: "train", id: nearestTrainId }, pixels: nearestPixels };
+}
+
+export function findNearestBus<MapType extends MapLibreMap>(
+  map: Readonly<MapType>,
+  buses: readonly PlacedBus[],
+  scale: BusScale,
+  point: ScreenPoint,
+): FoundVehicle | null {
+  const reach = (scale.widthMeters * scale.aspect) / 2;
+  let nearestPixels = Math.max(smallestReachPixels, scale.width * 0.5 + 5);
+  let nearestBusId: string | null = null;
+  function projectEnd(bus: PlacedBus, side: number): ScreenPoint {
+    const end: LocalPoint = [
+      bus.center[0] + bus.forward[0] * reach * side,
+      bus.center[1] + bus.forward[1] * reach * side,
+    ];
+    return map.project(toCoordinate(end));
+  }
+  for (const bus of buses) {
+    const pixels = distanceToSegment(point, projectEnd(bus, -1), projectEnd(bus, 1));
+    if (pixels >= nearestPixels) continue;
+    nearestPixels = pixels;
+    nearestBusId = bus.id;
+  }
+  return nearestBusId === null
+    ? null
+    : { selection: { kind: "bus", id: nearestBusId }, pixels: nearestPixels };
 }

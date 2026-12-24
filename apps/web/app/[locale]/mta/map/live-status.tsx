@@ -5,6 +5,7 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { LiveTrainSnapshot, SubwayMapLabels } from "./types";
+import type { LiveBusState } from "./use-live-buses";
 
 import { getDateTimeFormat } from "../../../../lib/intl-cache";
 
@@ -13,6 +14,7 @@ interface LiveStatusProps {
   readonly locale: string;
   readonly snapshot: LiveTrainSnapshot | null | undefined;
   readonly visibleTrainCount: number;
+  readonly busState: LiveBusState;
   readonly isRefreshing: boolean;
 }
 
@@ -21,6 +23,7 @@ export function LiveStatus<Props extends LiveStatusProps>({
   locale,
   snapshot,
   visibleTrainCount,
+  busState,
   isRefreshing,
 }: Readonly<Props>): React.JSX.Element {
   const message =
@@ -29,6 +32,14 @@ export function LiveStatus<Props extends LiveStatusProps>({
       : snapshot?.isComplete === false
         ? labels.partialData
         : null;
+
+  const busMessage = {
+    off: null,
+    far: labels.zoomForBuses,
+    loading: null,
+    live: `${busState.visibleCount} ${labels.busesNearby}`,
+    error: labels.busesUnavailable,
+  }[busState.status];
 
   return (
     <output
@@ -58,6 +69,11 @@ export function LiveStatus<Props extends LiveStatusProps>({
           </Text>
         ) : null}
       </div>
+      {busMessage === null ? null : (
+        <Text className="text-ios-caption1 text-ios-secondary-label tabular-nums">
+          {busMessage}
+        </Text>
+      )}
       {message === null ? null : (
         <Text
           className={cn(

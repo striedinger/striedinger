@@ -5,7 +5,9 @@ import type * as React from "react";
 import { Text } from "@workspace/ui/components/text";
 
 import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
+import type { LiveBusState } from "./use-live-buses";
 
+import { BusDetails } from "./bus-details";
 import { LiveStatus } from "./live-status";
 import { MapControls } from "./map-controls";
 import { PlacePanel } from "./place-panel";
@@ -20,9 +22,11 @@ interface MapOverlayProps {
   readonly snapshot: LiveTrainSnapshot | null | undefined;
   readonly selection: MapSelection | null;
   readonly selectedRoute: string | null;
+  readonly busState: LiveBusState;
   readonly isRefreshing: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
   readonly onLocate: () => void;
+  readonly onToggleBuses: () => void;
   readonly onSelect: (selection: MapSelection | null) => void;
   readonly onFocusStation: (stationId: string) => void;
   readonly onSelectTrain: (trainId: string) => void;
@@ -35,9 +39,11 @@ export function MapOverlay<Props extends MapOverlayProps>({
   snapshot,
   selection,
   selectedRoute,
+  busState,
   isRefreshing,
   locationState,
   onLocate,
+  onToggleBuses,
   onSelect,
   onFocusStation,
   onSelectTrain,
@@ -46,6 +52,12 @@ export function MapOverlay<Props extends MapOverlayProps>({
   const train =
     selection?.kind === "train"
       ? snapshot?.trains.find(function isSelectedTrain(candidate) {
+          return candidate.id === selection.id;
+        })
+      : undefined;
+  const bus =
+    selection?.kind === "bus"
+      ? busState.buses.find(function isSelectedBus(candidate) {
           return candidate.id === selection.id;
         })
       : undefined;
@@ -68,11 +80,19 @@ export function MapOverlay<Props extends MapOverlayProps>({
               locale={locale}
               snapshot={snapshot}
               visibleTrainCount={visibleTrainCount}
+              busState={busState}
               isRefreshing={isRefreshing}
             />
           ) : null}
         </div>
-        <MapControls labels={labels} map={map} locationState={locationState} onLocate={onLocate} />
+        <MapControls
+          labels={labels}
+          map={map}
+          areBusesShown={busState.status !== "off"}
+          locationState={locationState}
+          onLocate={onLocate}
+          onToggleBuses={onToggleBuses}
+        />
       </div>
       {selection === null ? (
         <Text className="pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 text-ios-secondary-label sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right">
@@ -98,6 +118,12 @@ export function MapOverlay<Props extends MapOverlayProps>({
               train={train}
               onSelectStation={onFocusStation}
             />
+          ) : null}
+          {bus ? <BusDetails labels={labels} bus={bus} /> : null}
+          {selection.kind === "bus" && !bus ? (
+            <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
+              {labels.busGone}
+            </Text>
           ) : null}
           {selection.kind === "train" && !train ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">

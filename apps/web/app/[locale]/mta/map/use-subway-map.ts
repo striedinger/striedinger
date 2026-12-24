@@ -7,7 +7,7 @@ import type { MapSelection } from "./types";
 
 import { buildingVolumeLayerId, createMapStyle, type MapColorScheme } from "./map-style";
 import { createStationFeatures, createTrackFeatures } from "./subway-map-data";
-import { findTrainAt } from "./train-finder";
+import { findVehicleAt } from "./vehicle-finder";
 
 const newYorkCenter: [number, number] = [-73.955, 40.728];
 const stationLayerId = "subway-stations";
@@ -31,8 +31,8 @@ function findSelection<MapType extends MapLibreMap, PointType extends Point>(
   map: Readonly<MapType>,
   point: Readonly<PointType>,
 ): MapSelection | null {
-  const trainId = findTrainAt(map, point);
-  if (trainId !== null) return { kind: "train", id: trainId };
+  const vehicle = findVehicleAt(map, point);
+  if (vehicle) return vehicle;
   if (!map.getLayer(stationLayerId)) return null;
   const [feature] = map.queryRenderedFeatures(
     [

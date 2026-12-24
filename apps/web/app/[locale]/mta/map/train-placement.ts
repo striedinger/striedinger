@@ -77,7 +77,7 @@ const trackSpacingStops = [
   [17, 3],
 ] as const;
 
-function interpolateZoom(
+export function interpolateZoom(
   stops: ReadonlyArray<readonly [zoom: number, value: number]>,
   zoom: number,
 ): number {

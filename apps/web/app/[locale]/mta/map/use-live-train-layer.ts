@@ -2,21 +2,24 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { useEffect, useEffectEvent } from "react";
 
-import type { LiveTrain } from "./types";
+import type { LiveBus, LiveTrain, MapSelection } from "./types";
 
+import { getBusScale, placeBus, type PlacedBus } from "./bus-placement";
+import { createBusSimulator, sampleBusPath, type SimulatedBus } from "./bus-simulator";
 import { containsPoint, toLocalPoint, type LocalBounds } from "./local-space";
 import { createRailwayLayer, railwayLayerId } from "./railway-layer";
 import { trackGeometry } from "./subway-map-data";
 import { createTrainCanvas } from "./train-canvas";
-import { findNearestTrain, registerTrainFinder } from "./train-finder";
 import { getTrainScale } from "./train-placement";
 import { samplePath } from "./train-positions";
 import { createTrainSimulator, type SimulatedTrain } from "./train-simulator";
+import { findNearestBus, findNearestTrain, registerVehicleFinder } from "./vehicle-finder";
 
 const stepIntervalMilliseconds = 100;
 const slowestFrameMilliseconds = 250;
 const fastTrainMetersPerSecond = 20;
 const framesPerPixel = 4;
+const fadedTrackVisibility = 0.3;
 
 function readBounds<MapType extends MapLibreMap>(
   map: Readonly<MapType>,
@@ -36,11 +39,18 @@ function readBounds<MapType extends MapLibreMap>(
 export function useLiveTrainLayer<MapType extends MapLibreMap>(
   map: Readonly<MapType> | null,
   trains: readonly LiveTrain[],
+  buses: readonly LiveBus[],
   selectedRoute: string | null,
-  selectedTrainId: string | null,
+  selection: MapSelection | null,
 ): void {
   const readProps = useEffectEvent(function readProps() {
-    return { trains, selectedRoute, selectedTrainId };
+    return {
+      trains,
+      buses,
+      selectedRoute,
+      selectedTrainId: selection?.kind === "train" ? selection.id : null,
+      selectedBusId: selection?.kind === "bus" ? selection.id : null,
+    };
   });
 
   useEffect(
@@ -52,6 +62,9 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
       let previousTrains: ReadonlyMap<string, SimulatedTrain> = new Map();
       let currentTrains: ReadonlyMap<string, SimulatedTrain> = new Map();
+      const busSimulator = createBusSimulator();
+      let previousBuses: ReadonlyMap<string, SimulatedBus> = new Map();
+      let currentBuses: ReadonlyMap<string, SimulatedBus> = new Map();
       let matrix: Readonly<Float32Array> | null = null;
       let frameId = 0;
       let lastStepTime = Number.NEGATIVE_INFINITY;
@@ -78,10 +91,31 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         return visibleTrains;
       }
 
+      function collectVisibleBuses(time: number): PlacedBus[] {
+        if (currentBuses.size === 0) return [];
+        const progress = Math.min(1, (time - lastStepTime) / stepIntervalMilliseconds);
+        const bounds = readBounds(activeMap, 60);
+        const { metersPerPixel } = getTrainScale(activeMap.getZoom());
+        const scale = getBusScale(activeMap.getZoom(), metersPerPixel);
+        const visibleBuses: PlacedBus[] = [];
+        for (const [busId, bus] of currentBuses) {
+          const previous = previousBuses.get(busId);
+          const start = previous?.path === bus.path ? previous.distance : bus.distance;
+          const distance = start + (bus.distance - start) * progress;
+          if (containsPoint(bounds, sampleBusPath(bus.path, distance)))
+            visibleBuses.push(placeBus(bus, distance, scale));
+        }
+        return visibleBuses.toSorted(function paintNorthFirst(first, second) {
+          return first.center[1] - second.center[1];
+        });
+      }
+
       function stepSimulation(time: number) {
         if (time - lastStepTime < stepIntervalMilliseconds) return;
         previousTrains = currentTrains;
         currentTrains = simulator.step(readProps().trains, Date.now() / 1_000);
+        previousBuses = currentBuses;
+        currentBuses = busSimulator.step(readProps().buses, Date.now() / 1_000);
         lastStepTime = time;
       }
 
@@ -89,11 +123,16 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         if (!matrix) return;
         const time = performance.now();
         lastPaintTime = time;
+        const scale = getTrainScale(activeMap.getZoom());
+        const { selectedTrainId, selectedBusId } = readProps();
         canvas.paint({
           trains: collectVisibleTrains(time),
           matrix,
-          scale: getTrainScale(activeMap.getZoom()),
-          selectedTrainId: readProps().selectedTrainId,
+          scale,
+          selectedTrainId,
+          buses: collectVisibleBuses(time),
+          busScale: getBusScale(activeMap.getZoom(), scale.metersPerPixel),
+          selectedBusId,
           isDark: colorSchemeQuery.matches,
         });
       }
@@ -107,6 +146,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
                 bounds: readBounds(activeMap, 100),
                 zoom: activeMap.getZoom(),
                 isDark: colorSchemeQuery.matches,
+                trackVisibility: readProps().buses.length > 0 ? fadedTrackVisibility : 1,
               };
             },
             function saveMatrix(nextMatrix) {
@@ -131,23 +171,39 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       addRailwayLayer();
       activeMap.on("styledata", addRailwayLayer);
       activeMap.on("render", paintTrains);
-      const unregisterTrainFinder = registerTrainFinder(activeMap, function findTrain(point) {
-        return findNearestTrain(
+      const unregisterVehicleFinder = registerVehicleFinder(activeMap, function findVehicle(point) {
+        const time = performance.now();
+        const scale = getTrainScale(activeMap.getZoom());
+        const train = findNearestTrain(activeMap, collectVisibleTrains(time), scale, point);
+        const bus = findNearestBus(
           activeMap,
-          collectVisibleTrains(performance.now()),
-          getTrainScale(activeMap.getZoom()),
+          collectVisibleBuses(time),
+          getBusScale(activeMap.getZoom(), scale.metersPerPixel),
           point,
         );
+        if (!train || !bus) return train?.selection ?? bus?.selection ?? null;
+        return bus.pixels < train.pixels ? bus.selection : train.selection;
       });
       frameId = requestAnimationFrame(renderFrame);
       return function stopAnimating() {
         cancelAnimationFrame(frameId);
         activeMap.off("styledata", addRailwayLayer);
         activeMap.off("render", paintTrains);
-        unregisterTrainFinder();
+        unregisterVehicleFinder();
         canvas.remove();
       };
     },
     [map],
+  );
+
+  const hasBuses = buses.length > 0;
+  useEffect(
+    function repaintTracks() {
+      if (map && hasBuses) map.triggerRepaint();
+      return function repaintWithoutBuses() {
+        if (hasBuses) map?.triggerRepaint();
+      };
+    },
+    [map, hasBuses],
   );
 }

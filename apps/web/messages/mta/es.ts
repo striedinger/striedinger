@@ -44,6 +44,17 @@ export const messages = defineMessages({
   "Zoom in": "Acercar",
   "Zoom out": "Alejar",
   "Back to arrivals list": "Volver a la lista de llegadas",
+  "Show buses": "Mostrar autobuses",
+  "Hide buses": "Ocultar autobuses",
+  "buses nearby": "autobuses cerca",
+  "Zoom in to see buses": "Acércate para ver autobuses",
+  "Live bus data is temporarily unavailable.":
+    "Los datos de autobuses en vivo no están disponibles temporalmente.",
+  Bus: "Autobús",
+  "Next stop": "Próxima parada",
+  "Bus positions come from GPS and can be up to a minute old.":
+    "Las posiciones de los autobuses provienen del GPS y pueden tener hasta un minuto de retraso.",
+  "This bus is no longer reporting its position.": "Este autobús ya no informa su posición.",
   "Switch to 3D view": "Cambiar a vista 3D",
   "Switch to 2D view": "Cambiar a vista 2D",
   "Show your location": "Mostrar tu ubicación",

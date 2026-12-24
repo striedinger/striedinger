@@ -19,6 +19,7 @@ export interface RailwayView {
   readonly bounds: LocalBounds;
   readonly zoom: number;
   readonly isDark: boolean;
+  readonly trackVisibility: number;
 }
 
 type WebGLContext = WebGLRenderingContext | WebGL2RenderingContext;
@@ -82,8 +83,8 @@ export function createRailwayLayer(
     ) {
       const matrix = createSceneMatrix(input.defaultProjectionData.mainMatrix);
       onMatrix(matrix);
-      const { zoom, bounds, isDark } = readView();
-      const opacity = getTrackOpacity(zoom);
+      const { zoom, bounds, isDark, trackVisibility } = readView();
+      const opacity = getTrackOpacity(zoom) * trackVisibility;
       if (opacity === 0 || !(gl instanceof WebGL2RenderingContext)) return;
       tracks ??= createTracks(gl);
       const scale = getTrainScale(zoom);

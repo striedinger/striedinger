@@ -2,6 +2,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type * as React from "react";
 
+import { BusIcon } from "@workspace/icons/bus-icon";
 import { CrosshairIcon } from "@workspace/icons/crosshair-icon";
 import { MinusIcon } from "@workspace/icons/minus-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
@@ -14,8 +15,10 @@ import { useMapTilt } from "./use-map-tilt";
 interface MapControlsProps {
   readonly labels: SubwayMapLabels;
   readonly map: MapLibreMap | null;
+  readonly areBusesShown: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
   readonly onLocate: () => void;
+  readonly onToggleBuses: () => void;
 }
 
 const controlButtonClassName =
@@ -24,8 +27,10 @@ const controlButtonClassName =
 export function MapControls<Props extends MapControlsProps>({
   labels,
   map,
+  areBusesShown,
   locationState,
   onLocate,
+  onToggleBuses,
 }: Readonly<Props>): React.JSX.Element {
   const isTilted = useMapTilt(map);
 
@@ -39,6 +44,21 @@ export function MapControls<Props extends MapControlsProps>({
 
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-2.5">
+      <button
+        type="button"
+        aria-label={areBusesShown ? labels.hideBuses : labels.showBuses}
+        aria-pressed={areBusesShown}
+        disabled={!map}
+        className={cn(
+          controlButtonClassName,
+          "size-12 rounded-full bg-ios-grouped-cell shadow-ios-raised hover:bg-ios-grouped-cell sm:size-10 sm:rounded-ios-sm [&_svg]:size-5.5",
+          areBusesShown &&
+            "bg-ios-tint text-white hover:bg-ios-tint hover:text-white dark:text-black dark:hover:text-black",
+        )}
+        onClick={onToggleBuses}
+      >
+        <BusIcon />
+      </button>
       <button
         type="button"
         aria-label={isTilted ? labels.view2d : labels.view3d}

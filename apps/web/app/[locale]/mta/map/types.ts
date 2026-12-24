@@ -16,6 +16,16 @@ export interface LiveTrainSnapshot {
   readonly isComplete: boolean;
 }
 
+export interface LiveBus {
+  readonly id: string;
+  readonly route: string;
+  readonly color: string;
+  readonly headsign: string;
+  readonly nextStop: string;
+  readonly updatedAt: number;
+  readonly path: string;
+}
+
 export interface MapStation {
   readonly id: string;
   readonly name: string;
@@ -51,7 +61,8 @@ export interface LineGeometry {
 
 export type MapSelection =
   | { readonly kind: "station"; readonly id: string }
-  | { readonly kind: "train"; readonly id: string };
+  | { readonly kind: "train"; readonly id: string }
+  | { readonly kind: "bus"; readonly id: string };
 
 export interface SubwayMapLabels {
   readonly title: string;
@@ -65,6 +76,15 @@ export interface SubwayMapLabels {
   readonly zoomOut: string;
   readonly view3d: string;
   readonly view2d: string;
+  readonly showBuses: string;
+  readonly hideBuses: string;
+  readonly busesNearby: string;
+  readonly zoomForBuses: string;
+  readonly busesUnavailable: string;
+  readonly bus: string;
+  readonly nextStop: string;
+  readonly busPositions: string;
+  readonly busGone: string;
   readonly showLocation: string;
   readonly locating: string;
   readonly locationError: string;
