@@ -25,6 +25,16 @@ jq '{status, module: .coverage.sites.by_kind.module, sites: .coverage.sites}' "$
 
 The expected exit is 1. Compare with the same command without `--package-snapshot` on `a534ccc`. Check that source and emitted snapshot identities agree, and compare checks by module and request index. Only the [module contract](../docs/application-contracts.md#verify-package-and-asset-links) gains coverage. Count any remaining violations and unsupported sites against the original denominator.
 
+The v16 run at `20d3966` used six rotations of three release commands on the same checkout. Each sample launched a fresh CLI, compiled the TypeScript, checked the application and produced JSON. The filesystem cache was warm. Lean checking ran separately. Hardware was a Xeon Platinum 8573C with a four CPU quota and 16 GiB memory limit on Linux x86-64. Tool versions were Rust 1.100.1, Node 26.13.1, TypeScript 7.0.2, Z3 5.5.0 and Lean 4.36.0.
+
+| Profile                        | Module checks accepted | Boundary sites accepted | Median wall time |
+| ------------------------------ | ---------------------: | ----------------------: | ---------------: |
+| v15 baseline                   |                 10,545 |                  22,490 |          7.899 s |
+| v16 with package snapshot      |                 10,785 |                  22,730 |          8.032 s |
+| v16 plus `--plan-state-guards` |                 10,785 |                  22,730 |          9.148 s |
+
+The 240 additional checks include 129 static imports, 93 literal dynamic entries and 18 host or asset checks. Of 23,662 sites, 930 remain open and two violate the state contract. The measured median difference includes compiler and host variability. The plan adds no credit to the original application.
+
 ### Application links and state guards in v15
 
 Compare against `f7bc455` on the same Git worktree. Use the v14 registration inputs and flags for both builds. For the third column, add these optional host and package assumptions to v15. Use the installed `@base-ui/react` 1.9.0 from the lockfile and check the [scope of each link](../docs/application-contracts.md#resolve-external-component-and-host-links).

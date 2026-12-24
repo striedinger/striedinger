@@ -1238,7 +1238,10 @@ with tempfile.TemporaryDirectory() as work:
     (app / "a.js").write_text("import {value} from 'sample';export const bad=unknown();")
     (package / "package.json").write_text('{"name":"sample","version":"1.0.0","type":"module"}')
     (package / "index.js").write_text("export const value=1;")
-    command = [cli, "verify", "--root", app, "--application", "--package-snapshot", package.parent]
+    (app / "info.mjs").write_text("import.meta.resolve('sample'); new URL('./note.txt', import.meta.url);")
+    (app / "note.txt").write_text("asset")
+    command = [cli, "verify", "--root", app, "--application", "--package-snapshot", package.parent,
+               "--browser-globals", "--bundler-urls", "--node-builtins"]
     result = subprocess.run(command, capture_output=True, timeout=30)
     report = json.loads(result.stdout)
     combined.validate(report)
@@ -1246,6 +1249,18 @@ with tempfile.TemporaryDirectory() as work:
     check_link = next(c for c in project["modules"]["a.js"]["checks"] if "link" in c)
     if result.returncode != 2 or check_link["link"]["bindings"] != {"value": "sample/index.js"}:
         raise RuntimeError(report)
+    links = {c["link"]["rule"]: c for c in project["modules"]["info.mjs"]["checks"] if "link" in c}
+    if set(links) != {"node_metadata", "asset_url", "asset_set"}:
+        raise RuntimeError(links)
+    index = check_link.pop("request")
+    if combined.is_valid(report):
+        raise RuntimeError("accepted an import without a request index")
+    check_link["request"] = index
+    for rule in ("asset_set", "node_metadata"):
+        links[rule]["request"] = 0
+        if combined.is_valid(report):
+            raise RuntimeError("accepted a whole-module check with a request index")
+        del links[rule]["request"]
     for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v15"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),

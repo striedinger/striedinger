@@ -3669,7 +3669,16 @@
           "if": { "properties": { "kind": { "const": "module" } } },
           "then": {
             "if": { "properties": { "status": { "const": "MODEL_CHECKED" } } },
-            "then": { "required": ["request"] }
+            "then": {
+              "if": {
+                "required": ["link"],
+                "properties": {
+                  "link": { "properties": { "rule": { "enum": ["node_metadata", "asset_set"] } } }
+                }
+              },
+              "then": { "properties": { "request": false } },
+              "else": { "required": ["request"] }
+            }
           },
           "else": { "required": ["span"] }
         },
