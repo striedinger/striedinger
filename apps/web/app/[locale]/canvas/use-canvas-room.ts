@@ -2,6 +2,7 @@ import type { Room } from "trystero";
 
 import { useEffect, useRef, useState } from "react";
 
+import type { CanvasClock } from "./canvas-clock";
 import type { PainterIdentity } from "./painter-identity";
 import type { StrokeBoard } from "./stroke-board";
 import type { Peer } from "./types";
@@ -16,7 +17,7 @@ const canvasAppId = "co.striedinger.canvas.v1";
 const maximumMessagesPerSecond = 60;
 const maximumRecentOperations = 20;
 const maximumLivePoints = 4_000;
-const maximumClockLead = 300_000;
+const maximumClockLead = 120_000;
 
 interface RoomConnection {
   readonly liveSender: LiveSender;
@@ -34,6 +35,10 @@ function mergeLiveUpdate(peer: Peer, update: LiveUpdate): Peer {
   return { ...peer, position, stroke: { ...stroke, points } };
 }
 
+function hasAbandonedErasing(peer: Peer, update: LiveUpdate) {
+  return peer.stroke?.style.tool === "eraser" && peer.stroke.key !== update.stroke?.key;
+}
+
 function previewPeerErasing(board: StrokeBoard, peer: Peer, update: LiveUpdate) {
   const { stroke } = update;
   if (stroke?.style.tool !== "eraser") return;
@@ -41,7 +46,7 @@ function previewPeerErasing(board: StrokeBoard, peer: Peer, update: LiveUpdate) 
   board.previewErasing([...(lastPoint ? [lastPoint] : []), ...stroke.points], stroke.style.size);
 }
 
-export function useCanvasRoom(board: StrokeBoard, identity: PainterIdentity) {
+export function useCanvasRoom(board: StrokeBoard, clock: CanvasClock, identity: PainterIdentity) {
   const [peers, setPeers] = useState<PeerMap>(new Map());
   const connectionRef = useRef<RoomConnection | null>(null);
   const recentOperations = useRef<CanvasOperation[]>([]);
@@ -125,6 +130,7 @@ export function useCanvasRoom(board: StrokeBoard, identity: PainterIdentity) {
           if (!peer || !acceptsMessage(peerId)) return;
           const update = parseLiveUpdate(data);
           if (!update) return;
+          if (hasAbandonedErasing(peer, update)) board.scheduleRepaint();
           previewPeerErasing(board, peer, update);
           currentPeers.set(peerId, mergeLiveUpdate(peer, update));
           publishPeers();
@@ -134,7 +140,7 @@ export function useCanvasRoom(board: StrokeBoard, identity: PainterIdentity) {
           { peerId }: { readonly peerId: string },
         ) {
           if (typeof data !== "string" || !acceptsMessage(peerId)) return;
-          const latestOrder = Date.now() + maximumClockLead;
+          const latestOrder = clock.now() + maximumClockLead;
           board.apply(
             readOperations(data).filter(function hasPlausibleOrder(operation) {
               return operation.type === "remove" || operation.stroke.order <= latestOrder;
@@ -157,7 +163,7 @@ export function useCanvasRoom(board: StrokeBoard, identity: PainterIdentity) {
         setPeers(new Map());
       };
     },
-    [board, identity],
+    [board, clock, identity],
   );
 
   function shareOperation(operation: CanvasOperation) {

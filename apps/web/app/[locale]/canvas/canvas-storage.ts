@@ -10,7 +10,9 @@ const operationsPerPage = 250;
 const maximumPages = 12;
 const requestTimeoutMilliseconds = 5_000;
 
-const localOperations: CanvasOperation[] = [];
+declare global {
+  var localCanvasOperations: CanvasOperation[] | undefined;
+}
 
 async function runCommands(
   commands: ReadonlyArray<ReadonlyArray<string | number>>,
@@ -38,8 +40,9 @@ async function runCommands(
 
 export async function appendCanvasOperations(operations: readonly CanvasOperation[]) {
   if (!getUpstashRestCredentials()) {
-    localOperations.push(...operations);
-    localOperations.splice(0, localOperations.length - maximumStoredOperations);
+    globalThis.localCanvasOperations = [...readLocalOperations(), ...operations].slice(
+      -maximumStoredOperations,
+    );
     return;
   }
   await runCommands(
@@ -91,5 +94,9 @@ async function readPages(start: string, remainingPages: number): Promise<CanvasO
 export function readCanvasOperations(): Promise<CanvasOperation[]> {
   return getUpstashRestCredentials()
     ? readPages("-", maximumPages)
-    : Promise.resolve([...localOperations]);
+    : Promise.resolve(readLocalOperations());
+}
+
+function readLocalOperations(): CanvasOperation[] {
+  return globalThis.localCanvasOperations ?? [];
 }

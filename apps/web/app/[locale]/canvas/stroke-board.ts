@@ -103,6 +103,9 @@ export class StrokeBoard {
     const [first] = sorted;
     if (
       this.#repaintFrame !== 0 ||
+      sorted.some(function isEraserStroke(stroke) {
+        return stroke.tool === "eraser";
+      }) ||
       (first && this.#lastPainted && compareStrokes(first, this.#lastPainted) < 0)
     ) {
       this.scheduleRepaint();

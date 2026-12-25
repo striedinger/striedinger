@@ -24,22 +24,31 @@ export class LiveSender {
   }
 
   finishStroke() {
-    this.#style = null;
-    this.#points = [];
+    this.#clearStroke();
+    this.#scheduleFlush();
   }
 
   moveTo(position: BoardPosition | null) {
     this.#position = position;
     if (position && this.#style) this.#points.push([position.x, position.y, 0.5]);
-    this.#timeoutId ??= setTimeout(() => {
-      this.#flush();
-    }, sendIntervalMilliseconds);
+    this.#scheduleFlush();
   }
 
   stop() {
     clearTimeout(this.#timeoutId);
     this.#timeoutId = undefined;
-    this.finishStroke();
+    this.#clearStroke();
+  }
+
+  #clearStroke() {
+    this.#style = null;
+    this.#points = [];
+  }
+
+  #scheduleFlush() {
+    this.#timeoutId ??= setTimeout(() => {
+      this.#flush();
+    }, sendIntervalMilliseconds);
   }
 
   #flush() {

@@ -71,6 +71,10 @@ export function CanvasStage({ labels, snapshotPromise }: CanvasStageProps): Reac
       canvas.getLiveSender()?.finishStroke();
       if (strokeStyle.tool === "eraser") board.scheduleRepaint();
     },
+    onEndStroke() {
+      lastErasedPosition.current = null;
+      canvas.getLiveSender()?.finishStroke();
+    },
     onMove(position) {
       canvas.getLiveSender()?.moveTo(position);
       const previous = lastErasedPosition.current;
@@ -101,8 +105,6 @@ export function CanvasStage({ labels, snapshotPromise }: CanvasStageProps): Reac
     canUndo: canvas.canUndo,
     clear: doNothing,
     commit<Item extends Stroke>(strokes: readonly Readonly<Item>[]) {
-      lastErasedPosition.current = null;
-      canvas.getLiveSender()?.finishStroke();
       const stroke = strokes.at(-1);
       if (stroke && !isStrokeCancelled.current) canvas.addStroke(stroke);
     },

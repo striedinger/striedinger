@@ -1,31 +1,18 @@
-"use server";
+import type { CanvasOperation } from "./shared-stroke";
 
-import { getClientIdentifier } from "../../../lib/client-identifier";
-import { isRateLimited } from "../../../lib/rate-limit";
-import { appendCanvasOperations } from "./canvas-storage";
-import { maximumOperationsPerBatch, parseOperations } from "./shared-stroke";
+const maximumKeepaliveLength = 60_000;
+const requestTimeoutMilliseconds = 15_000;
 
-const maximumClockLead = 60_000;
-
-export async function saveCanvasOperations(input: unknown): Promise<boolean> {
-  if (!Array.isArray(input) || input.length > maximumOperationsPerBatch) return false;
-  const latestOrder = Date.now() + maximumClockLead;
-  const operations = parseOperations(input).filter(function hasPlausibleOrder(operation) {
-    return operation.type === "remove" || operation.stroke.order <= latestOrder;
+export async function saveCanvasOperations<OperationsType extends CanvasOperation[]>(
+  operations: Readonly<OperationsType>,
+): Promise<boolean> {
+  const body = JSON.stringify(operations);
+  const response = await fetch("/canvas-strokes.json", {
+    body,
+    headers: { "Content-Type": "application/json" },
+    keepalive: body.length <= maximumKeepaliveLength,
+    method: "POST",
+    signal: AbortSignal.timeout(requestTimeoutMilliseconds),
   });
-  if (operations.length === 0) return true;
-  const isLimited = await isRateLimited({
-    identifier: await getClientIdentifier(),
-    maximumRequests: 120,
-    scope: "canvas",
-    windowMilliseconds: 60_000,
-  });
-  if (isLimited) return false;
-  try {
-    await appendCanvasOperations(operations);
-    return true;
-  } catch (error) {
-    process.stderr.write(`[canvas] Saving failed: ${String(error)}\n`);
-    return false;
-  }
+  return response.ok;
 }
