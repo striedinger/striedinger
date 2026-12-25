@@ -407,6 +407,9 @@ pub(super) fn prior_read(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Op
             _ => {
                 let prior = match node {
                     AstKind::IfStatement(i) => Some(&i.test),
+                    AstKind::SwitchStatement(s) => Some(&s.discriminant),
+                    AstKind::ForOfStatement(s) => Some(&s.right),
+                    AstKind::WhileStatement(s) => Some(&s.test),
                     AstKind::ConditionalExpression(c) => Some(&c.test),
                     AstKind::BinaryExpression(b) => Some(&b.left),
                     AstKind::LogicalExpression(l) => Some(&l.left),
