@@ -12,12 +12,8 @@ fn cache(
     let Expression::NewExpression(n) = d.init.as_ref()?.without_parentheses() else {
         return None;
     };
-    if !n.arguments.is_empty()
-        || !matches!(
-            super::operations::unbound(sem, &n.callee),
-            Some("Map" | "WeakMap")
-        )
-    {
+    let name = super::operations::unbound(sem, &n.callee)?;
+    if !n.arguments.is_empty() || !matches!(name, "Map" | "WeakMap") {
         return None;
     }
     let nodes = sem.nodes();
@@ -83,7 +79,8 @@ fn cache(
                     }
                 }
             }
-            "has" | "delete" | "clear" => {}
+            "has" | "delete" => {}
+            "clear" if name == "Map" => {}
             _ => return None,
         }
     }

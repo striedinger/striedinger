@@ -5359,7 +5359,7 @@ fn state_domains_host_reads_require_exclusive_dispatch() {
             const [d,setD]=useState(null), [e,setE]=useState(null), [f,setF]=useState('');
             const [g,setG]=useState(''), [h,setH]=useState(''), [i,setI]=useState('');
             const [j,setJ]=useState(0), [k,setK]=useState(0), [l,setL]=useState(null);
-            const [m,setM]=useState('');
+            const [m,setM]=useState(''), [n,setN]=useState(0), [o,setO]=useState(0);
             const send=v=>setG(v.currentTarget.value);
             save(setL);
             return [<input onChange={v=>setA(v.currentTarget.value)}/>,
@@ -5371,6 +5371,8 @@ fn state_domains_host_reads_require_exclusive_dispatch() {
                 <input {...props} onChange={v=>setI(v.currentTarget.value)}/>,
                 <div onScroll={v=>setJ(v.currentTarget.scrollTop)}/>,
                 <select onChange={v=>setK(v.currentTarget.valueAsNumber)}/>,
+                <div onScroll={v=>save(()=>setN(v.currentTarget.scrollTop))}/>,
+                <div onScroll={async v=>{await wait();setO(v.currentTarget.scrollTop)}}/>,
                 <div ref={setL}/>,<input onChange={function handle(v){save(handle);setM(v.currentTarget.value)}}/>];
         }
     "#,
@@ -5378,7 +5380,7 @@ fn state_domains_host_reads_require_exclusive_dispatch() {
     ]);
     let r = run(dir.path(), HOST_FLAGS, 2);
     let states = checks(&r, "hook_state");
-    assert_eq!(states.len(), 13);
+    assert_eq!(states.len(), 15);
     expect_record_checks(&r, "hook_state", &[0, 1, 2, 3, 9]);
     assert_eq!(states[3]["state"]["invariant"], "dom_element");
     assert_eq!(states[3]["state"]["transitions"][0]["also_empty"], "null");
@@ -5434,12 +5436,13 @@ fn state_domains_nullable_seeds_require_all_writers() {
             let j=input?1:undefined;j=1;
         }
         function fake(Map){const m=new Map();let k=m.get(0);k=1;m.set(0,k)}
+        function custom(key){const wm=new WeakMap();wm.clear();let v=wm.get(key);v=1;wm.set(key,v)}
     ",
         ),
     ]);
     let r = run(dir.path(), HOST_FLAGS, 2);
     let states = checks(&r, "binding_state");
-    assert_eq!(states.len(), 11);
+    assert_eq!(states.len(), 12);
     expect_record_checks(&r, "binding_state", &[0, 1, 6, 9]);
     assert_eq!(states[0]["state"]["invariant"], "intl_segmenter");
     assert_eq!(states[1]["state"]["invariant"], "intl_list_format");

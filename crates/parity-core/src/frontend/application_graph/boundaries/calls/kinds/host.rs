@@ -117,7 +117,7 @@ impl Bindings {
         let BindingPattern::BindingIdentifier(id) = &first.pattern else {
             return None;
         };
-        let span = value.span();
+        let span = value.without_parentheses().span();
         if first.initializer.is_some()
             || params.rest.is_some()
             || self
@@ -133,6 +133,18 @@ impl Bindings {
         let nodes = sem.nodes();
         let mut reads = vec![];
         for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
+            let synchronous = nodes
+                .ancestor_kinds(reference.node_id())
+                .take(32)
+                .find_map(|node| match node {
+                    AstKind::ArrowFunctionExpression(f) => Some(!f.r#async && f.span == span),
+                    AstKind::Function(f) => Some(!f.r#async && f.span == span),
+                    AstKind::Class(_) => Some(false),
+                    _ => None,
+                });
+            if synchronous != Some(true) {
+                return None;
+            }
             let AstKind::StaticMemberExpression(target) = nodes.parent_kind(reference.node_id())
             else {
                 return None;
