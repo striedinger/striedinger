@@ -69,7 +69,7 @@ impl Bindings {
             Summary::Forward(callee)
         } else {
             let data = Data::lower(sem, output, 0);
-            if matches!(data, Data::Guarded(_) | Data::Unknown) {
+            if matches!(data, Data::Guarded(..) | Data::Unknown) {
                 return;
             }
             Summary::Fresh(data, output.span().size() as usize)

@@ -11,7 +11,9 @@ pub(super) struct Rows {
     arrays: BTreeMap<u32, (Range, BTreeMap<String, Kind>)>,
     selected: BTreeMap<u32, (Range, u32)>,
     tuples: BTreeSet<u32>,
+    elements: BTreeMap<u32, (Range, Kind)>,
     written: BTreeSet<u32>,
+    escaped: BTreeSet<u32>,
 }
 
 fn row(sem: &Semantic<'_>, e: &Expression<'_>) -> Option<BTreeMap<String, Kind>> {
@@ -41,10 +43,25 @@ fn row(sem: &Semantic<'_>, e: &Expression<'_>) -> Option<BTreeMap<String, Kind>>
     Some(result)
 }
 
+fn literal_kind(e: &Expression<'_>) -> Option<Kind> {
+    match e.without_parentheses() {
+        Expression::ArrayExpression(_) => Some("array"),
+        Expression::ObjectExpression(_) => Some("record"),
+        _ => None,
+    }
+}
+
 impl Rows {
     fn collect(&mut self, sem: &Semantic<'_>, slot: u32, e: &Expression<'_>) -> Option<()> {
         match e.without_parentheses() {
             Expression::ArrayExpression(a) if (1..=128).contains(&a.elements.len()) => {
+                if let Some(kind) = a.elements.first()?.as_expression().and_then(literal_kind)
+                    && a.elements
+                        .iter()
+                        .all(|item| item.as_expression().and_then(literal_kind) == Some(kind))
+                {
+                    self.elements.insert(slot, (bytes(a.span), kind));
+                }
                 let mut items = a.elements.iter();
                 let mut common = row(sem, items.next()?.as_expression()?)?;
                 for item in items {
@@ -67,6 +84,28 @@ impl Rows {
                 let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
                     return None;
                 };
+                if !m.optional
+                    && super::operations::unbound(sem, &m.object) == Some("Object")
+                    && matches!(
+                        m.property.name.as_str(),
+                        "keys" | "entries" | "getOwnPropertyNames"
+                    )
+                    && let [arg] = c.arguments.as_slice()
+                    && arg.as_expression().is_some()
+                {
+                    self.elements.insert(
+                        slot,
+                        (
+                            bytes(c.span),
+                            if m.property.name == "entries" {
+                                "array"
+                            } else {
+                                "string"
+                            },
+                        ),
+                    );
+                    return Some(());
+                }
                 if m.optional || !matches!(m.property.name.as_str(), "find" | "findLast" | "at") {
                     return None;
                 }
@@ -123,6 +162,22 @@ impl Bindings {
                         rows.collect(sem, slot, init);
                     }
                 }
+                AstKind::IdentifierReference(id) => {
+                    let direct = match sem.nodes().parent_kind(node.id()) {
+                        AstKind::StaticMemberExpression(m) => m.object.span() == id.span,
+                        AstKind::ComputedMemberExpression(m) => m.object.span() == id.span,
+                        AstKind::ForOfStatement(s) => s.right.span() == id.span,
+                        _ => false,
+                    };
+                    if !direct
+                        && let Some(sym) = id
+                            .reference_id
+                            .get()
+                            .and_then(|r| sem.scoping().get_reference(r).symbol_id())
+                    {
+                        rows.escaped.insert(sem.scoping().symbol_span(sym).start);
+                    }
+                }
                 AstKind::StaticMemberExpression(m) => {
                     rows.write(sem, node.id(), &m.object, Some(m.property.name.as_str()));
                 }
@@ -134,6 +189,35 @@ impl Bindings {
 }
 
 impl Evaluation<'_> {
+    pub(super) fn row_element(&mut self, path: &str, array: u32) -> Result<Option<Kind>, String> {
+        let module = &self.sites.modules[path];
+        if !module.profile.is_some_and(|p| {
+            p.policy.immutable_data && p.standard_globals && p.standard_collections
+        }) || module.defs.rows.written.contains(&array)
+            || module.defs.rows.escaped.contains(&array)
+        {
+            return Ok(None);
+        }
+        let (owner, slot) = if module.imports.contains_key(&array) {
+            let Some(pair) = self.sites.locate(path, array, self.index, self.budget)? else {
+                return Ok(None);
+            };
+            pair
+        } else {
+            (path, array)
+        };
+        let rows = &self.sites.modules[owner].defs.rows;
+        if !rows.written.contains(&slot)
+            && !rows.escaped.contains(&slot)
+            && let Some(&(span, kind)) = rows.elements.get(&slot)
+            && self.record(owner, span, "immutable_data")?
+            && self.record(owner, span, "global")?
+        {
+            return Ok(Some(kind));
+        }
+        Ok(None)
+    }
+
     pub(super) fn row_field(
         &mut self,
         path: &str,

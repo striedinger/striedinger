@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v23":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v25":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v23"
+    report["semantic_model"] = "compiled-application-contracts-v25"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1288,7 +1288,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v23"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v25"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),

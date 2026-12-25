@@ -325,7 +325,7 @@ impl Evaluation<'_> {
         if let Term::Reference(slot) = inner {
             return self.project(path, *slot, key, frame, depth);
         }
-        Ok(UNKNOWN)
+        self.project_result(path, inner, key, None, frame, depth + 1)
     }
 
     pub(super) fn method(

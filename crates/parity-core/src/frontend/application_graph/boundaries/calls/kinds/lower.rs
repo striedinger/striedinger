@@ -1,5 +1,6 @@
 use super::{Expression, Kind, Range, Semantic, Statement, UNKNOWN, bytes, read, state};
 use oxc_ast::ast::CallExpression;
+use oxc_span::GetSpan;
 
 #[derive(Clone)]
 pub(in crate::frontend::application_graph::boundaries) struct Query {
@@ -12,7 +13,8 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     FreshArray,
-    FreshRecord,
+    FreshRecord(Range, Box<super::props::Config>),
+    Projection(Box<Self>, String),
     Promise(Range),
     Unpack(Range, Box<Self>),
     Reference(u32),
@@ -440,13 +442,9 @@ impl Term {
         Self::Value(UNKNOWN)
     }
 
-    fn build(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Self {
-        if depth >= 10 || *left == 0 {
-            return Self::Value(UNKNOWN);
-        }
-        *left -= 1;
+    fn direct(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Option<Self> {
         if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
-            return Self::FreshArray;
+            return Some(Self::FreshArray);
         }
         if let Expression::ObjectExpression(obj) = e.without_parentheses()
             && obj.properties.len() <= 64
@@ -454,10 +452,41 @@ impl Term {
             && obj.properties.len() == fields.len()
             && !fields.contains_key("then")
         {
-            return Self::FreshRecord;
+            let mut own = super::props::Config::new();
+            for (key, value) in fields {
+                if *left == 0 {
+                    break;
+                }
+                own.insert(
+                    key.to_owned(),
+                    (
+                        bytes(value.span()),
+                        Self::build(sem, value, depth + 1, left),
+                    ),
+                );
+            }
+            return Some(Self::FreshRecord(bytes(obj.span), Box::new(own)));
         }
-        if let Some(kind) = state::known_kind(sem, e) {
-            return Self::Value(kind);
+        match state::known_kind(sem, e)? {
+            "record"
+                if matches!(
+                    e.without_parentheses(),
+                    Expression::ConditionalExpression(_)
+                ) =>
+            {
+                None
+            }
+            kind => Some(Self::Value(kind)),
+        }
+    }
+
+    fn build(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Self {
+        if depth >= 10 || *left == 0 {
+            return Self::Value(UNKNOWN);
+        }
+        *left -= 1;
+        if let Some(term) = Self::direct(sem, e, depth, left) {
+            return term;
         }
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
         match e.without_parentheses() {
@@ -502,6 +531,13 @@ impl Term {
                     && let Some(k) = super::heap::key(&m.expression)
                 {
                     Self::Read(slot, k)
+                } else if let Some(key) = super::heap::key(&m.expression)
+                    && matches!(
+                        m.object.without_parentheses(),
+                        Expression::CallExpression(_) | Expression::ObjectExpression(_)
+                    )
+                {
+                    Self::Projection(Box::new(sub(&m.object)), key)
                 } else {
                     Self::Value(UNKNOWN)
                 }
@@ -528,6 +564,13 @@ impl Term {
                     && m.property.name.len() <= 256
                 {
                     Self::Read(slot, m.property.name.to_string())
+                } else if m.property.name.len() <= 256
+                    && matches!(
+                        m.object.without_parentheses(),
+                        Expression::CallExpression(_) | Expression::ObjectExpression(_)
+                    )
+                {
+                    Self::Projection(Box::new(sub(&m.object)), m.property.name.to_string())
                 } else {
                     Self::Value(UNKNOWN)
                 }

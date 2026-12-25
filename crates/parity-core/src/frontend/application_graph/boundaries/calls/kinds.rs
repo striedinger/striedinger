@@ -35,7 +35,9 @@ pub(super) struct Definitions {
     defaults: BTreeMap<u32, (Range, Term)>,
     aliases: BTreeMap<u32, u32>,
     allocations: BTreeMap<u32, heap::Allocation>,
-    arguments: BTreeMap<u32, Vec<heap::Allocation>>,
+    arguments: BTreeMap<u32, Vec<heap::Input>>,
+    copies: BTreeMap<u32, u32>,
+    borrowed: BTreeMap<u32, std::collections::BTreeSet<String>>,
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
     established: BTreeMap<u32, (Range, Kind)>,
@@ -71,6 +73,7 @@ impl Bindings {
             }
         }
         self.seed_inputs();
+        let mut flow = heap::Flow::default();
         let exports = self
             .exports
             .values()
@@ -88,11 +91,12 @@ impl Bindings {
                                     | AstKind::BlockStatement(_)
                             )
                         {
-                            self.inputs(sem, id, &f.params);
+                            self.inputs(sem, id, &f.params, &mut flow);
                         }
                         self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
+                AstKind::FormalParameter(p) => self.defs.rest(sem, &p.pattern),
                 AstKind::FormalParameterRest(p) => {
                     if let BindingPattern::BindingIdentifier(id) = &p.rest.argument
                         && let Some(slot) = stable(sem.scoping(), id)
@@ -110,11 +114,12 @@ impl Bindings {
                     self.iteration_callback(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
-                    self.variable(sem, d, &exports, p.standard_globals);
+                    self.variable(sem, d, &exports, &mut flow);
                 }
                 _ => (),
             }
         }
+        flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
     }
 
     fn variable<'a>(
@@ -122,9 +127,8 @@ impl Bindings {
         sem: &Semantic<'a>,
         d: &'a oxc_ast::ast::VariableDeclarator<'a>,
         exports: &std::collections::BTreeSet<u32>,
-        globals: bool,
+        flow: &mut heap::Flow<'a>,
     ) {
-        self.defs.allocation(sem, d, exports, globals);
         let BindingPattern::BindingIdentifier(id) = &d.id else {
             return;
         };
@@ -148,10 +152,10 @@ impl Bindings {
         {
             match expr.without_parentheses() {
                 Expression::ArrowFunctionExpression(f) => {
-                    self.inputs(sem, id, &f.params);
+                    self.inputs(sem, id, &f.params, flow);
                 }
                 Expression::FunctionExpression(f) if f.id.is_none() && !f.generator => {
-                    self.inputs(sem, id, &f.params);
+                    self.inputs(sem, id, &f.params, flow);
                 }
                 _ => (),
             }
@@ -213,11 +217,12 @@ impl Bindings {
         }
     }
 
-    fn inputs(
+    fn inputs<'a>(
         &mut self,
-        sem: &Semantic<'_>,
+        sem: &Semantic<'a>,
         id: &BindingIdentifier<'_>,
-        params: &FormalParameters<'_>,
+        params: &'a FormalParameters<'a>,
+        flow: &mut heap::Flow<'a>,
     ) {
         let Some(symbol) = id.symbol_id.get() else {
             return;
@@ -255,19 +260,19 @@ impl Bindings {
             if i > 0 && !sends.is_empty() {
                 continue;
             }
+            let [start, end] = self.functions[&id.span.start].0;
+            if param.initializer.is_none()
+                && sends.is_empty()
+                && self.effects.arguments.range(start..end).next().is_none()
+            {
+                flow.parameter(&param.pattern, &calls, i);
+            }
             let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
                 continue;
             };
             let Some(slot) = stable(sem.scoping(), binding) else {
                 continue;
             };
-            let [start, end] = self.functions[&id.span.start].0;
-            if param.initializer.is_none()
-                && sends.is_empty()
-                && self.effects.arguments.range(start..end).next().is_none()
-            {
-                self.defs.object_inputs(sem, binding, &calls, i);
-            }
             let facts = calls
                 .iter()
                 .map(|c| {
@@ -465,7 +470,7 @@ impl Evaluation<'_> {
             });
         }
         if let Some((component, key)) = defs.props.get(&id) {
-            return self.prop(owner, *component, key, depth);
+            return self.prop(owner, *component, key, None, depth);
         }
         if let Some(inputs) = defs.inputs.get(&id) {
             let mut result = None;
@@ -591,7 +596,10 @@ impl Evaluation<'_> {
             && self.sites.modules[provider]
                 .profile
                 .is_some_and(|p| p.standard_globals)
-            && summary.exits.iter().all(|t| matches!(t, Term::FreshRecord))
+            && summary
+                .exits
+                .iter()
+                .all(|t| matches!(t, Term::FreshRecord(..)))
             && self.record(provider, span, "global")?
         {
             return Ok("record");
@@ -715,6 +723,19 @@ impl Evaluation<'_> {
         }
     }
 
+    fn await_result(
+        &mut self,
+        path: &str,
+        inner: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if let Term::Call(slot, _) = inner {
+            self.invoke(path, *slot, inner, frame, depth, true)
+        } else {
+            Ok(Self::fulfilled(self.eval(path, inner, frame, depth + 1)?))
+        }
+    }
     fn eval(
         &mut self,
         path: &str,
@@ -734,7 +755,10 @@ impl Evaluation<'_> {
         match term {
             Term::Value(k) => Ok(k),
             Term::FreshArray => Ok("array"),
-            Term::FreshRecord => Ok("record"),
+            Term::FreshRecord(..) => Ok("record"),
+            Term::Projection(object, key) => {
+                self.project_result(path, object, key, None, frame, depth)
+            }
             Term::Promise(span) => Ok(if self.record(path, *span, "async_return")? {
                 "promise"
             } else {
@@ -781,13 +805,7 @@ impl Evaluation<'_> {
             }
             Term::WebResult(span, kind) => self.web_result(path, *span, kind),
             Term::Present(span, slot) => self.present(path, *span, *slot, frame, depth),
-            Term::Await(inner) => {
-                if let Term::Call(slot, _) = inner.as_ref() {
-                    self.invoke(path, *slot, inner, frame, depth, true)
-                } else {
-                    Ok(Self::fulfilled(self.eval(path, inner, frame, depth + 1)?))
-                }
-            }
+            Term::Await(inner) => self.await_result(path, inner, frame, depth),
             Term::Operator(op, pair) => self.operator(path, op, pair, frame, depth),
             Term::Method(m) => self.method(path, m, frame, depth),
             Term::Random(span, output) => {
@@ -843,7 +861,7 @@ impl Sites {
                 let mut branch = |v: &Data| match v {
                     Data::NonNull | Data::Primitive | Data::Object(_) => Ok(Some(Data::NonNull)),
                     Data::Array => Ok(Some(Data::Array)),
-                    Data::Guarded(span) => {
+                    Data::Guarded(span, _) => {
                         let mut engine = Evaluation {
                             sites: self,
                             index,
