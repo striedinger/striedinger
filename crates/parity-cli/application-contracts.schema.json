@@ -48,7 +48,9 @@
         "compiled-application-contracts-v23",
         "compiled-application-contracts-v24",
         "compiled-application-contracts-v25",
-        "compiled-application-contracts-v26"
+        "compiled-application-contracts-v26",
+        "compiled-application-contracts-v27",
+        "compiled-application-contracts-v28"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -694,13 +696,39 @@
                           "minItems": 1
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "site",
+                        "write",
+                        "input",
+                        "candidate_input",
+                        "kind",
+                        "mode",
+                        "prefix",
+                        "suffix"
+                      ],
+                      "properties": {
+                        "site": { "$ref": "#/$defs/span" },
+                        "write": { "$ref": "#/$defs/span" },
+                        "input": { "$ref": "#/$defs/span" },
+                        "candidate_input": { "$ref": "#/$defs/span" },
+                        "kind": { "const": "non_nullish" },
+                        "mode": { "const": "destructure" },
+                        "prefix": {
+                          "const": "((v)=>{if(v==null)throw \"Parity expected a non-nullish argument\";return v})(("
+                        },
+                        "suffix": { "const": "))" }
+                      },
+                      "additionalProperties": false
                     }
                   ]
                 }
               },
               "sites": {
                 "type": "array",
-                "minItems": 1,
+                "minItems": 0,
                 "maxItems": 4096,
                 "items": {
                   "type": "object",
@@ -830,7 +858,24 @@
           }
         },
         "effect": { "type": "string", "minLength": 1 },
-        "hints_sha256": { "$ref": "#/$defs/hash" }
+        "hints_sha256": { "$ref": "#/$defs/hash" },
+        "coverage": {
+          "allOf": [{ "$ref": "#/$defs/counts" }],
+          "required": ["by_kind", "unit"],
+          "properties": {
+            "unit": { "const": "boundary_obligations" },
+            "by_kind": { "type": "object", "additionalProperties": { "$ref": "#/$defs/counts" } }
+          }
+        },
+        "conflicts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/span" }
+          }
+        },
+        "arguments": { "type": "integer", "minimum": 0, "maximum": 4096 }
       },
       "allOf": [
         {
@@ -1096,7 +1141,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -1199,7 +1246,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -1261,7 +1310,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -1386,7 +1437,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -1482,7 +1535,11 @@
                                     "array_buffer",
                                     "blob",
                                     "worker",
-                                    "url"
+                                    "url",
+                                    "dom_element",
+                                    "intl_date_time_format",
+                                    "intl_list_format",
+                                    "intl_segmenter"
                                   ]
                                 }
                               },
@@ -1509,7 +1566,11 @@
                                           "array_buffer",
                                           "blob",
                                           "worker",
-                                          "url"
+                                          "url",
+                                          "dom_element",
+                                          "intl_date_time_format",
+                                          "intl_list_format",
+                                          "intl_segmenter"
                                         ]
                                       }
                                     },
@@ -1536,7 +1597,11 @@
                                                 "array_buffer",
                                                 "blob",
                                                 "worker",
-                                                "url"
+                                                "url",
+                                                "dom_element",
+                                                "intl_date_time_format",
+                                                "intl_list_format",
+                                                "intl_segmenter"
                                               ]
                                             }
                                           }
@@ -1759,7 +1824,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -2043,7 +2110,9 @@
                   "compiled-application-contracts-v23",
                   "compiled-application-contracts-v24",
                   "compiled-application-contracts-v25",
-                  "compiled-application-contracts-v26"
+                  "compiled-application-contracts-v26",
+                  "compiled-application-contracts-v27",
+                  "compiled-application-contracts-v28"
                 ]
               },
               "policy": { "required": ["dependency_startup"] }
@@ -2126,7 +2195,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "project": { "required": ["react_runtime"] }
@@ -2179,7 +2250,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -2215,7 +2288,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -2420,7 +2495,9 @@
                 "compiled-application-contracts-v23",
                 "compiled-application-contracts-v24",
                 "compiled-application-contracts-v25",
-                "compiled-application-contracts-v26"
+                "compiled-application-contracts-v26",
+                "compiled-application-contracts-v27",
+                "compiled-application-contracts-v28"
               ]
             },
             "policy": {
@@ -2485,7 +2562,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -2533,7 +2612,9 @@
                 "compiled-application-contracts-v23",
                 "compiled-application-contracts-v24",
                 "compiled-application-contracts-v25",
-                "compiled-application-contracts-v26"
+                "compiled-application-contracts-v26",
+                "compiled-application-contracts-v27",
+                "compiled-application-contracts-v28"
               ]
             }
           }
@@ -2596,7 +2677,9 @@
                 "compiled-application-contracts-v23",
                 "compiled-application-contracts-v24",
                 "compiled-application-contracts-v25",
-                "compiled-application-contracts-v26"
+                "compiled-application-contracts-v26",
+                "compiled-application-contracts-v27",
+                "compiled-application-contracts-v28"
               ]
             },
             "policy": {
@@ -2663,7 +2746,9 @@
                 "compiled-application-contracts-v23",
                 "compiled-application-contracts-v24",
                 "compiled-application-contracts-v25",
-                "compiled-application-contracts-v26"
+                "compiled-application-contracts-v26",
+                "compiled-application-contracts-v27",
+                "compiled-application-contracts-v28"
               ]
             },
             "policy": {
@@ -2732,7 +2817,9 @@
                 "compiled-application-contracts-v23",
                 "compiled-application-contracts-v24",
                 "compiled-application-contracts-v25",
-                "compiled-application-contracts-v26"
+                "compiled-application-contracts-v26",
+                "compiled-application-contracts-v27",
+                "compiled-application-contracts-v28"
               ]
             }
           }
@@ -2803,7 +2890,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "proof_artifacts": { "items": { "required": ["guard_digest"] } }
@@ -2836,7 +2925,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -2922,7 +3013,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "policy": {
@@ -3020,7 +3113,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "policy": {
@@ -3134,7 +3229,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "policy": {
@@ -3302,7 +3399,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "policy": {
@@ -3396,7 +3495,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "policy": {
@@ -3605,7 +3706,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -3856,7 +3959,8 @@
               "compiled-application-contracts-v20",
               "compiled-application-contracts-v22",
               "compiled-application-contracts-v24",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -3975,7 +4079,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -4019,7 +4125,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
@@ -4135,7 +4243,9 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           },
           "state_guards": false
@@ -4153,10 +4263,258 @@
               "compiled-application-contracts-v23",
               "compiled-application-contracts-v24",
               "compiled-application-contracts-v25",
-              "compiled-application-contracts-v26"
+              "compiled-application-contracts-v26",
+              "compiled-application-contracts-v27",
+              "compiled-application-contracts-v28"
             ]
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy": {
+            "required": ["react_events", "browser_globals"],
+            "properties": {
+              "react_events": { "const": true },
+              "browser_globals": { "const": true }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": { "properties": { "state": { "$ref": "#/$defs/noHostRef" } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": { "state": { "$ref": "#/$defs/noHostRef" } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "parameter_analysis": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "properties": {
+                      "check": { "properties": { "state": { "$ref": "#/$defs/noHostRef" } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "input_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "properties": {
+                      "check": { "properties": { "state": { "$ref": "#/$defs/noHostRef" } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy": {
+            "required": ["standard_globals"],
+            "properties": { "standard_globals": { "const": true } }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": { "properties": { "state": { "$ref": "#/$defs/noIntl" } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": { "properties": { "state": { "$ref": "#/$defs/noIntl" } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "parameter_analysis": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "properties": {
+                      "check": { "properties": { "state": { "$ref": "#/$defs/noIntl" } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "input_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "properties": {
+                      "check": { "properties": { "state": { "$ref": "#/$defs/noIntl" } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v27", "compiled-application-contracts-v28"]
+          }
+        }
+      },
+      "then": {
+        "properties": { "state_guards": { "required": ["coverage", "conflicts", "arguments"] } }
+      },
+      "else": {
+        "allOf": [
+          {
+            "properties": {
+              "project": {
+                "properties": {
+                  "modules": {
+                    "additionalProperties": {
+                      "properties": {
+                        "checks": {
+                          "items": { "properties": { "state": { "$ref": "#/$defs/legacySeeds" } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "state_guards": {
+                "properties": {
+                  "modules": {
+                    "additionalProperties": {
+                      "properties": {
+                        "sites": {
+                          "items": {
+                            "properties": {
+                              "candidate": {
+                                "properties": { "state": { "$ref": "#/$defs/legacySeeds" } }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "parameter_analysis": {
+                "properties": {
+                  "modules": {
+                    "additionalProperties": {
+                      "items": {
+                        "properties": {
+                          "check": { "properties": { "state": { "$ref": "#/$defs/legacySeeds" } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "input_guards": {
+                "properties": {
+                  "modules": {
+                    "additionalProperties": {
+                      "items": {
+                        "properties": {
+                          "check": { "properties": { "state": { "$ref": "#/$defs/legacySeeds" } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "state_guards": {
+                "properties": {
+                  "coverage": false,
+                  "conflicts": false,
+                  "arguments": false,
+                  "modules": {
+                    "additionalProperties": {
+                      "properties": {
+                        "sites": { "minItems": 1 },
+                        "edits": {
+                          "items": {
+                            "properties": { "mode": { "not": { "const": "destructure" } } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ],
@@ -4251,7 +4609,11 @@
                 "array_buffer",
                 "blob",
                 "worker",
-                "url"
+                "url",
+                "dom_element",
+                "intl_date_time_format",
+                "intl_list_format",
+                "intl_segmenter"
               ]
             },
             "initial_boolean": { "type": ["null", "boolean"] },
@@ -4290,7 +4652,11 @@
                       "array_buffer",
                       "blob",
                       "worker",
-                      "url"
+                      "url",
+                      "dom_element",
+                      "intl_date_time_format",
+                      "intl_list_format",
+                      "intl_segmenter"
                     ]
                   },
                   "boolean_successors": {
@@ -4317,7 +4683,8 @@
               }
             },
             "initial_empty": { "enum": ["null", "undefined"] },
-            "sources": { "$ref": "#/$defs/sources" }
+            "sources": { "$ref": "#/$defs/sources" },
+            "initial_payload": { "const": true }
           },
           "allOf": [
             {
@@ -4350,6 +4717,15 @@
               "then": {
                 "required": ["initial_empty"],
                 "properties": { "initial_empty": { "const": "undefined" } }
+              }
+            },
+            {
+              "if": { "required": ["initial_payload"] },
+              "then": {
+                "required": ["initial_empty"],
+                "properties": {
+                  "invariant": { "not": { "enum": ["unknown", "function", "undefined", "null"] } }
+                }
               }
             }
           ]
@@ -4555,7 +4931,11 @@
             "array_buffer",
             "blob",
             "worker",
-            "url"
+            "url",
+            "dom_element",
+            "intl_date_time_format",
+            "intl_list_format",
+            "intl_segmenter"
           ]
         },
         "via": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/hop" } },
@@ -5043,7 +5423,11 @@
               "offscreen_canvas",
               "data_view",
               "media_stream",
-              "image_bitmap"
+              "image_bitmap",
+              "dom_element",
+              "intl_date_time_format",
+              "intl_list_format",
+              "intl_segmenter"
             ]
           }
         },
@@ -5059,7 +5443,11 @@
                     "offscreen_canvas",
                     "data_view",
                     "media_stream",
-                    "image_bitmap"
+                    "image_bitmap",
+                    "dom_element",
+                    "intl_date_time_format",
+                    "intl_list_format",
+                    "intl_segmenter"
                   ]
                 }
               },
@@ -5074,7 +5462,11 @@
                           "offscreen_canvas",
                           "data_view",
                           "media_stream",
-                          "image_bitmap"
+                          "image_bitmap",
+                          "dom_element",
+                          "intl_date_time_format",
+                          "intl_list_format",
+                          "intl_segmenter"
                         ]
                       }
                     }
@@ -5085,6 +5477,55 @@
           }
         }
       }
+    },
+    "noHostRef": {
+      "properties": {
+        "invariant": { "not": { "enum": ["dom_element"] } },
+        "transitions": {
+          "items": {
+            "properties": {
+              "output": { "not": { "enum": ["dom_element"] } },
+              "dispatch": {
+                "items": { "properties": { "output": { "not": { "enum": ["dom_element"] } } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "noIntl": {
+      "properties": {
+        "invariant": {
+          "not": { "enum": ["intl_date_time_format", "intl_list_format", "intl_segmenter"] }
+        },
+        "transitions": {
+          "items": {
+            "properties": {
+              "output": {
+                "not": { "enum": ["intl_date_time_format", "intl_list_format", "intl_segmenter"] }
+              },
+              "dispatch": {
+                "items": {
+                  "properties": {
+                    "output": {
+                      "not": {
+                        "enum": ["intl_date_time_format", "intl_list_format", "intl_segmenter"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "legacySeeds": {
+      "allOf": [
+        { "$ref": "#/$defs/noHostRef" },
+        { "$ref": "#/$defs/noIntl" },
+        { "properties": { "initial_payload": false } }
+      ]
     }
   }
 }

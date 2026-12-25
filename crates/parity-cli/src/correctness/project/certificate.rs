@@ -47,6 +47,10 @@ fn tag(value: &Json) -> Result<usize, String> {
         "offscreen_canvas",
         "image_bitmap",
         "media_stream",
+        "dom_element",
+        "intl_date_time_format",
+        "intl_list_format",
+        "intl_segmenter",
     ]
     .iter()
     .position(|t| value == *t)
@@ -491,8 +495,12 @@ impl Tables {
     fn rows(rows: &BTreeSet<Row>) -> String {
         rows.iter()
             .map(|(inv, empty, writes)| {
-                let initial = if *empty == 0 { *inv } else { *empty };
-                format!("⟨{inv},{empty},{initial},{writes:?}⟩")
+                let payload = format!("⟨{inv},{empty},{inv},{writes:?}⟩");
+                if *empty == 0 {
+                    payload
+                } else {
+                    format!("⟨{inv},{empty},{empty},{writes:?}⟩,{payload}")
+                }
             })
             .collect::<Vec<_>>()
             .join(",")
@@ -644,7 +652,7 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         proof["guard_digest"] = json!(binding);
         let scope = proof["scope"].as_str().unwrap_or_default();
         proof["scope"] = json!(format!(
-            "{scope} Proposed payloads require the specified initial kind or the recorded empty seed. Input contracts require admitted arguments. Result contracts require every pending assignment, data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior."
+            "{scope} Proposed payloads require the specified initial kind or the recorded empty seed. Input contracts require admitted arguments. Result contracts require every pending assignment, data action or normally completing updater to preserve the declared domain for each admitted previous kind. Guarded cells refer only to the regenerated candidate. Guard insertion and input rejection can change behavior. Destructuring checks are bound by the plan digest but are not proved by these Lean state theorems."
         ));
     }
     if tables.open_sites > 0 || tables.rejected_sites > 0 {

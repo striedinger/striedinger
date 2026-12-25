@@ -3935,7 +3935,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v26");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v28");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -5336,4 +5336,223 @@ fn record_flow_checks_direct_arguments_and_destructured_results() {
     let r = run(dir.path(), &["--application"], 2);
     assert_eq!(checks(&r, "binding_state").len(), 7);
     expect_record_checks(&r, "binding_state", &[0, 1, 2, 3]);
+}
+
+const HOST_FLAGS: &[&str] = &[
+    "--application",
+    "--react-events",
+    "--standard-globals",
+    "--standard-collections",
+    "--browser-globals",
+];
+
+#[test]
+fn state_domains_host_reads_require_exclusive_dispatch() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r#"
+        import {useState} from 'react';
+        export function A(props){
+            const [a,setA]=useState(''), [b,setB]=useState(false), [c,setC]=useState(0);
+            const [d,setD]=useState(null), [e,setE]=useState(null), [f,setF]=useState('');
+            const [g,setG]=useState(''), [h,setH]=useState(''), [i,setI]=useState('');
+            const [j,setJ]=useState(0), [k,setK]=useState(0), [l,setL]=useState(null);
+            const [m,setM]=useState(''), [n,setN]=useState(0), [o,setO]=useState(0);
+            const send=v=>setG(v.currentTarget.value);
+            save(setL);
+            return [<input onChange={v=>setA(v.currentTarget.value)}/>,
+                <input onInput={v=>setB(v.currentTarget.checked)}/>,
+                <video onTimeUpdate={v=>setC(v.currentTarget.currentTime)}/>,
+                <div ref={setD}/>,<div is="x-cell" ref={setE}/>,
+                <input onInput={v=>{save(v);setF(v.currentTarget.value)}}/>,
+                <input onChange={send}/>,<textarea onChange={v=>setH(v.target.value)}/>,
+                <input {...props} onChange={v=>setI(v.currentTarget.value)}/>,
+                <div onScroll={v=>setJ(v.currentTarget.scrollTop)}/>,
+                <select onChange={v=>setK(v.currentTarget.valueAsNumber)}/>,
+                <div onScroll={v=>save(()=>setN(v.currentTarget.scrollTop))}/>,
+                <div onScroll={async v=>{await wait();setO(v.currentTarget.scrollTop)}}/>,
+                <div ref={setL}/>,<input onChange={function handle(v){save(handle);setM(v.currentTarget.value)}}/>];
+        }
+    "#,
+        ),
+    ]);
+    let r = run(dir.path(), HOST_FLAGS, 2);
+    let states = checks(&r, "hook_state");
+    assert_eq!(states.len(), 15);
+    expect_record_checks(&r, "hook_state", &[0, 1, 2, 3, 9]);
+    assert_eq!(states[3]["state"]["invariant"], "dom_element");
+    assert_eq!(states[3]["state"]["transitions"][0]["also_empty"], "null");
+    expect_record_checks(&run(dir.path(), &HOST_FLAGS[..4], 2), "hook_state", &[0, 1]);
+    expect_record_checks(
+        &run(dir.path(), &["--application", "--browser-globals"], 2),
+        "hook_state",
+        &[],
+    );
+}
+
+#[test]
+fn state_domains_observer_callbacks_require_untouched_entries() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+        let a=false,b=false,c=false,d=false,e=false;
+        new IntersectionObserver(items=>{const x=items.at(-1);if(x){const n=x.isIntersecting;a=n}});
+        new IntersectionObserver(items=>{items.push({isIntersecting:0});const x=items.at(-1);if(x){const n=x.isIntersecting;b=n}});
+        new IntersectionObserver(items=>{const x=items.at(0);change(x);const n=x.isIntersecting;c=n});
+        function f(IntersectionObserver){new IntersectionObserver(items=>{const x=items.at(0);const n=x.isIntersecting;d=n})}
+        new IntersectionObserver(function observe(items){save(observe);const x=items.at(0);const n=x.isIntersecting;e=n});
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), HOST_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+    expect_record_checks(&run(dir.path(), &HOST_FLAGS[..4], 2), "binding_state", &[]);
+}
+
+#[test]
+fn state_domains_nullable_seeds_require_all_writers() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+        const hits=new Map(), weak=new WeakMap(), mixed=new Map(), shared=new Map(), aliased=new Map();
+        export const publicCache=new Map();
+        export function read(key,input){
+            let a=hits.get(key); if(!a){a=new Intl.Segmenter();hits.set(key,a)}
+            let b=weak.get(key); if(!b){b=new Intl.ListFormat();weak.set(key,b)}
+            let c=mixed.get(key); if(!c){c=1;mixed.set(key,c)} mixed.set('other',input);
+            let d=shared.get(key); if(!d){d=1;save(shared.set(key,d))}
+            let e=aliased.get(key); if(!e){e=1;aliased.set(key,e)} save(aliased);
+            let f=publicCache.get(key); if(!f){f=1;publicCache.set(key,f)}
+            let g=input?null:1;g=0;g=null;
+            let h=input?1:null;h=input;
+            let i=input?1:null;i='bad';
+            let j=input?1:undefined;j=1;
+        }
+        function fake(Map){const m=new Map();let k=m.get(0);k=1;m.set(0,k)}
+        function custom(key){const wm=new WeakMap();wm.clear();let v=wm.get(key);v=1;wm.set(key,v)}
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), HOST_FLAGS, 2);
+    let states = checks(&r, "binding_state");
+    assert_eq!(states.len(), 12);
+    expect_record_checks(&r, "binding_state", &[0, 1, 6, 9]);
+    assert_eq!(states[0]["state"]["invariant"], "intl_segmenter");
+    assert_eq!(states[1]["state"]["invariant"], "intl_list_format");
+    for i in [0, 1, 6, 9] {
+        assert_eq!(states[i]["state"]["initial_payload"], true);
+        assert_eq!(
+            states[i]["state"]["initial_empty"],
+            if i == 6 { "null" } else { "undefined" }
+        );
+    }
+    expect_record_checks(
+        &run(dir.path(), &HOST_FLAGS[..3], 2),
+        "binding_state",
+        &[6, 9],
+    );
+    expect_record_checks(
+        &run(dir.path(), &["--application", "--standard-collections"], 2),
+        "binding_state",
+        &[6, 9],
+    );
+}
+
+#[test]
+fn state_domains_guard_overlaps_are_isolated_and_reported() {
+    let source = r"
+        import {useState} from 'react';
+        export function screen(input){
+            const [a,setA]=useState(false);
+            const [b]=useState(create({callback:setA}));
+            let c=0;c=input;
+            return [a,b,c];
+        }
+    ";
+    let dir = tree(&[("app/package.json", PINS), ("app/main.ts", source)]);
+    let hints = serde_json::json!({"main.ts":{"sha256":parity_core::sha256(source.as_bytes()),"bindings":{"b":"record"}}});
+    fs::write(dir.path().join("hints.json"), hints.to_string()).unwrap();
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--plan-state-guards",
+        "--state-hints",
+        "hints.json",
+    ];
+    let r = run(dir.path(), &args, 2);
+    let g = &r["state_guards"];
+    assert_eq!(g["sites"], 2, "{}", r["diagnostic"]);
+    assert_eq!(
+        g["conflicts"]["main.js"][0],
+        checks(&r, "hook_state")[0]["span"]
+    );
+    assert_eq!(g["coverage"]["total"], r["coverage"]["sites"]["total"]);
+    assert_eq!(
+        g["coverage"]["unresolved"].as_u64().unwrap() + 2,
+        r["coverage"]["sites"]["unresolved"]
+    );
+}
+
+#[test]
+fn state_domains_guard_flat_arguments_only_and_reject_early_returns() {
+    let source = r"
+        function pair({a}, {b}) {return a+b}
+        function read({a}){return a}
+        function nested({a:{b}}){return b}
+        function fallback({a}={a:1}){return a}
+        function first([a]){return a}
+        export function run(x,y,z){
+            pair(x,y); nested(x); first(x); fallback(z);
+            read(((v)=>{if(v==null)return null;return v})(x));
+            read(((v)=>{if(v==null)throw 0;return v})(x));
+            read(null);
+        }
+    ";
+    let dir = tree(&[("app/main.ts", source)]);
+    let args = [
+        "--application",
+        "--plan-state-guards",
+        "--guard-destructuring",
+    ];
+    let r = run(dir.path(), &args, 1);
+    let g = &r["state_guards"];
+    let states = checks(&r, "call_pattern");
+    assert_eq!(states.len(), 7);
+    assert_eq!(states[4]["status"], "UNSUPPORTED");
+    assert_eq!(states[5]["status"], "MODEL_CHECKED");
+    assert_eq!(states[6]["status"], "VIOLATED");
+    assert_eq!(g["sites"], 0, "{}", r["diagnostic"]);
+    assert_eq!(g["arguments"], 3);
+    assert_eq!(g["coverage"]["by_kind"]["call_pattern"]["verified"], 3);
+    assert_eq!(g["coverage"]["by_kind"]["call_pattern"]["violated"], 1);
+    let base = run(dir.path(), &args[..2], 1);
+    assert_eq!(base["project"], r["project"]);
+    assert_eq!(base["state_guards"]["arguments"], 0);
+}
+
+#[test]
+fn state_domains_guarded_argument_retains_only_its_own_evidence() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function read({id}) {return id}
+        export function f(x,y,z,flag){
+            const a = read(((v)=>{if(v==null)throw 1;return v})(x));
+            const b = read(((v={})=>{if(v==null)throw 1;return v})(y));
+            const c = read(((v)=>{if(v==null)throw 1;return v})({id:z}));
+            return [read(x),read(y),read(z),read(flag?x:y)];
+        }
+    ",
+    )]);
+    let r = run(dir.path(), &["--application"], 2);
+    let calls = checks(&r, "call_pattern");
+    assert_eq!(calls.len(), 7);
+    expect_record_checks(&r, "call_pattern", &[0, 1, 2, 3]);
 }

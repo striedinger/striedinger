@@ -65,13 +65,15 @@ parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
   [--react-events] [--standard-globals] [--standard-collections]
   [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections] [--immutable-data]
   [--framework-startup [--deferred-loaders]] [--require-initialization]
-  [--assume-parameters FILE | --plan-state-guards [--state-hints FILE]]
+  [--assume-parameters FILE | --plan-state-guards [--state-hints FILE] [--guard-destructuring]]
   [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
   [--state-trace FILE]
   [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
 ```
 
-See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v26`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v25 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v26, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v28`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v27 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v28, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
+
+Models v27 and v28 add [nullable initial states](application-contracts.md#track-a-nullable-value-across-cache-hits), DOM elements and separate Intl constructor kinds. The [candidate report](application-contracts.md#recheck-state-and-destructuring-together) now includes `coverage`, `conflicts` and `arguments`. Pass `--guard-destructuring` after optional state hints to also check flat object argument guards. A module with argument edits alone has an empty `sites` array.
 
 Models v25 and v26 retain [own field evidence across calls](application-contracts.md#follow-a-field-through-a-helper). Inspect `state.sources[].rule` for `argument`, `record_return`, `allocation`, `field` and policy-dependent `immutable_data` evidence. A `jsx_host` result with reason `forwarded_host_content` can list possible indirect callers. Check the component resolution verdict separately. Include the semantic model and policy when comparing reports across runs.
 

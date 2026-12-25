@@ -11,6 +11,7 @@ fn span(value: &Json) -> Result<Span, String> {
 
 #[derive(PartialEq, Eq)]
 enum Mode {
+    Destructure,
     Seed,
     Input,
     Setter,
@@ -148,11 +149,18 @@ fn assertion(kind: &str, globals: bool, browser: bool) -> Option<String> {
     ))
 }
 
-pub(super) fn hint_path<'a>(
-    guard_plan: bool,
+pub(super) fn options<'a>(
+    combined: bool,
+    domains: bool,
     rest: &mut &'a [String],
-) -> Result<Option<&'a str>, String> {
-    Ok(if guard_plan && super::take_flag(rest, "--state-hints") {
+) -> Result<Option<(Option<&'a str>, bool)>, String> {
+    if !combined || !super::take_flag(rest, "--plan-state-guards") {
+        return Ok(None);
+    }
+    if domains {
+        return Err("plan state guards separately from parameter assumptions".into());
+    }
+    let hints = if super::take_flag(rest, "--state-hints") {
         let (file, tail) = rest
             .split_first()
             .filter(|(f, _)| !f.is_empty() && !f.starts_with("--"))
@@ -161,10 +169,15 @@ pub(super) fn hint_path<'a>(
         Some(file.as_str())
     } else {
         None
-    })
+    };
+    Ok(Some((
+        hints,
+        super::take_flag(rest, "--guard-destructuring"),
+    )))
 }
 
 pub(super) struct Suggestions {
+    patterns: BTreeMap<String, Vec<(Span, Span)>>,
     digest: Option<String>,
     sites: BTreeMap<String, BTreeMap<Span, Proposal>>,
 }
@@ -179,10 +192,26 @@ pub(super) fn suggestions(
     emitted: &Snapshot,
     project: &parity_core::CompiledProject<'_>,
     path: Option<&str>,
+    guard_calls: bool,
 ) -> Result<Suggestions, String> {
+    let mut patterns = BTreeMap::<String, Vec<(Span, Span)>>::new();
+    if guard_calls {
+        for (key, module) in project.modules() {
+            for check in &module.checks {
+                for range in check.destructuring_inputs() {
+                    let site = check.emitted_span().ok_or("missing call range")?;
+                    patterns
+                        .entry(key.clone())
+                        .or_default()
+                        .push((site.map(|n| n as usize), range.map(|n| n as usize)));
+                }
+            }
+        }
+    }
     let mut sites = BTreeMap::new();
     let Some(path) = path else {
         return Ok(Suggestions {
+            patterns,
             digest: None,
             sites,
         });
@@ -246,6 +275,7 @@ pub(super) fn suggestions(
         sites.insert(key.clone(), targets);
     }
     Ok(Suggestions {
+        patterns,
         digest: Some(sha256(data.as_bytes())),
         sites,
     })
@@ -457,11 +487,48 @@ fn shift([start, end]: Span, changes: &[Edit]) -> Span {
     [start + offset(start), end + offset(end)]
 }
 
+fn independent(changes: &mut Vec<Edit>) -> Vec<Span> {
+    let mut blocked = std::collections::BTreeSet::new();
+    let mut occupied = BTreeMap::new();
+    for edit in changes.iter() {
+        let [start, end] = edit.range;
+        if blocked.contains(&edit.site) {
+            continue;
+        }
+        if edit.mode == Mode::Pair && edit.shared.len() != 1
+            || occupied
+                .range(..end)
+                .next_back()
+                .is_some_and(|(_, right)| *right > start)
+        {
+            blocked.insert(edit.site);
+        } else {
+            occupied.insert(start, end);
+        }
+    }
+    loop {
+        let count = blocked.len();
+        for edit in changes.iter().filter(|e| !e.shared.is_empty()) {
+            if blocked.contains(&edit.site) || edit.shared.iter().any(|(s, _)| blocked.contains(s))
+            {
+                blocked.insert(edit.site);
+                blocked.extend(edit.shared.iter().map(|(s, _)| *s));
+            }
+        }
+        if blocked.len() == count {
+            break;
+        }
+    }
+    changes.retain(|e| !blocked.contains(&e.site));
+    blocked.into_iter().collect()
+}
+
 fn rewrite(
     snapshot: &mut Snapshot,
     modules: &Json,
     policy: &Json,
     suggestions: &Suggestions,
+    conflicts: &mut BTreeMap<String, Vec<Span>>,
 ) -> Result<BTreeMap<String, Vec<Edit>>, String> {
     let mut plan = BTreeMap::new();
     let mut remaining = 4096_usize;
@@ -471,6 +538,21 @@ fn rewrite(
             continue;
         };
         let mut changes = vec![];
+        for &(site, range) in suggestions.patterns.get(path).into_iter().flatten() {
+            remaining = remaining.checked_sub(1).ok_or("guard limit exceeded")?;
+            let prefix =
+                r#"((v)=>{if(v==null)throw "Parity expected a non-nullish argument";return v})(("#;
+            changes.push(Edit {
+                site,
+                range,
+                write: range,
+                shared: vec![],
+                mode: Mode::Destructure,
+                kind: "non_nullish".into(),
+                prefix: prefix.into(),
+                suffix: "))".into(),
+            });
+        }
         for check in module["checks"].as_array().ok_or("missing checks")? {
             if check.get("state").is_none() {
                 continue;
@@ -489,7 +571,7 @@ fn rewrite(
         if changes.is_empty() {
             continue;
         }
-        changes.sort_unstable_by_key(|e| e.range);
+        changes.sort_by_key(|e| e.range);
         changes.dedup_by(|next, first| {
             if !matches!(first.mode, Mode::Receiver | Mode::Pair)
                 || next.mode != first.mode
@@ -501,10 +583,11 @@ fn rewrite(
             first.shared.push((next.site, next.write));
             true
         });
-        if changes
-            .iter()
-            .any(|e| e.mode == Mode::Pair && e.shared.len() != 1)
-        {
+        let excluded = independent(&mut changes);
+        if !excluded.is_empty() {
+            conflicts.insert(path.clone(), excluded);
+        }
+        if changes.is_empty() {
             continue;
         }
         let candidate = apply(text, &changes)?;
@@ -589,7 +672,71 @@ fn conditions(pos: Span, c: &Json, next: &Json, prior: &[Json], changes: &[Edit]
     evidence
 }
 
+fn checked_arguments(a: &Json, b: &Json, changes: &[Edit]) -> Result<bool, String> {
+    let site = span(&a["span"])?;
+    for edit in changes
+        .iter()
+        .filter(|e| e.mode == Mode::Destructure && e.site == site)
+    {
+        let start = shift(edit.range, changes)[0] + "((v)=>{if(".len();
+        if a["status"] != "UNSUPPORTED"
+            || b["status"] != "MODEL_CHECKED"
+            || b["reason"] != "guarded_destructuring"
+            || !b["guards"]
+                .as_array()
+                .is_some_and(|guards| guards.contains(&json!([start, start + "v==null".len()])))
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn inventory(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<(), String> {
+    let before = original["checks"]
+        .as_array()
+        .ok_or("missing original checks")?;
+    let after = candidate["checks"]
+        .as_array()
+        .ok_or("missing candidate checks")?;
+    if before.len() != after.len() {
+        return Err("guard changed check inventory".into());
+    }
+    for (index, (a, b)) in before.iter().zip(after).enumerate() {
+        let mapped = if a["span"].is_null() {
+            Json::Null
+        } else {
+            let range = span(&a["span"])?;
+            let mut mapped = shift(range, changes);
+            for e in changes {
+                if e.range[0] == range[0] && range[1] <= e.range[1] {
+                    mapped[0] += e.prefix.len();
+                }
+                if e.range[1] == range[1] && e.range[0] <= range[0] {
+                    mapped[1] -= e.suffix.len();
+                }
+            }
+            json!(mapped)
+        };
+        if a["kind"] != b["kind"]
+            || mapped != b["span"]
+            || a["kind"] == "call_pattern"
+                && a["span"].is_array()
+                && !checked_arguments(a, b, changes)?
+            || a["status"] != "UNSUPPORTED" && a["status"] != b["status"]
+            || b["status"] == "VIOLATED" && a["status"] != "VIOLATED"
+        {
+            return Err(format!(
+                "guard changed check {index} {} {} expected {mapped} got {} {} -> {}",
+                a["kind"], a["span"], b["span"], a["status"], b["status"]
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn validate(original: &Json, candidate: &Json, changes: &[Edit]) -> Result<Vec<Json>, String> {
+    inventory(original, candidate, changes)?;
     let before = states(original)?;
     let after = states(candidate)?;
     if before.len() != after.len() {
@@ -685,6 +832,7 @@ pub(super) fn plan(
     report: &mut Json,
     options: compiled::Options,
     suggestions: &Suggestions,
+    catalog: Option<&std::path::Path>,
     runtime: ApplicationLinks<'_>,
 ) -> Result<(), String> {
     let status = report["status"].take();
@@ -694,7 +842,14 @@ pub(super) fn plan(
         json!("INCONCLUSIVE")
     };
     let original = &report["project"]["modules"];
-    let changes = rewrite(&mut emitted, original, &report["policy"], suggestions)?;
+    let mut conflicts = BTreeMap::new();
+    let changes = rewrite(
+        &mut emitted,
+        original,
+        &report["policy"],
+        suggestions,
+        &mut conflicts,
+    )?;
     let project = compiled::inspect(
         tree,
         &emitted,
@@ -702,9 +857,17 @@ pub(super) fn plan(
         Some(options),
         runtime,
     )?;
+    let project = if let Some(root) = catalog {
+        super::catalog::resolve(root, project, tree, report.get("packages").is_some())?
+    } else {
+        project
+    };
+    let mut summary = json!({});
+    compiled::summarize_sites(&project, &mut summary);
     let mut modules = BTreeMap::new();
     let mut count = 0;
     let mut total = 0;
+    let mut arguments = 0;
     for (path, m) in project.modules() {
         let edits = changes.get(path).map_or(&[][..], Vec::as_slice);
         let before = &original[path];
@@ -726,6 +889,10 @@ pub(super) fn plan(
             );
             let edit = evidence.last_mut().ok_or("missing guard edit")?;
             match e.mode {
+                Mode::Destructure => {
+                    arguments += 1;
+                    edit["mode"] = json!("destructure");
+                }
                 Mode::Seed => edit["mode"] = json!("initializer"),
                 Mode::Setter => edit["mode"] = json!("setter"),
                 Mode::Receiver | Mode::Pair => {
@@ -747,8 +914,8 @@ pub(super) fn plan(
     {
         return Err("guarded module inventory changed".into());
     }
-    report["state_guards"] = json!({"scope":"GUARDED_CANDIDATE_ONLY","candidate_sha256":identity(&emitted),"sites":count,"writes":total,"modules":modules,
-        "effect":"Input and assignment guards may reject valid values or updaters. Pair guards check both values before either write. Brand checks may allocate, throw, run species constructors and attach Promise handlers that change rejection handling. Structured array and record assignments copy their payload and can change identity, prototypes and iteration. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. Receiver guards require an array and materialize a fresh copy. They can change iteration, holes, allocation and error behavior. No equivalence or original-site credit."});
+    report["state_guards"] = json!({"scope":"GUARDED_CANDIDATE_ONLY","coverage":summary["coverage"],"conflicts":conflicts,"candidate_sha256":identity(&emitted),"sites":count,"writes":total-arguments,"arguments":arguments,"modules":modules,
+        "effect":"Argument checks reject null, undefined and document.all before later arguments and can change effects and exceptions. Input and assignment guards may reject valid values or updaters. Pair guards check both values before either write. Brand checks may allocate, throw, run species constructors and attach Promise handlers that change rejection handling. Structured array and record assignments copy their payload and can change identity, prototypes and iteration. Setter adapters check data or updater results, may throw on resets, change callback identity and timing, and shallow-copy structured payloads. Receiver guards require an array and materialize a fresh copy. They can change iteration, holes, allocation and error behavior. No equivalence or original-site credit."});
     if let Some(digest) = &suggestions.digest {
         let effect = &mut report["state_guards"]["effect"];
         *effect = json!(format!(

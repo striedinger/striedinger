@@ -4,6 +4,8 @@ import { relative, resolve } from "node:path";
 import {
   isArrayBindingPattern,
   isBindingElement,
+  isBinaryExpression,
+  SyntaxKind,
   isIdentifier,
   isParameterDeclaration,
   isPropertyAccessExpression,
@@ -61,20 +63,61 @@ function payload(checker: Readonly<Checker>, value: Type): string | undefined {
 }
 
 function bindings(file: Node) {
+  const pending = new Set<Identifier>();
+  const writes: { readonly target: Identifier; readonly value: Node }[] = [];
   const names: Identifier[] = [];
   function visit(node: Node) {
     if (isVariableDeclaration(node)) {
-      if (isIdentifier(node.name) && node.parent.flags & NodeFlags.Let) names.push(node.name);
+      if (isIdentifier(node.name) && node.parent.flags & NodeFlags.Let) {
+        names.push(node.name);
+        if (!node.type && !node.initializer) pending.add(node.name);
+      }
       if (isArrayBindingPattern(node.name)) {
         const first = node.name.elements[0];
         if (first && isBindingElement(first) && first.name && isIdentifier(first.name))
           names.push(first.name);
       }
     }
+    if (
+      isBinaryExpression(node) &&
+      node.operatorToken.kind === SyntaxKind.EqualsToken &&
+      isIdentifier(node.left)
+    )
+      writes.push({ target: node.left, value: node.right });
     node.forEachChild(visit);
   }
   visit(file);
-  return names;
+  return { names, pending, writes };
+}
+
+function assignments(
+  checker: Readonly<Checker>,
+  {
+    pending,
+    writes,
+  }: {
+    readonly pending: ReadonlySet<Identifier>;
+    readonly writes: readonly { readonly target: Identifier; readonly value: Node }[];
+  },
+) {
+  const result = new Map<Identifier, string | undefined>();
+  if (pending.size === 0 || writes.length === 0) return result;
+  const declarations = [...pending];
+  const symbols = checker.getSymbolAtLocation([...declarations, ...writes.map((w) => w.target)]);
+  const owners = new Map<number, Identifier>();
+  for (const [i, id] of declarations.entries()) {
+    const symbol = symbols[i];
+    if (symbol) owners.set(symbol.id, id);
+  }
+  const types = checker.getTypeAtLocation(writes.map((w) => w.value));
+  for (const [i, type] of types.entries()) {
+    const symbol = symbols[i + declarations.length];
+    const id = symbol && owners.get(symbol.id);
+    if (!id) continue;
+    const kind = type && domain(checker, type);
+    result.set(id, result.has(id) && result.get(id) !== kind ? undefined : kind);
+  }
+  return result;
 }
 
 function parameterNames(file: Node) {
@@ -178,13 +221,15 @@ function hints(root: string, inputs: boolean) {
           });
         continue;
       }
-      const ids = bindings(file);
+      const info = bindings(file);
+      const ids = info.names;
+      const inferred = assignments(project.checker, info);
       if (ids.length === 0) continue;
       const types = project.checker.getTypeAtLocation(ids);
       const proposals = new Map<string, string | undefined>();
       for (const [i, id] of ids.entries()) {
         const type = types[i];
-        const kind = type && payload(project.checker, type);
+        const kind = (type && payload(project.checker, type)) ?? inferred.get(id);
         proposals.set(
           id.text,
           proposals.has(id.text) && proposals.get(id.text) !== kind ? undefined : kind,

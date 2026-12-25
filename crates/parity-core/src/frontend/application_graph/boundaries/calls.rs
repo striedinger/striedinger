@@ -64,6 +64,7 @@ struct Call {
     jsx: bool,
     target: Target,
     args: Option<Vec<Data>>,
+    argument_spans: Vec<[u32; 2]>,
 }
 
 enum Target {
@@ -131,12 +132,13 @@ impl Call {
             return Some(Self {
                 span,
                 jsx: true,
+                argument_spans: vec![],
                 target,
                 args,
             });
         }
         let slot = read(sem.scoping(), &call.callee)?;
-        let args = if call.arguments.len() <= 16 {
+        let args: Option<Vec<_>> = if call.arguments.len() <= 16 {
             call.arguments
                 .iter()
                 .map(|arg| Some(Data::input(sem, arg.as_expression()?, 0, flow)))
@@ -147,6 +149,11 @@ impl Call {
         Some(Self {
             span,
             jsx: false,
+            argument_spans: if flow && args.is_some() {
+                call.arguments.iter().map(|a| bytes(a.span())).collect()
+            } else {
+                vec![]
+            },
             target: Target::Slot(slot),
             args,
         })
@@ -415,19 +422,18 @@ impl Bindings {
                         _ => (),
                     }
                 }
-                AstKind::CallExpression(c) => {
-                    if let Some(site) = Call::lower(sem, c, self.profile.is_some()) {
-                        if self.profile.is_some() {
-                            self.effects.call(sem, c, &site);
-                            if site.jsx
-                                && matches!(site.target, Target::Slot(_))
-                                && site.plain_config()
-                            {
-                                self.prop_values(sem, c);
-                            }
+                AstKind::CallExpression(c)
+                    if let Some(site) = Call::lower(sem, c, self.profile.is_some()) =>
+                {
+                    if self.profile.is_some() {
+                        self.effects.call(sem, c, &site);
+                        self.host_inputs(sem, c, &site);
+                        if site.jsx && matches!(site.target, Target::Slot(_)) && site.plain_config()
+                        {
+                            self.prop_values(sem, c);
                         }
-                        self.calls.push(site);
                     }
+                    self.calls.push(site);
                 }
                 _ => (),
             }
@@ -730,7 +736,15 @@ impl Sites {
             Some(args) if site.jsx && !matches!(args[0], Data::Object(_) | Data::SpreadProps) => {
                 unknown("unknown_component_config")
             }
-            Some(args) => signature.check(kind, args),
+            Some(args) => {
+                let mut check = signature.check(kind, args);
+                if !site.jsx && check.reason == "unestablished_input_shape" {
+                    check.guard_inputs = signature
+                        .guard_inputs(args, &site.argument_spans)
+                        .unwrap_or_default();
+                }
+                check
+            }
         };
         result.returns = trace;
         result.sources = sources;
@@ -754,6 +768,14 @@ impl Sites {
         state.refine(|query, prior, trace| {
             self.evaluate_kind(path, query, prior, index, budget, trace)
         })?;
+        if check.kind == "binding_state" {
+            let cache = state
+                .symbol
+                .and_then(|slot| self.modules[path].cache_sources(path, slot));
+            state.resolve_seed(cache, |q, trace| {
+                self.evaluate_kind(path, q, "unknown", index, budget, trace)
+            })?;
+        }
         *check = if check.kind == "hook_state" {
             let prior = if state.initial_empty.is_some() {
                 "unknown"

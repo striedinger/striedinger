@@ -19,6 +19,12 @@ impl Evaluation<'_> {
         } else {
             (path, slot)
         };
+        if key == "isIntersecting" {
+            let kind = self.observer_field(owner, id)?;
+            if kind != UNKNOWN {
+                return Ok(kind);
+            }
+        }
         let defs = &self.sites.modules[owner].defs;
         if !key.is_empty()
             && key != "[]"

@@ -22,6 +22,10 @@ pub(super) struct State {
     #[serde(skip)]
     seed: Option<Query>,
     #[serde(skip)]
+    conditional_seed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initial_payload: Option<bool>,
+    #[serde(skip)]
     binding: Option<[u32; 2]>,
     #[serde(skip)]
     input: Option<[u32; 2]>,
@@ -291,6 +295,13 @@ impl State {
         let initial_empty = matches!(ty, "null" | "undefined").then_some(ty);
         Some(Self {
             seed,
+            conditional_seed: expr.is_some_and(|e| {
+                matches!(
+                    e.without_parentheses(),
+                    Expression::ConditionalExpression(_)
+                )
+            }),
+            initial_payload: None,
             binding: None,
             input: expr.map(|e| super::calls::bytes(e.span())),
             shadowed: false,
@@ -395,6 +406,60 @@ impl State {
             }
         }
         Ok(self.seed.is_none())
+    }
+
+    pub(super) fn resolve_seed(
+        &mut self,
+        cache: Option<Vec<Source>>,
+        mut eval: impl FnMut(&Query, &mut Vec<Source>) -> Result<&'static str, String>,
+    ) -> Result<(), String> {
+        let Some(seed) = &self.seed else {
+            return Ok(());
+        };
+        let mut sources = vec![];
+        let (payload, empty) = if self.conditional_seed
+            && let Some([a, b]) = seed.alternatives()
+        {
+            let first = eval(&a, &mut sources)?;
+            let second = eval(&b, &mut sources)?;
+            if matches!(first, "null" | "undefined") {
+                (second, first)
+            } else {
+                (first, second)
+            }
+        } else if let Some(evidence) = cache {
+            sources = evidence;
+            let Some(payload) = self
+                .transitions
+                .iter()
+                .map(|t| t.output)
+                .find(|k| *k != "undefined")
+            else {
+                return Ok(());
+            };
+            (payload, "undefined")
+        } else {
+            return Ok(());
+        };
+        if matches!(payload, "unknown" | "null" | "undefined" | "function")
+            || !matches!(empty, "null" | "undefined")
+            || self.transitions.iter().any(|t| {
+                !matches!(t.operation, "=" | "dispatch") || t.output != payload && t.output != empty
+            })
+            || self.sources.len() + sources.len() > 64
+        {
+            return Ok(());
+        }
+        for source in sources {
+            if !self.sources.contains(&source) {
+                self.sources.push(source);
+            }
+        }
+        self.seed = None;
+        self.initial_empty = Some(empty);
+        self.initial_payload = Some(true);
+        self.invariant = payload;
+        Ok(())
     }
 
     pub(super) fn link(
@@ -582,6 +647,16 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
         model.binding = Some(super::calls::bytes(value.span));
         model.symbol = stable(sem.scoping(), value);
     }
+    setter_transitions(sem, id, &mut model)?;
+    Some(model)
+}
+
+fn setter_transitions(
+    sem: &Semantic<'_>,
+    id: &oxc_ast::ast::BindingIdentifier<'_>,
+    model: &mut State,
+) -> Option<()> {
+    let nodes = sem.nodes();
     for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
         let span = nodes.kind(reference.node_id()).span();
         let mut query = None;
@@ -624,6 +699,9 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
             }
             _ => None,
         };
+        if operation == "escape" && model.initial_empty == Some("null") {
+            query = Some(Query::nullable_ref(super::calls::bytes(span)));
+        }
         model.record(span, operation, input, value, query);
         if shadowed(sem, reference.node_id()) {
             model.transitions.last_mut()?.shadowed_guard = Some(true);
@@ -640,7 +718,7 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
             };
         }
     }
-    Some(model)
+    Some(())
 }
 
 pub(super) fn hook(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Check {

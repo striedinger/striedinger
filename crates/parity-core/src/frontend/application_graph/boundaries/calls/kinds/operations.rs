@@ -32,6 +32,18 @@ pub(super) fn typed_array(name: &str) -> bool {
 }
 
 pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<Term> {
+    if let Expression::StaticMemberExpression(m) = n.callee.without_parentheses()
+        && !m.optional
+        && unbound(sem, &m.object) == Some("Intl")
+    {
+        let kind = match m.property.name.as_str() {
+            "DateTimeFormat" => "intl_date_time_format",
+            "ListFormat" => "intl_list_format",
+            "Segmenter" => "intl_segmenter",
+            _ => return None,
+        };
+        return Some(Term::Global(bytes(n.span), kind));
+    }
     let kind = match unbound(sem, &n.callee)? {
         "Set" => "set",
         "Map" => "map",
