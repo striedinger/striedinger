@@ -63,7 +63,10 @@ function createRedisStream() {
         return [entry.id, entry.fields];
       });
   }
-  return function respond(_url: unknown, init?: { readonly body?: unknown }) {
+  return function respond(url: unknown, init?: { readonly body?: unknown }) {
+    if (url !== "https://redis.example/pipeline") {
+      return Promise.reject(new TypeError("fetch failed"));
+    }
     const commands: unknown = JSON.parse(String(init?.body));
     if (!Array.isArray(commands)) throw new TypeError("Expected commands");
     return Promise.resolve(
@@ -79,8 +82,10 @@ function createRedisStream() {
 describe("shared canvas", function describeSharedCanvas() {
   beforeEach(function useRedisStream() {
     isRateLimited.mockResolvedValue(false);
-    vi.stubEnv("KV_REST_API_URL", "https://redis.example");
-    vi.stubEnv("KV_REST_API_TOKEN", "token");
+    vi.stubEnv("KV_REST_API_URL", "https://archived-redis.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "archived-token");
+    vi.stubEnv("UPSTASH_KV_REST_API_URL", "https://redis.example");
+    vi.stubEnv("UPSTASH_KV_REST_API_TOKEN", "token");
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(createRedisStream()));
   });
 
