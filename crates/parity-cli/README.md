@@ -26,6 +26,8 @@ For an unknown primitive write or an escaped React setter, add [`--plan-state-gu
 
 When a check depends on a parameter, [compare the original with a runtime-guarded candidate](docs/application-contracts.md#recheck-a-candidate-with-runtime-input-guards). Pass `--assume-parameters FILE --plan-input-guards` to recheck the edited JavaScript without the proposed parameter assumptions. Rejecting inputs can change behavior. The candidate has its own results and leaves the app untouched.
 
+For a client module with helpers, JSX and data exports, see [how to read a mixed result](docs/application-contracts.md#read-a-client-module-with-mixed-exports). Under the pinned client host contract, `--framework-startup --require-initialization` checks the dependency graph before isolating scalar helpers. A checked data binding guarantees normal initialization only. Compare `coverage.files`, `coverage.initialization.closure` and `coverage.sites` separately.
+
 To [check module startup](docs/application-contracts.md#check-startup-across-imports), add `--require-initialization`. Inspect `coverage.initialization.local` for individual modules and `coverage.initialization.closure` for complete static dependency chains. Append `--emit-lean /tmp/app.lean` with an unused path to certify accepted state and dependency tables. Replay with `--check-lean /tmp/app.lean`. An artifact can cover part of a failing report. Always inspect the overall verdict.
 
 If an external import blocks startup, [check its installed ESM entry and factory calls](docs/application-contracts.md#check-a-package-entry-without-executing-it) with `--dependency DIR`. The report includes source hashes, the checked exports and any startup work that remains unsupported.

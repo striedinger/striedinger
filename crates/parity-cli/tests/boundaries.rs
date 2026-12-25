@@ -3935,7 +3935,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v28");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v30");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -5555,4 +5555,449 @@ fn state_domains_guarded_argument_retains_only_its_own_evidence() {
     let calls = checks(&r, "call_pattern");
     assert_eq!(calls.len(), 7);
     expect_record_checks(&r, "call_pattern", &[0, 1, 2, 3]);
+}
+
+const FRAMEWORK: &[&str] = &[
+    "--application",
+    "--standard-globals",
+    "--standard-collections",
+    "--browser-globals",
+    "--closed-jsx",
+    "--closed-collections",
+    "--immutable-data",
+    "--framework-startup",
+    "--require-initialization",
+];
+
+fn framework_tree() -> TempDir {
+    tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/view.tsx",
+            r#""use client"; import {useId} from "react";export function View(){return <><span>{useId()}</span></>}export function flip(x){return !x}export const palette=["red","blue"]"#,
+        ),
+        (
+            "app/unsafe.ts",
+            r#"import {useId} from "react";export function id(){return useId()}export function wrap(){return id()}"#,
+        ),
+        (
+            "app/shadow.ts",
+            r#"import {useId as Infinity} from "react";export function f(){return Infinity}"#,
+        ),
+        ("app/effect.ts", "throw 1;export const v=1"),
+        (
+            "app/blocked.ts",
+            r#""use client";import "./effect";export function f(){return 1}"#,
+        ),
+        (
+            "app/cycle.ts",
+            r#""use client";import "./cycle";export function f(){return 1}"#,
+        ),
+        (
+            "app/conflict.ts",
+            r#""use client";"use server";export function f(){return 1}"#,
+        ),
+        (
+            "app/server.ts",
+            r#""use server";export function f(){return 1}"#,
+        ),
+        (
+            "app/escape.ts",
+            r#""use\x20client";export function f(){return 1}"#,
+        ),
+        (
+            "app/duplicate.ts",
+            r#""use client";"use client";export function f(){return 1}"#,
+        ),
+        (
+            "app/alias.ts",
+            r#"import {jsx,Fragment} from "react/jsx-runtime";export function f(){return jsx('span',{})}export const bad=Fragment;"#,
+        ),
+        (
+            "app/arity.ts",
+            r#"import {jsx} from "react/jsx-runtime";export function f(){return jsx('span')}"#,
+        ),
+        (
+            "app/named.ts",
+            r#"import {jsx} from "react/jsx-runtime";export function f(){return jsx('span',{})}export function g(){return jsx}"#,
+        ),
+    ])
+}
+
+#[test]
+fn framework_slices_scalar_exports_only_after_static_closure() {
+    let dir = framework_tree();
+    let r = run(dir.path(), FRAMEWORK, 2);
+    let boot = |p: &str| &r["project"]["modules"][format!("{p}.js")]["initialization"];
+    assert_eq!(boot("view")["closure"], "MODEL_CHECKED");
+    assert!(boot("view")["client_directive"].is_array());
+    for p in [
+        "blocked",
+        "cycle",
+        "conflict",
+        "server",
+        "escape",
+        "duplicate",
+        "alias",
+        "arity",
+        "named",
+    ] {
+        assert_eq!(boot(p)["closure"], "UNSUPPORTED", "{p}");
+    }
+    let file = |p: &str| {
+        r["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["path"] == p)
+            .unwrap()
+    };
+    let entry = |p: &str, n: &str| {
+        file(p)["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == n)
+            .unwrap()
+    };
+    assert_eq!(entry("view.tsx", "flip")["status"], "SOLVER_VERIFIED");
+    assert_eq!(entry("view.tsx", "View")["status"], "UNSUPPORTED");
+    assert_eq!(entry("view.tsx", "palette")["status"], "MODEL_CHECKED");
+    assert!(entry("view.tsx", "palette")["initialized_data"].is_number());
+    for (p, n) in [
+        ("unsafe.ts", "id"),
+        ("unsafe.ts", "wrap"),
+        ("shadow.ts", "f"),
+    ] {
+        assert_eq!(entry(p, n)["status"], "UNSUPPORTED");
+    }
+    assert!(file("blocked.ts")["entries"].is_null());
+    let base = run(dir.path(), &["--application"], 2);
+    let view = base["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "view.tsx")
+        .unwrap();
+    assert!(view["entries"].is_null());
+}
+
+#[test]
+fn data_exports_are_conditional_and_never_certify_callable_values() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/data.ts",
+            r#""use client"; export const items=[{f(){throw 1}}]; export const title="ok";export function flip(x){return !x}"#,
+        ),
+    ]);
+    let r = run(dir.path(), FRAMEWORK, 0);
+    assert_eq!(r["phases"]["exports"], "MODEL_CHECKED");
+    assert_eq!(r["files"][0]["coverage"]["verified"], 3);
+    for flag in ["--finite", "--spec"] {
+        let mut args = FRAMEWORK.to_vec();
+        args.push(flag);
+        if flag == "--spec" {
+            fs::write(
+                dir.path().join("spec.ts"),
+                "export function ensures_items(x){return true}",
+            )
+            .unwrap();
+            args.push("spec.ts");
+        }
+        let gated = run(dir.path(), &args, if flag == "--finite" { 1 } else { 2 });
+        assert!(
+            !gated["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["status"] == "MODEL_CHECKED")
+        );
+    }
+    fs::write(dir.path().join("app/data.ts"),r#""use client";function id(v){return v}export const fail=id(()=>{throw 1});export const own=function(){throw 1};export const alias=own"#).unwrap();
+    let callable = run(dir.path(), FRAMEWORK, 2);
+    assert_eq!(callable["files"][0]["coverage"]["verified"], 0);
+}
+
+fn startup_tree() -> TempDir {
+    tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/table.ts",
+            r#"const text="a:0,b:1"; export const table=new Map(text.split(",").map(function parse(row){const [k="",v=""]=row.split(":");return [k,v]}))"#,
+        ),
+        (
+            "app/pairs.ts",
+            r#"export const byCategory=Object.fromEntries([["one","a b"],["two","c"]].flatMap(function expand([name,list]){return list.split(" ").map(function make(key){return [key,name]})}))"#,
+        ),
+        (
+            "app/data.ts",
+            r#"export const entries=["a","b"]; export const fields={a:1,b:2}; export function keys(o){return Object.keys(o).filter(function own(k){return has(o,k)})} function has(o,k){return Object.hasOwn(o,k)}"#,
+        ),
+        (
+            "app/barrel.ts",
+            r#"export {entries as rows,fields,keys} from "./data";"#,
+        ),
+        (
+            "app/slice.ts",
+            r#"import {rows,keys,fields} from "./barrel";export const selected=keys(fields);export const options=[...rows.slice(1)].join("|")"#,
+        ),
+        (
+            "app/math.ts",
+            "const n=4; function scale(a,b){return {y:Math.cos(a*Math.PI/n)*b}} export const list=[scale(1,2),scale(3,4)];",
+        ),
+        (
+            "app/encoding.ts",
+            r#"export const items=[new TextDecoder("utf-8",{fatal:true}),new Set("a b"),new Date(2022,1,1).getTime(),new Int16Array(4).fill(-1),new FinalizationRegistry(function release(){throw 1})]"#,
+        ),
+        (
+            "app/throw.ts",
+            "export const x=[1].map(function bad(v){throw v})",
+        ),
+        (
+            "app/await.ts",
+            "export const x=[1].map(async function bad(v){return v})",
+        ),
+        (
+            "app/iterate.ts",
+            "const a={[Symbol.iterator](){throw 1}};export const x=[...a]",
+        ),
+        (
+            "app/coerce.ts",
+            "const a={valueOf(){throw 1}};export const x=Math.cos(a)",
+        ),
+        (
+            "app/key.ts",
+            "export const x=Object.fromEntries([[{toString(){throw 1}},1]])",
+        ),
+        (
+            "app/cycle.ts",
+            "function f(a,b){return f(a,b)}export const x=f(1,2)",
+        ),
+        (
+            "app/tdz.ts",
+            "function f(a,b){return a+b+c}export const x=f(1,2);const c=3",
+        ),
+        (
+            "app/reenter.ts",
+            "function f(a,b){const n=f(a,b);return n}export const x=f(1,2)",
+        ),
+        (
+            "app/shadow.ts",
+            "const Math={cos(){throw 1}}; export const n=Math.cos(1)",
+        ),
+        (
+            "app/default.ts",
+            "function f(a,b=bad()){return a}export const n=f(1)",
+        ),
+        (
+            "app/getter.ts",
+            "const obj={get x(){throw 1}};export const keys=Object.values(obj)",
+        ),
+        ("app/index.ts", "export const x=new Float32Array([-1n])"),
+        ("app/size.ts", "export const x=new Float32Array(1e12)"),
+        (
+            "app/labels.ts",
+            r#"export const x=new TextDecoder("utf-8",{get fatal(){throw 1}})"#,
+        ),
+        (
+            "app/sparse.ts",
+            "export const x=new Map([1].map(function invalid(a){return [a,,]}))",
+        ),
+        (
+            "app/invalid.ts",
+            "export const x=new Map([1].map(function invalid(a){return a}))",
+        ),
+        (
+            "app/caller.ts",
+            r#"import {keys} from "./data"; export const xs=keys(null)"#,
+        ),
+    ])
+}
+
+#[test]
+fn startup_abstract_execution_checks_each_argument_and_user_callback() {
+    let dir = startup_tree();
+    let r = run(dir.path(), FRAMEWORK, 2);
+    let modules = r["project"]["modules"].as_object().unwrap();
+    for (p, m) in modules {
+        let positive = matches!(
+            p.as_str(),
+            "data.js"
+                | "barrel.js"
+                | "table.js"
+                | "pairs.js"
+                | "slice.js"
+                | "math.js"
+                | "encoding.js"
+        );
+        assert_eq!(
+            m["initialization"]["closure"] == "MODEL_CHECKED",
+            positive,
+            "{p}: {}",
+            m["initialization"]
+        );
+    }
+    let slice = &modules["slice.js"]["initialization"];
+    assert_eq!(slice["imported_calls"][0][1], "data.js");
+    assert_eq!(slice["imported_data"][0][1], "data.js");
+    assert_eq!(
+        modules["math.js"]["initialization"]["eager_calls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let strict = run(
+        dir.path(),
+        &["--application", "--require-initialization"],
+        2,
+    );
+    for p in ["slice", "math", "table", "encoding", "pairs"] {
+        assert_eq!(
+            strict["project"]["modules"][format!("{p}.js")]["initialization"]["closure"],
+            "UNSUPPORTED"
+        );
+    }
+}
+
+#[test]
+fn jsx_spread_content_checks_both_arms_and_all_aliases() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/literal.tsx",
+            "export function V(p){const attr={title:p};return <><div {...attr}/><input {...(p?{disabled:true}:{})}/><div {...attr} children={1}/></>}",
+        ),
+        (
+            "app/hidden.tsx",
+            "export function V(p){return <input {...(p?{children:1}:{})}/>;}",
+        ),
+        (
+            "app/alias.tsx",
+            "export function V(p){const attr={title:p};change(attr);return <img {...attr}/>;}",
+        ),
+        (
+            "app/raw.tsx",
+            "export function V(p){const attr={dangerouslySetInnerHTML:p};return <div {...attr}/>;}",
+        ),
+        (
+            "app/computed.tsx",
+            "export function V(p){const attr={[p]:1};return <div {...attr}/>;}",
+        ),
+        (
+            "app/getter.tsx",
+            "export function V(p){const attr={get key(){throw 1}};return <div {...attr}/>;}",
+        ),
+        (
+            "app/public.tsx",
+            "export const props={title:'x'};export function V(){return <input {...props}/>;}",
+        ),
+        (
+            "app/closed.tsx",
+            "function Box(input){return <span {...input}/>}; export {Box}; export function V(){return <Box/>}",
+        ),
+        (
+            "app/escaped.tsx",
+            "function Box(input){return <span {...input}/>}; export {Box};export function V(){unknown(Box);return <Box/>}",
+        ),
+    ]);
+    let r = run(dir.path(), FRAMEWORK, 2);
+    let mut covered = 0;
+    for (path, m) in r["project"]["modules"].as_object().unwrap() {
+        let mut count = 0;
+        for c in m["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["kind"] == "jsx_host")
+        {
+            count += 1;
+            if path == "literal.js" || path == "closed.js" {
+                assert_eq!(c["status"], "MODEL_CHECKED", "{path}");
+                covered += 1;
+            } else {
+                assert_eq!(c["status"], "UNSUPPORTED", "{path}");
+            }
+        }
+        assert!(count > 0, "{path}");
+    }
+    assert_eq!(covered, 4);
+}
+
+#[test]
+fn data_fast_path_requires_a_complete_oxc_export_inventory() {
+    let table = format!("export const big=[{}];", "2,".repeat(1200));
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/table.ts", &table),
+        (
+            "app/default.ts",
+            &format!("{table} export default function (){{ throw 1 }}"),
+        ),
+        (
+            "app/alias.ts",
+            &format!("{table} function bad(){{ throw 1 }} export {{bad as also}}"),
+        ),
+        ("app/barrel.ts", &format!("{table} export * from './alias'")),
+        (
+            "app/callable.ts",
+            &format!("{table} export const f=()=>{{throw 1}}"),
+        ),
+    ]);
+    let r = run(dir.path(), FRAMEWORK, 2);
+    assert_eq!(r["coverage"]["files"]["verified"], 1);
+    for row in r["files"].as_array().unwrap() {
+        assert_eq!(
+            row["status"] == "MODEL_CHECKED",
+            row["path"] == "table.ts",
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn framework_peer_requires_a_compatible_workspace_manifest() {
+    let dir = tree(&[
+        (
+            "app/package.json",
+            r#"{"name":"app","dependencies":{"react":"19.3.1","ui":"workspace:*"}}"#,
+        ),
+        (
+            "app/page.tsx",
+            "import {Badge} from 'ui'; export function Page(){return <Badge/>}",
+        ),
+        (
+            "packages/ui/package.json",
+            r#"{"name":"ui","exports":{".":"./badge.tsx"},"peerDependencies":{"react":"^19.0.0"}}"#,
+        ),
+        (
+            "packages/ui/badge.tsx",
+            "import {useId} from 'react'; export function Badge(){return <span id={useId()}/>}",
+        ),
+    ]);
+    let args = [
+        "--application",
+        "--packages",
+        "packages",
+        "--framework-startup",
+        "--require-initialization",
+    ];
+    let closure = || {
+        run(dir.path(), &args, 2)["project"]["modules"]["page.js"]["initialization"]["closure"]
+            .clone()
+    };
+    assert_eq!(closure(), "MODEL_CHECKED");
+    for fields in [
+        r#""peerDependencies":{"react":"^18.0.0"}"#,
+        r#""peerDependencies":{"react":"^19.0.0"},"dependencies":{"react":"18.0.0"}"#,
+        r#""peerDependencies":{"react":"^19.0.0"},"peerDependenciesMeta":{"react":{"optional":true}}"#,
+    ] {
+        fs::write(
+            dir.path().join("packages/ui/package.json"),
+            format!(r#"{{"name":"ui","exports":{{".":"./badge.tsx"}},{fields}}}"#),
+        )
+        .unwrap();
+        assert_eq!(closure(), "UNSUPPORTED");
+    }
 }

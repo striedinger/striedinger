@@ -134,14 +134,40 @@ impl<'a> CompiledProject<'a> {
 
     #[must_use]
     pub fn application(&self, intrinsics: Intrinsics) -> Application<'a> {
-        Application::linked(self.sources.clone(), intrinsics, |path, specifier| {
+        let mut app = Application::linked(self.sources.clone(), intrinsics, |path, specifier| {
             self.modules[path]
                 .requests
                 .iter()
                 .find(|r| r.kind == "import" && r.specifier == specifier)
                 .and_then(|edge| edge.target.clone())
                 .ok_or_else(|| format!("unresolved compiler import {specifier}"))
-        })
+        });
+        if self
+            .host
+            .is_some_and(|p| p.policy.startup != StartupPolicy::Closed)
+        {
+            app.initialized.extend(
+                self.modules
+                    .iter()
+                    .filter(|(_, m)| {
+                        m.initialization
+                            .as_ref()
+                            .is_some_and(|s| s.closure == "MODEL_CHECKED")
+                            && m.barriers.is_empty()
+                            && m.checks
+                                .iter()
+                                .all(|c| c.kind != "module" || c.status == "MODEL_CHECKED")
+                    })
+                    .filter_map(|(path, m)| {
+                        let startup = m.initialization.as_ref()?;
+                        Some((
+                            path.clone(),
+                            (startup.data_exports.clone(), startup.data_only),
+                        ))
+                    }),
+            );
+        }
+        app
     }
 }
 
@@ -618,7 +644,9 @@ fn analyze_sites<'a>(
                     if result.packages.owner(path) == Some("") {
                         application.unwrap_or_default()
                     } else {
-                        application.unwrap_or_default().workspace()
+                        application
+                            .unwrap_or_default()
+                            .workspace(result.packages.react_peer(path))
                     }
                 };
                 let index = index_with(
@@ -660,7 +688,13 @@ fn analyze_sites<'a>(
                 }
                 sites.establish(&index, &mut budget)?;
                 let mut startup = if application.is_some() {
-                    sites.startup(&index, &mut budget, &result.dependencies, runtime.react)?
+                    sites.startup(
+                        files,
+                        &index,
+                        &mut budget,
+                        &result.dependencies,
+                        runtime.react,
+                    )?
                 } else {
                     BTreeMap::new()
                 };

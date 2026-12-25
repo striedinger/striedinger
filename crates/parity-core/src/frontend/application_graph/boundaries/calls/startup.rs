@@ -1,10 +1,13 @@
+mod eager;
+mod imports;
+mod sequences;
 use super::super::{ReactRuntime, StartupPolicy, dependency::Registry};
 use super::{Bindings, Index, Sites, bytes, flow, read, stable};
 use crate::frontend::emitted_jsx::name;
 use oxc_ast::ast::{
     BindingPattern, CallExpression, Class, ClassElement, Declaration, ExportDefaultDeclarationKind,
-    Expression, NewExpression, ObjectExpression, ObjectMethodKind, ObjectPropertyKind, PropertyKey,
-    Statement, VariableDeclaration, VariableDeclarationKind,
+    Expression, ObjectExpression, ObjectMethodKind, ObjectPropertyKind, PropertyKey, Statement,
+    VariableDeclaration, VariableDeclarationKind,
 };
 use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
@@ -17,10 +20,20 @@ type Rule = &'static str;
 
 #[derive(Default)]
 pub(super) struct Plan {
+    surface: Option<usize>,
     standard: bool,
     browser: bool,
+    collections: bool,
+    summaries: BTreeMap<u32, imports::Summary>,
+    helpers: BTreeMap<u32, (String, imports::Summary)>,
+    applications: Vec<(Span, String, Span)>,
+    active: BTreeSet<u32>,
+    frames: Vec<u32>,
     values: BTreeMap<u32, Value>,
     client: bool,
+    directive: Option<Span>,
+    eager: Vec<(Span, Span)>,
+    data: Vec<(u32, String, u32)>,
     intrinsics: Vec<Span>,
     ready: BTreeSet<u32>,
     imports: BTreeSet<u32>,
@@ -40,6 +53,14 @@ pub(in crate::frontend::application_graph::boundaries) struct Startup {
     pub reason: Rule,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     intrinsics: Vec<Span>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_directive: Option<Span>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    eager_calls: Vec<(Span, Span)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    imported_data: Vec<(u32, String, u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    imported_calls: Vec<(Span, String, Span)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     host_requests: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -59,22 +80,38 @@ pub(in crate::frontend::application_graph::boundaries) struct Startup {
     identities: Vec<(Span, String, Span)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked_request: Option<usize>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub data_exports: BTreeMap<String, u32>,
+    #[serde(skip)]
+    pub data_only: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Value {
+    Data,
+    IfIdentity(Span),
     Number,
     Text(u32),
+    Function,
+    Record(u32),
+    Dense(sequences::Dense),
+    Encoder,
+    Typed,
+    Date,
     #[default]
     Other,
 }
 
 impl Value {
+    fn data(self) -> bool {
+        !matches!(self, Self::Other | Self::IfIdentity(_) | Self::Function)
+    }
+
     fn text_bound(self) -> Option<u32> {
         match self {
             Self::Number => Some(32),
             Self::Text(n) => Some(n),
-            Self::Other => None,
+            _ => None,
         }
     }
 
@@ -98,10 +135,14 @@ impl Plan {
         match e.without_parentheses() {
             Expression::BooleanLiteral(_)
             | Expression::NullLiteral(_)
-            | Expression::BigIntLiteral(_)
-            | Expression::FunctionExpression(_)
-            | Expression::ArrowFunctionExpression(_) => (),
-            Expression::RegExpLiteral(_) => self.allocations += 1,
+            | Expression::BigIntLiteral(_) => return Some(Value::Data),
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_) => {
+                return Some(Value::Function);
+            }
+            Expression::RegExpLiteral(_) => {
+                self.allocations += 1;
+                return Some(Value::Data);
+            }
             Expression::NumericLiteral(_) => return Some(Value::Number),
             Expression::StringLiteral(s) => return Some(Value::Text(s.span.size())),
             Expression::TemplateLiteral(t) => {
@@ -155,24 +196,42 @@ impl Plan {
                 }
                 return None;
             }
-            Expression::NewExpression(n) => self.construct(sem, n, next)?,
-            Expression::ArrayExpression(a) => {
-                self.allocations += 1;
-                self.properties += a.elements.len();
-                for v in &a.elements {
-                    self.expr(sem, v.as_expression()?, next)?;
+            Expression::StaticMemberExpression(m) if self.standard && !m.optional => {
+                if global(sem, &m.object, "Math")
+                    && matches!(
+                        m.property.name.as_str(),
+                        "PI" | "E" | "LN2" | "LN10" | "LOG2E" | "LOG10E" | "SQRT1_2" | "SQRT2"
+                    )
+                {
+                    self.intrinsic(m.span)?;
+                    return Some(Value::Number);
                 }
+                if m.property.name == "length"
+                    && matches!(
+                        self.expr(sem, &m.object, next)?,
+                        Value::Dense(_) | Value::Text(_)
+                    )
+                {
+                    return Some(Value::Number);
+                }
+                return None;
             }
-            Expression::ObjectExpression(o) => self.record(sem, o, depth)?,
-            Expression::CallExpression(c) if !c.optional && c.arguments.len() == 1 => {
-                self.call(sem, c, next)?;
+            Expression::NewExpression(n) => return self.construct(sem, n, next),
+            Expression::ArrayExpression(a) => return self.array(sem, a, next),
+            Expression::ObjectExpression(o) => {
+                self.record(sem, o, depth)?;
+                return Some(Value::Record(u32::try_from(o.properties.len()).ok()?));
             }
+            Expression::CallExpression(c) if !c.optional => return self.invoke(sem, c, next),
             _ => return None,
         }
-        Some(Value::Other)
+        Some(Value::Data)
     }
 
     fn intrinsic(&mut self, span: oxc_span::Span) -> Option<()> {
+        if self.intrinsics.contains(&bytes(span)) {
+            return Some(());
+        }
         if self.intrinsics.len() >= 64 {
             return None;
         }
@@ -180,79 +239,23 @@ impl Plan {
         Some(())
     }
 
-    fn construct(&mut self, sem: &Semantic<'_>, n: &NewExpression<'_>, next: u8) -> Option<()> {
-        let Expression::Identifier(id) = n.callee.without_parentheses() else {
-            return None;
-        };
-        let name = id.name.as_str();
-        if !global(sem, &n.callee, name) {
-            return None;
-        }
-        match (name, n.arguments.as_slice()) {
-            ("TextEncoder" | "TextDecoder", []) if self.standard && self.browser => (),
-            ("Set" | "Map" | "WeakSet" | "WeakMap", []) if self.standard => (),
-            ("Set" | "Map", [arg]) if self.standard => {
-                let expr = arg.as_expression()?;
-                let Expression::ArrayExpression(a) = expr.without_parentheses() else {
-                    return None;
-                };
-                if name == "Map" {
-                    for item in &a.elements {
-                        let Expression::ArrayExpression(pair) =
-                            item.as_expression()?.without_parentheses()
-                        else {
-                            return None;
-                        };
-                        if pair.elements.len() != 2 {
-                            return None;
-                        }
-                    }
-                }
-                self.expr(sem, expr, next)?;
-            }
-            _ => return None,
-        }
-        self.allocations += 1;
-        self.intrinsic(n.span)
-    }
-
-    fn call(&mut self, sem: &Semantic<'_>, c: &CallExpression<'_>, next: u8) -> Option<()> {
-        let arg = c.arguments[0].as_expression()?;
-        if self.standard && global(sem, &c.callee, "BigInt") {
-            let Expression::NumericLiteral(n) = arg.without_parentheses() else {
-                return None;
-            };
-            if n.value.fract() != 0.0 {
-                return None;
-            }
-            return self.intrinsic(c.span);
-        }
-        if self.standard
-            && self.browser
-            && let Expression::StaticMemberExpression(m) = c.callee.without_parentheses()
-            && !m.optional
-            && m.property.name == "encode"
-            && let Expression::NewExpression(n) = m.object.without_parentheses()
-            && global(sem, &n.callee, "TextEncoder")
-            && n.arguments.is_empty()
-        {
-            self.expr(sem, &m.object, next)?;
-            if !matches!(self.expr(sem, arg, next)?, Value::Text(_)) {
-                return None;
-            }
-            self.allocations += 1;
-            return self.intrinsic(c.span);
-        }
-        let slot = read(sem.scoping(), &c.callee)?;
-        if !self.ready.contains(&slot) && !self.imports.contains(&slot) {
+    fn linked_call(
+        &mut self,
+        sem: &Semantic<'_>,
+        c: &CallExpression<'_>,
+        slot: u32,
+        next: u8,
+    ) -> Option<Value> {
+        if !self.active.is_empty() || c.arguments.len() != 1 || self.calls.len() >= 64 {
             return None;
         }
-        self.expr(sem, arg, next)?;
-        if self.calls.len() >= 64 {
-            return None;
-        }
+        let arg = self.expr(sem, c.arguments[0].as_expression()?, next)?;
         self.calls.push((bytes(c.span), slot));
-        Some(())
+        Some(if arg.data() {
+            Value::IfIdentity(bytes(c.span))
+        } else {
+            Value::Other
+        })
     }
 
     fn class(&mut self, sem: &Semantic<'_>, class: &Class<'_>) -> Option<()> {
@@ -373,14 +376,54 @@ impl Plan {
 }
 
 impl Bindings {
+    fn local_surface(&self, sem: &Semantic<'_>) -> Option<usize> {
+        use crate::frontend::modules::{Binding, exports};
+        let names = exports(sem.nodes().program()).ok()?;
+        if names.is_empty() || names.len() != self.exports.len() {
+            return None;
+        }
+        for (public, binding) in &names {
+            let Binding::Local(local) = binding else {
+                return None;
+            };
+            let symbol = sem.scoping().get_root_binding((*local).into())?;
+            if self.exports.get(public) != Some(&sem.scoping().symbol_span(symbol).start) {
+                return None;
+            }
+        }
+        Some(names.len())
+    }
+
     pub(super) fn plan(&mut self, sem: &Semantic<'_>) {
         let body = &sem.nodes().program().body;
         self.statements = body.len();
+        let surface = (!self.exports.is_empty())
+            .then(|| self.local_surface(sem))
+            .flatten();
         let plan = &mut self.plan;
+        plan.surface = surface;
         let directives = &sem.nodes().program().directives;
-        plan.client = directives.iter().any(|d| d.directive == "use client")
-            && !directives.iter().any(|d| d.directive == "use server");
+        for directive in directives {
+            match directive.directive.as_str() {
+                "use strict" => (),
+                "use client" if !plan.client => {
+                    plan.client = true;
+                    plan.directive = Some(bytes(directive.span));
+                }
+                _ if self
+                    .profile
+                    .is_some_and(|p| p.policy.startup != StartupPolicy::Closed) =>
+                {
+                    plan.failure = Some(bytes(directive.span));
+                    return;
+                }
+                _ => (),
+            }
+        }
         plan.browser = self.profile.is_some_and(|p| p.browser_globals);
+        plan.collections = self
+            .profile
+            .is_some_and(|p| p.standard_globals && p.standard_collections);
         plan.standard = self.profile.is_some_and(|p| p.standard_globals);
         plan.imports.extend(self.imports.keys());
         for stmt in body {
@@ -394,7 +437,13 @@ impl Bindings {
             };
             if let Some(slot) = f.id.as_ref().and_then(|id| stable(sem.scoping(), id)) {
                 plan.ready.insert(slot);
+                plan.values.insert(slot, Value::Function);
             }
+        }
+        let exported = self.exports.values().copied().collect::<BTreeSet<_>>();
+
+        if self.profile.is_some_and(|p| p.policy.immutable_data) {
+            plan.summarize(sem, &exported);
         }
         for stmt in body {
             if plan.statement(sem, stmt).is_none() {
@@ -403,7 +452,8 @@ impl Bindings {
             }
         }
         plan.ready.clear();
-        plan.values.clear();
+        plan.helpers.clear();
+        plan.values.retain(|slot, _| exported.contains(slot));
         plan.imports.clear();
     }
 }
@@ -424,6 +474,10 @@ impl Sites {
             order: None,
             reason: "unsupported_top_level",
             intrinsics: m.plan.intrinsics.clone(),
+            client_directive: m.plan.directive,
+            eager_calls: m.plan.eager.clone(),
+            imported_data: m.plan.data.clone(),
+            imported_calls: m.plan.applications.clone(),
             statements: m.statements,
             allocations: m.plan.allocations,
             properties: m.plan.properties,
@@ -435,6 +489,8 @@ impl Sites {
             deferred: vec![],
             identities: vec![],
             blocked_request: None,
+            data_exports: BTreeMap::new(),
+            data_only: false,
         };
         if out.span.is_some() {
             return Ok(out);
@@ -484,6 +540,15 @@ impl Sites {
             out.identities
                 .push((span, provider.to_owned(), source.functions[&id].0));
         }
+        for (name, slot) in &m.exports {
+            if let Some(&value) = m.plan.values.get(slot)
+                && (value.data()
+                    || matches!(value,Value::IfIdentity(call) if out.identities.iter().any(|i|i.0==call)))
+            {
+                out.data_exports.insert(name.clone(), *slot);
+            }
+        }
+        out.data_only = m.plan.surface == Some(out.data_exports.len());
         out.local = "MODEL_CHECKED";
         out.span = None;
         out.reason = "dependency_or_cycle";
@@ -491,7 +556,8 @@ impl Sites {
     }
 
     pub(in crate::frontend::application_graph::boundaries) fn startup(
-        &self,
+        &mut self,
+        files: &super::super::Files<'_>,
         index: &Index,
         budget: &mut usize,
         deps: &Registry,
@@ -503,7 +569,12 @@ impl Sites {
         let mut queue = VecDeque::new();
         for (path, module) in index {
             let mut status = self.local(path, index, budget, deps, react)?;
-            if status.local == "MODEL_CHECKED" {
+            let retry = status.local != "MODEL_CHECKED"
+                && self.modules[path]
+                    .profile
+                    .is_some_and(|p| p.policy.immutable_data)
+                && !self.modules[path].imports.is_empty();
+            if status.local == "MODEL_CHECKED" || retry {
                 let profile = self.modules[path].profile.unwrap_or_default();
                 let mut dependencies = 0;
                 for (i, e) in module.requests.iter().enumerate() {
@@ -515,10 +586,7 @@ impl Sites {
                         dependencies += 1;
                     } else if deps.linked(path, e) {
                         status.dependency_requests.push(i);
-                    } else if profile.policy.startup != StartupPolicy::Closed
-                        && !e.names.is_empty()
-                        && profile.external(module, e).is_some()
-                    {
+                    } else if profile.initialized(module, e) {
                         status.host_requests.push(i);
                     } else {
                         status.blocked_request = Some(i);
@@ -536,7 +604,13 @@ impl Sites {
                         )
                     })
                 {
-                    status.reason = "unverified_static_link";
+                    if retry {
+                        status.blocked_request = None;
+                        status.host_requests.clear();
+                        status.dependency_requests.clear();
+                    } else {
+                        status.reason = "unverified_static_link";
+                    }
                 } else {
                     pending.insert(path.as_str(), dependencies);
                     if dependencies == 0 {
@@ -548,6 +622,21 @@ impl Sites {
         }
         let mut order = 0;
         while let Some(path) = queue.pop_front() {
+            if results[path].local != "MODEL_CHECKED" {
+                if !self.refine(path, files, index, budget)? {
+                    pending.remove(path);
+                    continue;
+                }
+                let mut checked = self.local(path, index, budget, deps, react)?;
+                if checked.local != "MODEL_CHECKED" {
+                    pending.remove(path);
+                    continue;
+                }
+                let old = results.get_mut(path).ok_or("missing startup module")?;
+                checked.host_requests = std::mem::take(&mut old.host_requests);
+                checked.dependency_requests = std::mem::take(&mut old.dependency_requests);
+                *old = checked;
+            }
             let status = results.get_mut(path).ok_or("missing startup module")?;
             status.closure = "MODEL_CHECKED";
             status.order = Some(order);
@@ -562,7 +651,20 @@ impl Sites {
                 }
             }
         }
-        for (path, row) in &mut results {
+        Self::explain(index, &pending, &mut results);
+        Ok(results)
+    }
+
+    fn explain(
+        index: &Index,
+        pending: &BTreeMap<&str, usize>,
+        results: &mut BTreeMap<String, Startup>,
+    ) {
+        for (path, row) in results {
+            if row.local != "MODEL_CHECKED" {
+                row.host_requests.clear();
+                row.dependency_requests.clear();
+            }
             if row.reason == "dependency_or_cycle" {
                 row.blocked_request = index[path].requests.iter().position(|e| {
                     matches!(e.kind, "import" | "reexport" | "star")
@@ -572,6 +674,5 @@ impl Sites {
                 });
             }
         }
-        Ok(results)
     }
 }

@@ -255,7 +255,7 @@ fn startup_policy(report: &mut Json, startup: StartupPolicy) {
     report["policy"]["framework_startup"] = json!(startup != StartupPolicy::Closed);
     report["policy"]["deferred_loaders"] = json!(startup == StartupPolicy::DeferredLoaders);
     if startup != StartupPolicy::Closed {
-        report["assumptions"].as_array_mut().expect("array").push(json!("The enumerated external client interfaces, including the JSX runtime, are already initialized before application startup. They have no back edges into the project. The host supplies the exact listed exports."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("The enumerated external client interfaces, including the JSX runtime, are already initialized before application startup. They have no back edges into the project. The host supplies the exact listed exports. Compatible required workspace React peers use the same root runtime. The client directive marks an emitted ESM boundary. No server execution, transport or source transformation is modeled."));
     }
     if startup == StartupPolicy::DeferredLoaders {
         report["assumptions"].as_array_mut().expect("array").push(json!("Validated React lazy and Next dynamic registrations return normally and only allocate wrappers during startup. The host defers the loader body and all callbacks, without preloading, reentry or other observable effects during registration."));
@@ -335,7 +335,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["heap_fields"] = json!(64);
     report["policy"]["standard_globals"] = json!(globals);
     if globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members and Intl constructors are standard, unmodified and free of interception, including standard array iteration, Map.prototype.set, BigInt conversion of integral literals, the Error constructor, Date.prototype.getTime and Set.prototype.add. Fresh intrinsic promises retain standard then, catch, finally, constructor and species without instrumentation or overrides. Function.prototype.call, Uint8Array.prototype.values and Promise.prototype.then are unchanged and enforce their receiver brands. Standard Promise resolution applies throughout suspension and fulfillment, with no inherited then on fresh ordinary records or arrays. No assumption about numeric accuracy beyond the normal result kind."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members and Intl constructors are standard, unmodified and free of interception, including standard array iteration, Map.prototype.set, BigInt conversion of integral literals, the Error constructor, Date.prototype.getTime and Set.prototype.add. Startup assumes standard Math, Object enumeration, FinalizationRegistry, string operations and typed array construction, with no custom protocols, prototype pollution or interception. Fresh intrinsic promises retain standard then, catch, finally, constructor and species without instrumentation or overrides. Function.prototype.call, Uint8Array.prototype.values and Promise.prototype.then are unchanged and enforce their receiver brands. Standard Promise resolution applies throughout suspension and fulfillment, with no inherited then on fresh ordinary records or arrays. No assumption about numeric accuracy beyond the normal result kind."));
     }
     report["resource_budget"]["value_steps"] = json!(256);
     report["resource_budget"]["value_depth"] = json!(24);
@@ -357,9 +357,9 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v27");
+    report["semantic_model"] = json!("compiled-application-contracts-v29");
     report["scope"] = json!(
-        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
+        "Conjunction of emitted export contracts (normal return for routines, normal initialization only for non-callable data under framework startup with required initialization and no explicit postconditions), local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
     report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","react-dom":"19.3.1","next":"16.5.0"},"surface":"selected client React, React DOM and Next navigation exports and default Next dynamic, link, form and image exports","jsx_runtime":"react/jsx-runtime"});
     report["policy"]["state"] = json!(
@@ -413,7 +413,7 @@ pub(super) fn combine(project: &CompiledProject<'_>, report: &mut Json) {
         .into_iter()
         .find(|&s| results.values().any(|r| r == s));
     report["status"] = json!(blocked.unwrap_or_else(|| {
-        if exports == "SOLVER_VERIFIED"
+        if (exports == "SOLVER_VERIFIED" || exports == "MODEL_CHECKED")
             && [sites.as_str(), Some(state)]
                 .iter()
                 .all(|s| matches!(s, Some("MODEL_CHECKED" | "NOT_APPLICABLE")))

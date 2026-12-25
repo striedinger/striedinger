@@ -14,6 +14,7 @@ use serde_json::Value;
 pub(super) struct Profile {
     pub policy: super::ApplicationPolicy,
     pub react: bool,
+    pub react_peer: bool,
     pub react_events: bool,
     pub standard_globals: bool,
     pub browser_globals: bool,
@@ -25,9 +26,10 @@ pub(super) struct Profile {
 }
 
 impl Profile {
-    pub fn workspace(self) -> Self {
+    pub fn workspace(self, peer: bool) -> Self {
         Self {
             react: false,
+            react_peer: self.react && peer && self.policy.startup != super::StartupPolicy::Closed,
             react_events: false,
             next: false,
             react_dom: false,
@@ -41,6 +43,7 @@ impl Profile {
         Ok(Self {
             policy: super::ApplicationPolicy::default(),
             react,
+            react_peer: false,
             react_events: false,
             standard_globals: false,
             browser_globals: false,
@@ -50,6 +53,17 @@ impl Profile {
             node_builtins: false,
             next: react && deps["next"] == "16.5.0" && package["name"] != "next",
         })
+    }
+
+    pub fn initialized(self, module: &super::Module, edge: &Edge) -> bool {
+        self.policy.startup != super::StartupPolicy::Closed
+            && !edge.names.is_empty()
+            && (self.external(module, edge).is_some()
+                || self.react_peer
+                    && edge.target.is_none()
+                    && edge.kind == "import"
+                    && edge.specifier == "react"
+                    && edge.names.iter().all(|s| react_export(s)))
     }
 
     pub fn external(self, module: &super::Module, edge: &Edge) -> Option<&'static str> {

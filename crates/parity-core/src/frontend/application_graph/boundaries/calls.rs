@@ -187,19 +187,30 @@ pub(super) fn valid_runtime(sem: &Semantic<'_>) -> bool {
             let mut used = false;
             for r in sem.scoping().get_resolved_references(id) {
                 let AstKind::CallExpression(c) = sem.nodes().parent_kind(r.node_id()) else {
-                    if s.imported.name() == "Fragment" {
-                        continue;
-                    }
                     return false;
                 };
                 let span = sem.nodes().kind(r.node_id()).span();
+                if c.optional
+                    || !matches!(c.arguments.len(), 2 | 3)
+                    || c.arguments.iter().any(|a| a.as_expression().is_none())
+                {
+                    return false;
+                }
                 match s.imported.name().as_str() {
                     "jsx" | "jsxs" if c.callee.span() == span => used = true,
-                    "Fragment" => used = true,
+                    "Fragment"
+                        if c.arguments[0].span() == span
+                            && matches!(
+                                imported(sem, &c.callee),
+                                Some(("react/jsx-runtime", "jsx" | "jsxs"))
+                            ) =>
+                    {
+                        used = true;
+                    }
                     _ => return false,
                 }
             }
-            if !used && s.imported.name() != "Fragment" {
+            if !used {
                 return false;
             }
         }

@@ -41,6 +41,7 @@ struct Linked {
 }
 
 pub struct Application<'a> {
+    pub(in crate::frontend) initialized: BTreeMap<String, (BTreeMap<String, u32>, bool)>,
     sources: BTreeMap<String, ModuleSource<'a>>,
     modules: BTreeMap<String, Result<Module, String>>,
     links: BTreeMap<String, Result<Linked, String>>,
@@ -359,6 +360,7 @@ impl<'a> Application<'a> {
             })
             .collect();
         Self {
+            initialized: BTreeMap::new(),
             sources,
             modules,
             links: BTreeMap::new(),
@@ -366,6 +368,19 @@ impl<'a> Application<'a> {
             intrinsics,
             remaining: 1_000_000,
         }
+    }
+
+    #[must_use]
+    pub fn initialized_data(&self, path: &str) -> Option<&BTreeMap<String, u32>> {
+        self.initialized.get(path).map(|(data, _)| data)
+    }
+
+    #[must_use]
+    pub fn only_initialized_data(&self, path: &str) -> Option<&BTreeMap<String, u32>> {
+        self.initialized
+            .get(path)
+            .filter(|x| x.1)
+            .map(|(data, _)| data)
     }
 
     #[must_use]
@@ -474,14 +489,24 @@ impl<'a> Application<'a> {
 
     #[doc = "# Errors\nRejects unresolved or cyclic imports and any unverified initialization."]
     pub fn contract_exports(&mut self, path: &str) -> Result<crate::contracts::Routines, String> {
-        self.load(path, &mut Vec::new())?;
+        let isolated;
+        let bindings = match self.load(path, &mut Vec::new()) {
+            Ok(_) => &self.links[path].as_ref().map_err(Clone::clone)?.bindings,
+            Err(_) if self.initialized.contains_key(path) => {
+                let source = self.sources[path];
+                isolated = with_module(source.text, source.language, false, |program, scope| {
+                    Ok(local_constants(program, scope))
+                })?;
+                &isolated
+            }
+            Err(e) => return Err(e),
+        };
         let source = self.sources[path];
-        let linked = self.links[path].as_ref().map_err(Clone::clone)?;
         crate::contracts::lower_linked(
             source.text,
             source.language,
             self.intrinsics,
-            Some(&linked.bindings),
+            Some(bindings),
             None,
         )
     }

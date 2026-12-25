@@ -7,7 +7,7 @@ parity verify --root apps/web --application --packages packages > report.json
 jq '{status, phases, coverage, blockers: .inventory.blockers}' report.json
 ```
 
-The command checks every supported runtime export for normal return, follows imports and JSX inputs, and checks selected state updates. No function name or input domain is required. The [scalar domain](correctness.md#choose-the-contract) applies to exported functions. The site checks use facts about the actual expressions passed by callers.
+The command checks supported routines for normal return, follows imports and JSX inputs, and checks selected state updates. No function name or input domain is required. The [scalar domain](correctness.md#choose-the-contract) applies to exported functions. The site checks use facts about the actual expressions passed by callers.
 
 **An incomplete result blocks approval.** The current web snapshot produces exit 1. The SVG preview starts with an imported string and can be cleared to null. The image metadata tool declares an uninitialized binding and assigns null on an error path. Both conflict with the selected empty-value policy. Neither finding alone establishes an application bug. Other obligations remain open. Inspect the individual checks to find a useful next requirement or unsupported language construct.
 
@@ -377,6 +377,54 @@ To prioritize work on a large graph, run `python3 crates/parity-cli/benchmarks/s
 - `multiple_blockers` counts modules that require at least two fixes. `cycles_or_dependents` lists modules the worklist cannot order even if all local and link issues are resolved.
 - The ranking is a planning estimate. It cannot change the verdict or discharge a proof obligation. Recheck the program after each fix because the graph and obligations can change.
 
+### Read a client module with mixed exports
+
+Consider an emitted module with a client directive, a table, a scalar helper and a component.
+
+```tsx
+"use client";
+
+export const sizes = ["small", "large"];
+export function enabled(hidden) {
+  return !hidden;
+}
+export function Label() {
+  return <span>Size</span>;
+}
+```
+
+Use `--application --framework-startup --require-initialization` with the [host contract](#separate-host-initialization-from-application-code) below. No guard plan is needed. TypeScript emits a named import from `react/jsx-runtime`. Parity follows Oxc symbols, including renamed imports. Every `jsx` or `jsxs` reference must be a direct, non-optional call with two or three ordinary arguments. An imported `Fragment` must occupy the tag argument of such a call. Namespace access, escaping factories, spreads in the argument list and mixed client/server directives prevent certification. A single literal `"use client"` in the directive prologue can accompany `"use strict"`. The model concerns the emitted client module. It does not model the server-component transform, transport or hydration.
+
+After checking the whole static initialization graph and module links, Parity checks each export independently. Unused framework imports no longer prevent the scalar pass. The bindings stay in scope. A scalar helper that calls an opaque import or reads an unknown constant stays unresolved. Normal scalar linking runs first where possible. The isolated pass retains only established local scalar constants and helpers. The standalone comparison API keeps its usual strict ESM requirements.
+
+| Export    | Result            | What the result covers                                                                            |
+| --------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| `sizes`   | `MODEL_CHECKED`   | The non-callable export initializes normally. No guarantee about the elements or later mutations. |
+| `enabled` | `SOLVER_VERIFIED` | Normal return over the reported scalar domain.                                                    |
+| `Label`   | `UNSUPPORTED`     | The JSX site can pass its content check while component execution remains open.                   |
+
+In this example the **file remains unresolved**. A file made up entirely of checked entries gets `MODEL_CHECKED` if any entry uses the data rule. For large data modules the compiler can use its existing Oxc inventory directly. Every runtime export must match a local binding and have a checked non-callable result. Re-exports, missing bindings and a single unclassified export prevent the shortcut. Explicit `--spec` and `--finite` checks always use the ordinary obligations. A function stored in a record is outside the initialization guarantee.
+
+```sh
+jq '.files[] | select(.path == "view.tsx") | .entries[] |
+    {name,status,initialized_data,diagnostic}' report.json
+jq '.project.modules["view.js"].initialization' report.json
+```
+
+The byte offset in `initialized_data` points to the binding in emitted JavaScript. Match it to `initialization.data_exports[name]` and require `closure == "MODEL_CHECKED"`. Startup details may describe a successful local plan whose dependencies are still open. The Lean initialization theorem checks the extracted dependency order. Rust checks the directives, export inventory, intrinsic preconditions, callback bodies, value classification and binding correspondence.
+
+### Check eager computations
+
+The [startup evaluator](../../parity-core/src/frontend/application_graph/boundaries/calls/startup.rs) tracks initialized symbols, bounded strings, Numbers, plain records and dense arrays. It evaluates arguments in order, checks eager callbacks even when their results are discarded, and gives each helper call a fresh binding frame. Missing arguments supply undefined. Unsupported patterns, default parameters, recursive calls, mutation and unknown coercions block the plan. The evaluator can follow a sequence of simple declarations and a final return. It leaves deferred function bodies alone.
+
+- `--standard-globals` covers selected numeric Math operations, fresh Date construction from two to seven Numbers, finite integral or short decimal BigInt construction and a callable cleanup function for a new FinalizationRegistry. This checks normal completion. It establishes no numeric equality, time-zone independence or cleanup schedule.
+- With `--standard-collections`, a plan can follow bounded dense spreads, slicing, splitting, joins, selected typed arrays, Object enumeration and synchronous `map`, `filter` and `flatMap` callbacks. For example, a Map built from a mapped string split requires a dense pair on each modeled callback exit. Object.fromEntries requires text pairs. Both [Map construction](https://tc39.es/ecma262/#sec-map-iterable) and [array mapping](https://tc39.es/ecma262/#sec-array.prototype.map) rely on the reported standard iteration, species and prototype assumptions. An array bound is an upper limit. A pair requires an exact two-element construction.
+- `--browser-globals` with standard globals also permits literal supported TextDecoder labels with plain Boolean `fatal` and `ignoreBOM` options. Unknown labels and accessors stay unresolved.
+- With `--immutable-data`, the worklist can retry a blocked importer once, after every static provider has closed. It transfers stable primitive, record and dense-array facts and restricted summaries of directly exported functions. A summary must work for opaque arguments or for a checked single plain-record argument. It cannot depend on unknown captured values. A cycle cannot bootstrap its own facts.
+- `--closed-jsx` allows host content checks to follow literal spreads and both arms of a conditional. A local const used this way may only escape through object spreads. Unknown keys, getters, mutation, raw HTML or possible children on a void element block this rule.
+
+`eager_calls` pairs a call span with its local declaration span. `imported_calls` adds the provider path between those spans. Each `imported_data` triple gives the local binding offset, provider path and provider binding offset used to seed a retry. Counters describe abstract evaluation work, so a mapped callback can account for one analysis across many runtime elements. Each evidence list has a 64-entry limit. Summary construction has a separate 8,192-node budget and at most 128 hoisted bindings per module.
+
 ### Separate host initialization from application code
 
 First run the default profile. It treats a framework import like every other external dependency for startup, even when its interface passes a site check. Inspect `initialization.blocked_request` and look up that index in the module's `requests` array.
@@ -389,7 +437,7 @@ jq '.project.modules | to_entries[] | select(.value.initialization.host_requests
     {module: .key, imports: [.value as $m | $m.initialization.host_requests[] | $m.requests[.].specifier]}' host.json
 ```
 
-- `--framework-startup` requires React 19.3.1 in root dependencies. The host must initialize the selected client exports before the application and have no dependencies back into it. The checker uses the same named interfaces as the site checks, including the canonical JSX runtime. It validates React DOM and Next pins separately. External side-effect imports, unknown names and arbitrary package imports still block closure. This option alone gives no credit for calling a framework function.
+- `--framework-startup` requires React 19.3.1 in root dependencies. The host must initialize the selected client exports before the application and have no dependencies back into it. The checker uses the same named interfaces as the site checks, including the canonical JSX runtime. It validates React DOM and Next pins separately. Under this contract a workspace can consume the same pinned React client interface at startup if it declares a required React peer of `19.3.1`, `^19.3.1` or `^19.0.0`, has no direct or optional React dependency or peer metadata and has no conflicting development version. The host must actually supply that runtime. This rule gives no extra credit for hook calls. External side-effect imports, unknown names and arbitrary package imports still block closure. This option alone gives no credit for calling a framework function.
 - `--framework-startup --deferred-loaders` additionally assumes recognized `lazy` and `dynamic` registrations just allocate wrappers and return normally without invoking the supplied function during startup. Each entry in `initialization.deferred` gives the call range, linked target module and function range. This requires the same loader resolution as a passing loader site. Leave this switch off for hosts that may preload, reenter the application or perform observable work at registration. Dependency pins alone cannot establish deferral.
 
 The static graph still includes every local provider. In the certificate, rank zero represents the assumed initialized host. When dependencies are supplied, rank one represents checked ESM leaves and local ranks start at two. Otherwise local ranks start at one. `proof_artifacts[0].host_edges` counts edges to that terminal and is included in `edges`. No Lean theorem verifies the host implementation. Each assumption becomes part of the artifact binding.
