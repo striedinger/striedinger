@@ -12,8 +12,7 @@ use serde_json::Value;
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Profile {
-    pub closed_collections: bool,
-    pub startup: super::StartupPolicy,
+    pub policy: super::ApplicationPolicy,
     pub react: bool,
     pub react_events: bool,
     pub standard_globals: bool,
@@ -40,8 +39,7 @@ impl Profile {
         let deps = &package["dependencies"];
         let react = deps["react"] == "19.3.1" && package["name"] != "react";
         Ok(Self {
-            closed_collections: false,
-            startup: super::StartupPolicy::Closed,
+            policy: super::ApplicationPolicy::default(),
             react,
             react_events: false,
             standard_globals: false,

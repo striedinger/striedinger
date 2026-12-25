@@ -144,7 +144,9 @@ impl Sites {
         index: &Index,
         budget: &mut usize,
     ) -> Result<(), String> {
-        let opaque = self.opaque_modules(index, true);
+        let opaque = self.opaque_modules(index, |m, spec, provider| {
+            m.effects.only_functions(spec, provider)
+        });
         self.connect_receivers(index, budget, &opaque)?;
         let mut invalid = std::collections::BTreeSet::new();
         for (path, m) in &self.modules {

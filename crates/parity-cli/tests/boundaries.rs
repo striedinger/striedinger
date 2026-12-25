@@ -1749,7 +1749,7 @@ fn jsx_forwarding_requires_known_consumers_and_no_escape() {
     .unwrap();
     for source in [
         "arguments[0].dangerouslySetInnerHTML=html;return <div {...props}/>",
-        "return <input {...props}/>",
+        "return <input {...props} children={bad}/>",
         "escape(props);return <div {...props}/>",
     ] {
         fs::write(
@@ -3935,7 +3935,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v18");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v20");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -4587,5 +4587,310 @@ fn producer_nullable_joins_keep_both_outcomes_and_reject_incompatible_arms() {
     }
     for s in &states[2..] {
         assert_eq!(s["status"], "UNSUPPORTED", "{s}");
+    }
+}
+
+const DATA_FLAGS: &[&str] = &[
+    "--application",
+    "--standard-globals",
+    "--standard-collections",
+    "--closed-jsx",
+    "--closed-collections",
+    "--immutable-data",
+];
+const DICTIONARY: &str = r"
+import {cache} from 'react';
+import dynamic from 'next/dynamic';
+import {names} from './keys';
+const Lazy = dynamic(async function load(){const mod=await import('./view');return mod.View;});
+async function load(country) {
+    switch(country) {
+        case 1: return (await import('./left')).labels;
+        case 2: return (await import('./right')).labels;
+        default: throw new Error();
+    }
+}
+function combine(...records) {
+    const result={};
+    for (const row of records) Object.assign(result,row);
+    return result;
+}
+function lookup(table) {return function at(key){return table[key];};}
+async function build(country) {
+    const [data]=await Promise.all([load(country)]);
+    return lookup(combine(data));
+}
+const cached = cache(build);
+function get(country){return cached(country);}
+function project(keys,value) {
+    return Object.fromEntries(keys.map(function pair(k){return [k,value(k)];}));
+}
+function select(f,keys){return project(keys,f);}
+export async function Page({country}){
+    const label=await get(country);
+    return <Lazy captions={select(label,names)}/>;
+}
+export function unknown(x){let n=1;n=x;return n;}
+";
+
+#[test]
+fn immutable_projection_checks_the_intersection_of_all_loader_exits() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/page.tsx", DICTIONARY),
+        (
+            "app/keys.ts",
+            "const base=['ok','other'];export const names=[...base,'absent'];",
+        ),
+        (
+            "app/left.ts",
+            "export const labels={ok:'one',absent:'gone',omitted:'x'};",
+        ),
+        (
+            "app/right.ts",
+            "function id(x){return x;} export const labels=id({ok:'two',omitted:'x'});",
+        ),
+        (
+            "app/view.tsx",
+            r"import {useState} from 'react';
+        export function View({captions}){
+            const [,a]=useState('');a(captions['ok']);
+            const [,b]=useState('');b(captions['absent']);
+            const [,c]=useState('');c(captions['omitted']);
+            return null;
+        }",
+        ),
+    ]);
+    let checked = |flags: &[&str]| {
+        let r = run(dir.path(), flags, 2);
+        let states = checks(&r, "hook_state");
+        assert_eq!(states.len(), 3);
+        for c in &states {
+            if c["status"] == "MODEL_CHECKED" {
+                assert!(
+                    c["state"]["sources"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|s| s["rule"] == "immutable_data")
+                );
+            } else {
+                assert_eq!(c["status"], "UNSUPPORTED");
+            }
+        }
+        states
+            .into_iter()
+            .filter(|c| c["status"] == "MODEL_CHECKED")
+            .count()
+    };
+    assert_eq!(checked(&DATA_FLAGS[..5]), 0);
+    assert_eq!(checked(DATA_FLAGS), 1);
+    for source in [
+        DICTIONARY.replace(
+            "import {names} from './keys';",
+            "const names=['ok','absent'];",
+        ),
+        DICTIONARY.replace(
+            "return <Lazy captions={select(label,names)}/>;",
+            "const result=select(label,names);return <Lazy captions={result}/>;",
+        ),
+    ] {
+        assert_ne!(source, DICTIONARY);
+        fs::write(dir.path().join("app/page.tsx"), source).unwrap();
+        assert_eq!(checked(DATA_FLAGS), 1);
+    }
+    for (from, to) in [
+        ("value(k)", "value('different')"),
+        ("return table[key]", "return table.missing"),
+        ("default: throw new Error();", "default: return {};"),
+        ("Object.assign(result,row)", "Object.assign(row,result)"),
+        (
+            "function project(keys,value) {",
+            "function project(keys,value) { const Object = other;",
+        ),
+        (
+            "return <Lazy",
+            "if(country) return <Lazy captions={{}}/>; return <Lazy",
+        ),
+        ("return [k,value(k)]", "return [k,42]"),
+        ("const label=await", "names.pop(); const label=await"),
+        ("return <Lazy", "const other = Lazy; return <Lazy"),
+        (
+            "return <Lazy",
+            "const ns=await import('./view'); return <Lazy",
+        ),
+    ] {
+        assert!(DICTIONARY.contains(from));
+        fs::write(
+            dir.path().join("app/page.tsx"),
+            DICTIONARY.replace(from, to),
+        )
+        .unwrap();
+        assert_eq!(checked(DATA_FLAGS), 0, "{to}");
+    }
+    fs::write(dir.path().join("app/page.tsx"), DICTIONARY).unwrap();
+    fs::write(
+        dir.path().join("app/right.ts"),
+        "export const labels={ok:null};",
+    )
+    .unwrap();
+    assert_eq!(checked(DATA_FLAGS), 0);
+}
+
+#[test]
+fn normal_member_access_must_dominate_destructuring_of_the_same_binding() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/input.ts",
+            r"
+        function read({id}){return id;}
+        function first(v){v.x;return read(v);}
+        function ordered(v){return pair(v.x, read(v));}
+        function optional(v){v?.x;return read(v);}
+        function logical(v,cond){cond && v.x;return read(v);}
+        function branch(v,cond){if(cond)v.x;return read(v);}
+        function later(v){return pair(read(v),v.x);}
+        function caught(v){try{v.x;}catch{}return read(v);}
+        function changed(v){v.x;v=null;return read(v);}
+        function deferred(v){const f=()=>v.x;return read(v);}
+        function nested(v){v.x;return ()=>read(v);}
+        function shadow(v){v.x;return (v)=>read(v);}
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 2);
+    let calls = checks(&r, "call_pattern");
+    assert_eq!(calls.len(), 11);
+    for (i, call) in calls.iter().enumerate() {
+        assert_eq!(
+            call["status"],
+            if i < 2 {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{call}"
+        );
+    }
+}
+
+#[test]
+fn returns_establish_only_the_outer_shape_of_a_destructured_argument() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/shape.ts",
+            r"
+    function flat({id}){}
+    function deep({field:{id}}){}
+    function pair([x,y]){}
+    function array(flag){if(flag)return [];return [1,2];}
+    function record(flag){if(flag)return {id:1};return {id:2};}
+    function nullable(flag){if(flag)return null;return {id:3};}
+    export function test(flag){
+        flat(record(flag));pair(array(flag));deep(record(flag));
+        flat(nullable(flag));pair(record(flag));flat(unknown(flag));
+    }",
+        ),
+    ]);
+    let args = ["--application", "--standard-collections"];
+    let r = run(dir.path(), &args, 2);
+    let calls = checks(&r, "call_pattern");
+    assert_eq!(calls.len(), 6);
+    for (i, c) in calls.iter().enumerate() {
+        assert_eq!(
+            c["status"],
+            if i < 2 {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{c}"
+        );
+    }
+    let r = run(dir.path(), &args[..1], 2);
+    assert_eq!(checks(&r, "call_pattern")[1]["status"], "UNSUPPORTED");
+}
+
+#[test]
+fn jsx_known_components_require_pins_and_validate_memo_parameters() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/ui.tsx",
+            r#"
+    import { Component, createContext, memo, ViewTransition } from 'react';
+    import Link from 'next/link';
+    const Ctx=createContext(null);
+    class Simple extends Component { render(){return null;} }
+    class Manual extends Component { constructor(x){super(x);} }
+    const Wrapped=memo(function View({value:{id}}){return id;});
+    const Unknown=memo(external);
+    export function page() {
+      return [<Ctx value={1}/>,<Simple/>,<Manual/>,<Wrapped value={{id:1}}/>,
+        <Wrapped value={null}/>,<Unknown/>,<Link href="/"/>,<Link {...props}/>,<ViewTransition/>];
+    }"#,
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 1);
+    let components = checks(&r, "jsx_component");
+    assert_eq!(components.len(), 6, "{components:?}");
+    assert_eq!(components[0]["reason"], "implicit_constructor");
+    assert_eq!(components[1]["status"], "UNSUPPORTED");
+    assert_eq!(components[2]["status"], "MODEL_CHECKED");
+    assert_eq!(components[3]["reason"], "nullish_destructuring");
+    assert_eq!(components[4]["status"], "UNSUPPORTED");
+    assert_eq!(components[5]["status"], "UNSUPPORTED");
+    assert_eq!(
+        checks(&r, "jsx_builtin")
+            .iter()
+            .map(|c| c["reason"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "context_data_config",
+            "next_data_config",
+            "react_data_config"
+        ]
+    );
+    fs::write(dir.path().join("app/package.json"), "{}").unwrap();
+    let r = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&r, "jsx_builtin"), [] as [&Value; 0]);
+    assert!(
+        checks(&r, "jsx_component")
+            .iter()
+            .all(|c| c["status"] == "UNSUPPORTED")
+    );
+}
+
+#[test]
+fn rest_forwarding_checks_void_children_and_aliases() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/inputs.tsx",
+            r#"
+    function Text(input){const {label,...rest}=input;return <input {...rest}/>;}
+    function Unsafe(input){const {label,...rest}=input;return <img {...rest}/>;}
+    function Alias(input){const {label,...rest}=input;other(rest);return <div {...rest}/>;}
+    function Raw(input){const {label,...rest}=input;return <div {...rest}/>;}
+    function Direct(input){return <img {...input}/>;}
+    export function page(){return [<Text label="hi"/>,<Unsafe>bad</Unsafe>,<Alias/>,<Raw dangerouslySetInnerHTML={html}/>,<Direct/>];}
+    "#,
+        ),
+    ]);
+    let r = run(dir.path(), &["--application", "--closed-jsx"], 2);
+    let hosts = checks(&r, "jsx_host");
+    assert_eq!(hosts.len(), 5);
+    for (i, c) in hosts.iter().enumerate() {
+        assert_eq!(
+            c["status"],
+            if matches!(i, 0 | 4) {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{c}"
+        );
     }
 }

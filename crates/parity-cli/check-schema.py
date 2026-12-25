@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v17":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v19":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v17"
+    report["semantic_model"] = "compiled-application-contracts-v19"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -641,6 +641,33 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v5"
     if combined.is_valid(report):
         raise RuntimeError("accepted new evidence under an old model")
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1","next":"16.5.0"}}')
+    (root / "view.tsx").write_text("""import {useState} from "react";
+        export function View({seed}) {const [,write]=useState("");write(seed);return null;}""")
+    (root / "page.tsx").write_text("""import dynamic from "next/dynamic";
+        const Lazy=dynamic(async function load(){const mod=await import('./view');return mod.View;});
+        export function Page(){return <Lazy seed="value"/>;}""")
+    args = [cli, "verify", "--root", root, "--application", "--standard-globals", "--standard-collections",
+            "--closed-jsx", "--closed-collections", "--immutable-data"]
+    report = json.loads(subprocess.run(args, capture_output=True, timeout=90).stdout)
+    combined.validate(report)
+    hook, = (c for c in report["project"]["modules"]["view.js"]["checks"] if c["kind"] == "hook_state")
+    if hook["status"] != "MODEL_CHECKED" or not any(s["rule"] == "immutable_data" for s in hook["state"]["sources"]):
+        raise RuntimeError("missing immutable data evidence")
+    for flag in ("standard_globals", "standard_collections", "closed_jsx", "closed_collections", "immutable_data"):
+        report["policy"][flag] = False
+        if combined.is_valid(report):
+            raise RuntimeError(f"accepted lazy caller evidence without {flag}")
+        report["policy"][flag] = True
+    report["semantic_model"] = "compiled-application-contracts-v17"
+    del report["policy"]["immutable_data"]
+    if combined.is_valid(report):
+        raise RuntimeError("accepted lazy caller evidence before its introduction")
 
 
 with tempfile.TemporaryDirectory() as temp:
@@ -1261,7 +1288,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v17"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v19"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),

@@ -3,7 +3,9 @@ use super::{
     Sites, Target, bytes, imported, read, stable,
 };
 use crate::frontend::emitted_jsx::name;
-use oxc_ast::ast::{BindingPattern, ObjectPropertyKind};
+use oxc_ast::ast::{
+    BindingPattern, Function, ObjectPropertyKind, Statement, VariableDeclarationKind,
+};
 use std::collections::BTreeSet;
 
 type Range = [u32; 2];
@@ -13,13 +15,16 @@ pub(super) struct Forwarded {
     pub(super) opaque: BTreeSet<String>,
     uses: BTreeMap<Range, u32>,
     escapes: BTreeSet<u32>,
+    untracked: BTreeSet<String>,
     inputs: BTreeMap<u32, Inputs>,
+    immutable: BTreeMap<u32, Inputs>,
 }
 
 #[derive(Default)]
 struct Inputs {
     callers: Vec<(String, Range)>,
     blocked: bool,
+    children: bool,
 }
 
 fn factory(sem: &Semantic<'_>, call: &CallExpression<'_>) -> bool {
@@ -29,13 +34,36 @@ fn factory(sem: &Semantic<'_>, call: &CallExpression<'_>) -> bool {
     )
 }
 
+fn forwards_rest(sem: &Semantic<'_>, f: &Function<'_>, param: u32, from: u32) -> Option<()> {
+    let Statement::VariableDeclaration(decl) = f.body.as_ref()?.statements.first()? else {
+        return None;
+    };
+    let [d] = decl.declarations.as_slice() else {
+        return None;
+    };
+    let BindingPattern::ObjectPattern(o) = &d.id else {
+        return None;
+    };
+    let BindingPattern::BindingIdentifier(rest) = &o.rest.as_ref()?.argument else {
+        return None;
+    };
+    let scope = sem.scoping();
+    (decl.kind == VariableDeclarationKind::Const
+        && read(scope, d.init.as_ref()?)? == param
+        && o.properties.len() <= 64
+        && o.properties.iter().all(|p| name(&p.key).is_some())
+        && stable(scope, rest)? == from
+        && scope.get_resolved_references(rest.symbol_id.get()?).count() == 1)
+        .then_some(())
+}
+
 fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
     let first = call.arguments.first()?.as_expression()?;
     let Expression::StringLiteral(tag) = first.without_parentheses() else {
         return None;
     };
-    if Data::void_element(tag.value.as_str()?)
-        || !factory(sem, call)
+    let void = Data::void_element(tag.value.as_str()?);
+    if !factory(sem, call)
         || call.optional
         || !matches!(call.arguments.len(), 2 | 3)
         || call.arguments.iter().any(|a| a.as_expression().is_none())
@@ -54,7 +82,8 @@ fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
     for p in &config.properties {
         match p {
             ObjectPropertyKind::ObjectProperty(p)
-                if !matches!(name(&p.key)?, "dangerouslySetInnerHTML" | "is") => {}
+                if !(matches!(name(&p.key)?, "dangerouslySetInnerHTML" | "is")
+                    || void && name(&p.key)? == "children") => {}
             ObjectPropertyKind::SpreadProperty(s) if from.is_none() => {
                 from = Some(read(sem.scoping(), &s.argument)?);
             }
@@ -83,8 +112,10 @@ fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
     let BindingPattern::BindingIdentifier(id) = &p.pattern else {
         return None;
     };
+    let param = stable(sem.scoping(), id)?;
+    let from = from?;
     if p.initializer.is_some()
-        || from? != stable(sem.scoping(), id)?
+        || (param != from && forwards_rest(sem, f, param, from).is_none())
         || sem
             .scoping()
             .get_resolved_references(id.symbol_id.get()?)
@@ -97,6 +128,10 @@ fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
 }
 
 impl Forwarded {
+    pub(super) fn immutable_callers(&self, slot: u32) -> Option<&[(String, Range)]> {
+        let inputs = self.immutable.get(&slot)?;
+        (!inputs.blocked && !inputs.callers.is_empty()).then_some(&inputs.callers)
+    }
     pub(super) fn callers(&self, slot: u32) -> Option<&[(String, Range)]> {
         let inputs = self.inputs.get(&slot)?;
         (!inputs.blocked && !inputs.callers.is_empty()).then_some(&inputs.callers)
@@ -104,10 +139,18 @@ impl Forwarded {
 }
 
 impl Bindings {
+    fn tracked_import(&self, spec: &str, request: oxc_span::Span) -> bool {
+        self.wrappers.values().take(128).any(|i| {
+            let (span, loader) = &self.loaders[*i];
+            span.contains_inclusive(request)
+                && matches!(&loader.from,super::framework::Request::Import(from) if from==spec)
+        })
+    }
+
     pub(super) fn forwarded(&mut self, sem: &Semantic<'_>) {
         if !self
             .profile
-            .is_some_and(|p| p.closed_jsx || p.closed_collections)
+            .is_some_and(|p| p.closed_jsx || p.policy.closed_collections)
         {
             return;
         }
@@ -139,6 +182,16 @@ impl Bindings {
                         self.forwarded.uses.insert(bytes(c.span), slot);
                     }
                 }
+                AstKind::ImportExpression(e)
+                    if self.profile.is_some_and(|p| p.policy.immutable_data) =>
+                {
+                    if let Expression::StringLiteral(s) = &e.source
+                        && let Some(spec) = s.value.as_str()
+                        && !self.tracked_import(spec, e.span)
+                    {
+                        self.forwarded.untracked.insert(spec.to_owned());
+                    }
+                }
                 AstKind::IdentifierReference(id) => {
                     let Some(r) = id.reference_id.get() else {
                         continue;
@@ -147,7 +200,10 @@ impl Bindings {
                         continue;
                     };
                     let slot = sem.scoping().symbol_span(sym).start;
-                    if !self.imports.contains_key(&slot) && !self.functions.contains_key(&slot) {
+                    if !self.imports.contains_key(&slot)
+                        && !self.functions.contains_key(&slot)
+                        && !self.wrappers.contains_key(&slot)
+                    {
                         continue;
                     }
                     if !self.effects.dynamic
@@ -170,6 +226,7 @@ impl Bindings {
             && let Some(slot) = self.forwarded.uses.get(&span)
             && let Some(inputs) = self.forwarded.inputs.get(slot)
             && !inputs.blocked
+            && !(inputs.children && Data::void_element(tag))
             && !inputs.callers.is_empty()
         {
             check.status = "MODEL_CHECKED";
@@ -184,7 +241,7 @@ impl Sites {
     pub(super) fn opaque_modules<'a>(
         &self,
         index: &'a Index,
-        collections: bool,
+        transparent: impl Fn(&Bindings, &str, &Bindings) -> bool,
     ) -> BTreeSet<&'a str> {
         let mut todo = Vec::new();
         for (path, m) in index {
@@ -201,12 +258,9 @@ impl Sites {
                 if let Some(target) = e.target.as_deref()
                     && (opaque.contains(&e.specifier)
                         || e.kind == "dynamic"
-                            && !(collections
-                                && self.modules.get(target).is_some_and(|provider| {
-                                    self.modules[path]
-                                        .effects
-                                        .only_functions(&e.specifier, provider)
-                                })))
+                            && !self.modules.get(target).is_some_and(|provider| {
+                                transparent(&self.modules[path], &e.specifier, provider)
+                            }))
                 {
                     todo.push(target);
                 }
@@ -232,6 +286,7 @@ impl Sites {
         &mut self,
         index: &Index,
         budget: &mut usize,
+        lazy: bool,
     ) -> Result<(), String> {
         let mut table = BTreeMap::<(&str, u32), Inputs>::new();
         for (path, m) in &self.modules {
@@ -247,11 +302,28 @@ impl Sites {
         if table.is_empty() {
             return Ok(());
         }
-        let opaque = self.opaque_modules(index, false);
+        let opaque = self.opaque_modules(index, |m, spec, _| {
+            lazy && !m.forwarded.untracked.contains(spec)
+        });
+        let resolve = |path: &str, slot, budget: &mut usize| -> Result<_, String> {
+            let path = self
+                .modules
+                .get_key_value(path)
+                .ok_or("missing component module")?
+                .0
+                .as_str();
+            let Some(pair) = self.locate(path, slot, index, budget)? else {
+                return Ok(None);
+            };
+            if lazy && let Some(&i) = self.modules[pair.0].wrappers.get(&pair.1) {
+                return self.loaded(pair.0, &self.modules[pair.0].loaders[i].1, index, budget);
+            }
+            Ok(Some(pair))
+        };
         for (path, m) in &self.modules {
             if opaque.contains(path.as_str()) {
                 for &slot in m.exports.values() {
-                    if let Some(pair) = self.locate(path, slot, index, budget)?
+                    if let Some(pair) = resolve(path, slot, budget)?
                         && let Some(inputs) = table.get_mut(&pair)
                     {
                         inputs.blocked = true;
@@ -259,7 +331,7 @@ impl Sites {
                 }
             }
             for &slot in &m.forwarded.escapes {
-                if let Some(pair) = self.locate(path, slot, index, budget)?
+                if let Some(pair) = resolve(path, slot, budget)?
                     && let Some(inputs) = table.get_mut(&pair)
                 {
                     inputs.blocked = true;
@@ -272,7 +344,7 @@ impl Sites {
                 if !site.jsx {
                     continue;
                 }
-                let Some(pair) = self.locate(path, slot, index, budget)? else {
+                let Some(pair) = resolve(path, slot, budget)? else {
                     continue;
                 };
                 let Some(inputs) = table.get_mut(&pair) else {
@@ -286,6 +358,7 @@ impl Sites {
                     *budget = budget
                         .checked_sub(1 + path.len() / 32)
                         .ok_or("JSX caller budget exceeded")?;
+                    inputs.children |= matches!(site.args.as_deref(),Some([Data::Object(fields)]) if fields.contains_key("children"));
                     inputs.callers.push((path.clone(), site.span));
                 }
             }
@@ -296,7 +369,11 @@ impl Sites {
             .collect();
         for (path, slot, inputs) in rows {
             let m = self.modules.get_mut(&path).ok_or("missing JSX provider")?;
-            m.forwarded.inputs.insert(slot, inputs);
+            if lazy {
+                m.forwarded.immutable.insert(slot, inputs);
+            } else {
+                m.forwarded.inputs.insert(slot, inputs);
+            }
         }
         Ok(())
     }

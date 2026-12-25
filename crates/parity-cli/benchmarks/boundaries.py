@@ -72,6 +72,7 @@ sample("browser_globals", browser)
 sample("closed_jsx", [*browser, "--closed-jsx", "--require-initialization"])
 closed = [*browser, "--closed-jsx", "--closed-collections"]
 sample("closed_collections", [*closed, "--require-initialization"])
+sample("immutable_data", [*closed, "--immutable-data", "--require-initialization"])
 host = [*closed, "--framework-startup"]
 sample("framework", [*host, "--require-initialization"])
 sample("deferred", [*host, "--deferred-loaders", "--require-initialization"])

@@ -367,6 +367,7 @@ pub fn check_application_with<'a>(
 pub struct ApplicationPolicy {
     pub startup: StartupPolicy,
     pub closed_collections: bool,
+    pub immutable_data: bool,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -473,11 +474,18 @@ pub fn check_application_links<'a>(
     let ApplicationPolicy {
         startup,
         closed_collections,
+        immutable_data,
     } = policy;
+    if immutable_data && !(closed_jsx && closed_collections && standard_globals) {
+        return Err(
+            "immutable data requires closed JSX, closed collections and standard globals".into(),
+        );
+    }
+    profile.policy = policy;
     if closed_collections && !standard_collections {
         return Err("closed collections require standard collections".into());
     }
-    profile.closed_collections = closed_collections;
+
     if startup != StartupPolicy::Closed && !profile.react {
         return Err("framework startup requires react 19.3.1 in root dependencies".into());
     }
@@ -496,7 +504,7 @@ pub fn check_application_links<'a>(
         return Err("component interfaces require the root React pin".into());
     }
     profile.node_builtins = links.node_builtins;
-    profile.startup = startup;
+
     profile.react_events = react_events;
     profile.standard_globals = standard_globals;
     profile.browser_globals = browser_globals;
@@ -615,8 +623,11 @@ fn analyze<'a>(
                     },
                 )?;
                 let mut budget = 1_000_000;
-                sites.connect_props(&index, &mut budget)?;
-                if application.is_some_and(|p| p.closed_collections) {
+                sites.connect_props(&index, &mut budget, false)?;
+                if application.is_some_and(|p| p.policy.immutable_data) {
+                    sites.connect_props(&index, &mut budget, true)?;
+                }
+                if application.is_some_and(|p| p.policy.closed_collections) {
                     sites.connect_arrays(&index, &mut budget)?;
                     sites.connect_keys(&index, &mut budget)?;
                 }

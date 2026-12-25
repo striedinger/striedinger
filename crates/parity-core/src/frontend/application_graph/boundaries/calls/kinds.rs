@@ -10,6 +10,7 @@ use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
 
+mod dictionary;
 mod heap;
 mod iteration;
 mod lower;
@@ -24,6 +25,7 @@ const UNKNOWN: Kind = "unknown";
 
 #[derive(Default)]
 pub(super) struct Definitions {
+    dictionaries: dictionary::Plans,
     asynchronous: std::collections::BTreeSet<u32>,
     resolvers: BTreeMap<u32, Range>,
     defaults: BTreeMap<u32, (Range, Term)>,
@@ -53,8 +55,11 @@ pub(in crate::frontend::application_graph::boundaries) struct Source {
 
 impl Bindings {
     pub(super) fn definitions(&mut self, sem: &Semantic<'_>) {
-        if self.profile.is_none() || self.effects.dynamic {
+        let Some(p) = self.profile.filter(|_| !self.effects.dynamic) else {
             return;
+        };
+        if p.policy.immutable_data {
+            self.defs.dictionaries.collect(sem, p.react);
         }
         self.seed_inputs();
         let exports = self
@@ -762,14 +767,20 @@ impl Evaluation<'_> {
 }
 
 impl Sites {
-    pub(super) fn nonnull(
+    pub(super) fn shape(
         &self,
         path: &str,
-        slot: u32,
+        data: &super::Data,
         index: &Index,
         budget: &mut usize,
         trace: &mut Vec<Source>,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<super::Data>, String> {
+        use super::Data;
+        let term = match data {
+            Data::Reference(s) => Term::Reference(*s),
+            Data::Invocation(s, args) => Term::Call(*s, vec![Term::Value(UNKNOWN); args.len()]),
+            _ => return Ok(None),
+        };
         let count = trace.len();
         let mut engine = Evaluation {
             sites: self,
@@ -778,12 +789,19 @@ impl Sites {
             trace,
             remaining: 256,
         };
-        let ty = engine.eval(path, &Term::Reference(slot), &Frame::default(), 0)?;
+        let ty = engine.eval(path, &term, &Frame::default(), 0)?;
         if matches!(ty, UNKNOWN | "null" | "undefined") {
             trace.truncate(count);
-            return Ok(false);
+            return Ok(None);
         }
-        Ok(true)
+        if ty == "array"
+            && self.modules[path]
+                .profile
+                .is_some_and(|p| p.standard_collections)
+        {
+            return Ok(Some(Data::Array));
+        }
+        Ok(Some(Data::NonNull))
     }
 
     pub(in crate::frontend::application_graph::boundaries) fn establish(

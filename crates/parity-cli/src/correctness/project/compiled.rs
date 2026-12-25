@@ -83,6 +83,7 @@ pub(super) fn inspect<'a>(
             ApplicationPolicy {
                 startup: host.startup,
                 closed_collections: host.closed_collections,
+                immutable_data: host.immutable_data,
             },
             runtime,
         )?
@@ -195,6 +196,7 @@ pub(super) struct Options {
     pub(super) bundler_urls: bool,
     pub(super) node_builtins: bool,
     closed_collections: bool,
+    immutable_data: bool,
     startup: StartupPolicy,
     require_initialization: bool,
 }
@@ -216,6 +218,7 @@ pub(super) fn options(rest: &mut &[String]) -> Options {
             closed_jsx: flag("--closed-jsx"),
         },
         closed_collections: flag("--closed-collections"),
+        immutable_data: flag("--immutable-data"),
         startup: if flag("--framework-startup") {
             if flag("--deferred-loaders") {
                 StartupPolicy::DeferredLoaders
@@ -260,6 +263,10 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         report["limitations"].as_array_mut().expect("array").push(json!("Built-in export checks cover linking only. No claim about API calls, permissions, side effects or availability in browser bundles."));
     }
     report["policy"]["closed_collections"] = json!(options.closed_collections);
+    report["policy"]["immutable_data"] = json!(options.immutable_data);
+    if options.immutable_data {
+        report["assumptions"].as_array_mut().expect("array").push(json!("Traced literal records, key arrays and derived dictionaries retain their own data and elements across aliases, awaits, callbacks and caches. Standard prototypes, Object.assign, Object.fromEntries, Promise.all, iteration and module imports without interception. React cache only reuses the selected producer's results. Traced lazy components receive exactly the recorded JSX props with no extra consumers or rewriting."));
+    }
     if options.closed_collections {
         report["assumptions"].as_array_mut().expect("array").push(json!("All consumers of selected exported arrays are present in the emitted graph. No external mutations, dynamic consumers, module namespace escapes or reflection beyond the indexed uses."));
     }
@@ -272,7 +279,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["return_exits"] = json!(16);
     report["resource_budget"]["jsx_callers"] = json!(128);
     if closed_jsx {
-        report["assumptions"].as_array_mut().expect("array").push(json!("For state input inference and forwarded host props, every invocation of the identified component comes from the enumerated direct JSX sites. React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("For state input inference and forwarded host props, every invocation of the identified component comes from the enumerated JSX sites (including resolved lazy wrappers only under immutable data). React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
     }
     if browser_globals {
         report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder, Crypto.getRandomValues, Blob.prototype.slice (including its receiver check via unmodified Function.prototype.call), AudioContext, OffscreenCanvas and URL operations have their standard Web IDL results. On fulfillment createImageBitmap, navigator.mediaDevices.getUserMedia and getDisplayMedia supply standard ImageBitmap and MediaStream instances without thenable overrides. On fulfillment navigator.mediaDevices.enumerateDevices() supplies a fresh ordinary Web IDL sequence array with no overrides. No replacement, interception, named property override or Node timer handles."));
@@ -311,7 +318,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v17");
+    report["semantic_model"] = json!("compiled-application-contracts-v19");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
@@ -325,7 +332,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
     report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No general proof of field contents, element types, nonempty state before reads, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, guarded control flow, primitive fulfillment and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, mapped collection provenance, closed history and finite key analysis, awaited helper and returned record summaries, module-wide escape checks and callback use analysis and coverage aggregation"));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, guarded control flow, primitive fulfillment and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, mapped collection provenance, closed history and finite key analysis, awaited helper, returned record, lazy component and finite dictionary summaries, module-wide escape checks and callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }
