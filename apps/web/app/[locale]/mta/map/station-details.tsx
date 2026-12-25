@@ -60,7 +60,11 @@ export function StationDetails<Props extends StationDetailsProps>({
   const nowSeconds = useClockSeconds();
   const groups = snapshot
     ? groupDepartures(
-        getStationDepartures(snapshot.trains, getComplexStationIds(station.id), nowSeconds),
+        getStationDepartures(
+          [...snapshot.trains, ...snapshot.waitingTrains],
+          getComplexStationIds(station.id),
+          nowSeconds,
+        ),
       )
     : [];
   const routes = getComplexRoutes(station.id);

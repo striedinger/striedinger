@@ -79,4 +79,12 @@ describe("weather observations", () => {
     expect(chooseWeather([old, recent], now)?.precipitation?.kind).toBe("snow");
     expect(chooseWeather([old, null], now)?.kind).toBe("clear");
   });
+
+  it("does not rain on the city when a storm is only nearby", () => {
+    const nearby = report("2026-12-25T01:15:00Z", {
+      cloudLayers: [{ amount: "SCT" }],
+      presentWeather: [{ intensity: null, weather: "thunderstorms", inVicinity: true }],
+    });
+    expect(nearby?.weather).toMatchObject({ kind: "partlyCloudy", precipitation: null });
+  });
 });

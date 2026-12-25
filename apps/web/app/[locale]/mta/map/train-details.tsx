@@ -18,6 +18,7 @@ interface TrainDetailsProps {
   readonly labels: SubwayMapLabels;
   readonly locale: string;
   readonly train: LiveTrain;
+  readonly isWaiting: boolean;
   readonly onSelectStation: (stationId: string) => void;
 }
 
@@ -25,6 +26,7 @@ export function TrainDetails<Props extends TrainDetailsProps>({
   labels,
   locale,
   train,
+  isWaiting,
   onSelectStation,
 }: Readonly<Props>): React.JSX.Element {
   const nowSeconds = useClockSeconds();
@@ -47,13 +49,19 @@ export function TrainDetails<Props extends TrainDetailsProps>({
           <Text className="text-ios-subheadline text-ios-secondary-label">
             {labels.toward} {destinationName}
           </Text>
-          <Text className="flex items-center gap-1.5 text-ios-footnote font-medium text-ios-green">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full bg-ios-green motion-safe:animate-pulse"
-            />
-            {labels.live}
-          </Text>
+          {isWaiting ? (
+            <Text className="text-ios-footnote font-medium text-ios-secondary-label">
+              {labels.scheduled}
+            </Text>
+          ) : (
+            <Text className="flex items-center gap-1.5 text-ios-footnote font-medium text-ios-green">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full bg-ios-green motion-safe:animate-pulse"
+              />
+              {labels.live}
+            </Text>
+          )}
         </div>
       </header>
       <section

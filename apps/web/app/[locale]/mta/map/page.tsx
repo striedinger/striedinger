@@ -3,10 +3,11 @@ import type * as React from "react";
 
 import { connection } from "next/server";
 
-import type { LiveTrainSnapshot, SubwayMapLabels } from "./types";
+import type { SubwayMapLabels } from "./types";
 
 import { JsonLd } from "../../../../components/json-ld";
 import { getLiveTrains } from "../../../../lib/mta/live-trains";
+import { encodeSnapshot } from "../../../../lib/mta/snapshot-text";
 import { createPageMetadata, createWebApplicationStructuredData } from "../../../../lib/seo";
 import { getMtaTranslator } from "../../../../messages/mta/get-translator";
 import { getRequestLocale } from "../../../get-request-locale";
@@ -25,10 +26,10 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-async function loadLiveTrains(): Promise<LiveTrainSnapshot | null> {
+async function loadLiveTrains(): Promise<string | null> {
   await connection();
   try {
-    return await getLiveTrains();
+    return encodeSnapshot(await getLiveTrains());
   } catch {
     return null;
   }
@@ -127,7 +128,7 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
     <>
       <h1 className="sr-only">{labels.title}</h1>
       <JsonLd value={structuredData} />
-      <SubwayMapScreen labels={labels} locale={locale} snapshotPromise={loadLiveTrains()} />
+      <SubwayMapScreen labels={labels} locale={locale} snapshotTextPromise={loadLiveTrains()} />
     </>
   );
 }

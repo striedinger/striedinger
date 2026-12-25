@@ -61,7 +61,7 @@ export function createTrainSimulator(geometry: TrackGeometry): {
     const gap = targetDistance - distance;
     if (Math.abs(gap) > furthestCorrectionMeters) return arrived;
     const speed =
-      isSamePath && elapsedSeconds > 0
+      previous.train === train && elapsedSeconds > 0
         ? Math.max(0, (targetDistance - previous.targetDistance) / elapsedSeconds)
         : previous.speed;
     const catchUpSpeed = Math.min(speed + 1 + gap / 8, Math.max(speed, fastestCatchUpSpeed));

@@ -18,6 +18,7 @@ interface LiveStatusProps {
   readonly busState: LiveBusState;
   readonly ferryState: LiveFerryState;
   readonly isRefreshing: boolean;
+  readonly isStale: boolean;
 }
 
 export function LiveStatus<Props extends LiveStatusProps>({
@@ -28,13 +29,14 @@ export function LiveStatus<Props extends LiveStatusProps>({
   busState,
   ferryState,
   isRefreshing,
+  isStale,
 }: Readonly<Props>): React.JSX.Element {
-  const message =
-    snapshot === null
-      ? labels.liveUnavailable
-      : snapshot?.isComplete === false
-        ? labels.partialData
-        : null;
+  const isUnavailable = snapshot === null || isStale;
+  const message = isUnavailable
+    ? labels.liveUnavailable
+    : snapshot?.isComplete === false
+      ? labels.partialData
+      : null;
 
   const busMessage = {
     off: null,
@@ -61,7 +63,7 @@ export function LiveStatus<Props extends LiveStatusProps>({
           aria-hidden="true"
           className={cn(
             "size-2 shrink-0 rounded-full",
-            snapshot === null ? "bg-ios-red" : "bg-ios-green",
+            isUnavailable ? "bg-ios-red" : "bg-ios-green",
             (snapshot === undefined || isRefreshing) && "motion-safe:animate-pulse",
           )}
         />
@@ -93,7 +95,7 @@ export function LiveStatus<Props extends LiveStatusProps>({
         <Text
           className={cn(
             "text-ios-caption1",
-            snapshot === null ? "text-ios-red" : "text-ios-secondary-label",
+            isUnavailable ? "text-ios-red" : "text-ios-secondary-label",
           )}
         >
           {message}

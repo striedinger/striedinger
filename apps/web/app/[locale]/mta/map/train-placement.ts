@@ -1,7 +1,7 @@
 import type { LocalPoint } from "./local-space";
 import type { SimulatedTrain } from "./train-simulator";
 
-import { samplePath, sampleTrack } from "./train-positions";
+import { samplePathPoint, sampleTrack } from "./train-positions";
 
 export interface TrainScale {
   readonly width: number;
@@ -132,13 +132,10 @@ export function placeOnTrack(
   scale: TrainScale,
 ): LocalPoint | null {
   const distance = train.distance + metersAhead;
-  const point = samplePath(train.path, distance);
-  const behind = samplePath(train.path, distance - directionReachMeters);
-  const ahead = samplePath(train.path, distance + directionReachMeters);
-  if (!point || !behind || !ahead) return null;
-  const { local: center } = point;
-  const { local: start } = behind;
-  const { local: end } = ahead;
+  const center = samplePathPoint(train.path, distance);
+  const start = samplePathPoint(train.path, distance - directionReachMeters);
+  const end = samplePathPoint(train.path, distance + directionReachMeters);
+  if (!center || !start || !end) return null;
   const length = Math.hypot(end[0] - start[0], end[1] - start[1]) || 1;
   const track = sampleTrack(train.path, distance);
   const shift =

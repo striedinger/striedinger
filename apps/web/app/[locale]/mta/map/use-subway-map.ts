@@ -4,13 +4,14 @@ import maplibrePackage from "maplibre-gl/package.json" with { type: "json" };
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { MapSky } from "./map-sky";
-import type { FerryRoute, MapSelection } from "./types";
+import type { FerryRoute, MapSelection, UserLocation } from "./types";
 
 import { buildingVolumeLayerId, createMapStyle, toLightSpecification } from "./map-style";
 import {
   createFerryRouteFeatures,
   createStationFeatures,
   createTrackFeatures,
+  createUserLocationFeatures,
 } from "./subway-map-data";
 import { findVehicleAt } from "./vehicle-finder";
 
@@ -19,7 +20,7 @@ const stationLayerId = "subway-stations";
 const stationReachPixels = 8;
 const hoverIntervalMilliseconds = 80;
 
-export function setSourceData<
+function setSourceData<
   MapType extends MapLibreMap,
   DataType extends Parameters<GeoJSONSource["setData"]>[0],
 >(map: Readonly<MapType>, sourceId: string, data: Readonly<DataType>): void {
@@ -48,7 +49,9 @@ function applyStaticLayers<MapType extends MapLibreMap>(
   target: Readonly<MapType>,
   selectedRoute: string | null,
   ferryRoutes: readonly FerryRoute[],
+  userLocation: UserLocation | null,
 ): void {
+  setSourceData(target, "user-location", createUserLocationFeatures(userLocation));
   setSourceData(target, "ferry-routes", createFerryRouteFeatures(ferryRoutes));
   setSourceData(target, "tracks", createTrackFeatures(selectedRoute));
   setSourceData(target, "stations", createStationFeatures(selectedRoute));
@@ -65,6 +68,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
   container: Readonly<ElementType> | null,
   selectedRoute: string | null,
   ferryRoutes: readonly FerryRoute[],
+  userLocation: UserLocation | null,
   sky: MapSky,
   onSelect: (selection: MapSelection | null) => void,
 ): MapLibreMap | null {
@@ -73,7 +77,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
   const reapplyStaticLayers = useEffectEvent(function reapplyStaticLayers<
     MapType extends MapLibreMap,
   >(target: Readonly<MapType>) {
-    applyStaticLayers(target, selectedRoute, ferryRoutes);
+    applyStaticLayers(target, selectedRoute, ferryRoutes, userLocation);
   });
 
   const shownScheme = useRef(sky.scheme);
@@ -91,7 +95,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
     }
     shownScheme.current = scheme;
     target.setStyle(createMapStyle(scheme, light));
-    applyStaticLayers(target, selectedRoute, ferryRoutes);
+    applyStaticLayers(target, selectedRoute, ferryRoutes, userLocation);
     showBuildingVolumes(target);
   });
 
@@ -158,9 +162,9 @@ export function useSubwayMap<ElementType extends HTMLElement>(
 
   useEffect(
     function updateStaticLayers() {
-      if (map) applyStaticLayers(map, selectedRoute, ferryRoutes);
+      if (map) applyStaticLayers(map, selectedRoute, ferryRoutes, userLocation);
     },
-    [map, selectedRoute, ferryRoutes],
+    [map, selectedRoute, ferryRoutes, userLocation],
   );
 
   useEffect(

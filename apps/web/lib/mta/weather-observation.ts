@@ -75,7 +75,9 @@ export function parseObservation(observation: unknown, now: number): WeatherObse
     cloudLayers.length > 0 || (typeof description === "string" && hasText(description));
   if (temperature === null || !isComplete || !(now - timestamp < oldestObservationMilliseconds))
     return null;
-  const reports = readList(properties["presentWeather"]);
+  const reports = readList(properties["presentWeather"]).filter(function isOverhead(report) {
+    return report["inVicinity"] !== true;
+  });
   const names = reports
     .flatMap(function readName(report) {
       return hasText(String(report["weather"])) ? [String(report["weather"])] : [];

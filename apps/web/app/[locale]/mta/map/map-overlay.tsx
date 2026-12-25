@@ -17,6 +17,7 @@ import { PlacePanel } from "./place-panel";
 import { StationDetails } from "./station-details";
 import { stationById } from "./subway-map-data";
 import { TrainDetails } from "./train-details";
+import { findTrain } from "./train-positions";
 
 interface MapOverlayProps {
   readonly labels: SubwayMapLabels;
@@ -28,6 +29,7 @@ interface MapOverlayProps {
   readonly busState: LiveBusState;
   readonly ferryState: LiveFerryState;
   readonly isRefreshing: boolean;
+  readonly isStale: boolean;
   readonly isDark: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
   readonly onLocate: () => void;
@@ -48,6 +50,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
   busState,
   ferryState,
   isRefreshing,
+  isStale,
   isDark,
   locationState,
   onLocate,
@@ -58,12 +61,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
   onSelectTrain,
 }: Readonly<Props>): React.JSX.Element {
   const station = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
-  const train =
-    selection?.kind === "train"
-      ? snapshot?.trains.find(function isSelectedTrain(candidate) {
-          return candidate.id === selection.id;
-        })
-      : undefined;
+  const train = selection?.kind === "train" ? findTrain(snapshot, selection.id) : undefined;
   const bus =
     selection?.kind === "bus"
       ? busState.buses.find(function isSelectedBus(candidate) {
@@ -98,6 +96,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
               busState={busState}
               ferryState={ferryState}
               isRefreshing={isRefreshing}
+              isStale={isStale}
             />
           ) : null}
         </div>
@@ -139,6 +138,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
               labels={labels}
               locale={locale}
               train={train}
+              isWaiting={snapshot?.waitingTrains.includes(train) === true}
               onSelectStation={onFocusStation}
             />
           ) : null}

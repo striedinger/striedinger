@@ -1,4 +1,4 @@
-import type { LiveTrain, TrackSegment, TrainStop } from "./types";
+import type { LiveTrain, LiveTrainSnapshot, TrackSegment, TrainStop } from "./types";
 
 import { groupRoutesByColor } from "../route-colors";
 import { toLocalPoint, type LocalPoint } from "./local-space";
@@ -59,7 +59,10 @@ const laneChangeMeters = 90;
 const visibleAfterLastStopSeconds = 90;
 const metersPerDegree = 111_320;
 const longitudeScale = Math.cos((40.73 * Math.PI) / 180);
+const maximumMappedStops = 14;
+const maximumSharedPaths = 2_000;
 const pathByTrain = new WeakMap<LiveTrain, TrainPath>();
+const sharedPathsByGeometry = new WeakMap<TrackGeometry, Map<string, TrainPath>>();
 
 export function createTrackGeometry(
   stations: ReadonlyArray<{
@@ -204,7 +207,7 @@ export function findNearestDistance(path: TrainPath, coordinate: Coordinate): nu
   return nearestDistance;
 }
 
-export function samplePath(path: TrainPath, distance: number): TrackPoint | null {
+function findSpan(path: TrainPath, distance: number) {
   const { points } = path;
   const lastIndex = points.length - 1;
   let endIndex = Math.min(1, lastIndex);
@@ -218,18 +221,37 @@ export function samplePath(path: TrainPath, distance: number): TrackPoint | null
   const start = points[Math.max(0, endIndex - 1)];
   if (!start || !end) return null;
   const length = end.distance - start.distance;
-  const ratio = length === 0 ? 0 : (distance - start.distance) / length;
+  return { start, end, ratio: length === 0 ? 0 : (distance - start.distance) / length };
+}
+
+function mixPoints(start: Coordinate, end: Coordinate, ratio: number): Coordinate {
+  return [start[0] + (end[0] - start[0]) * ratio, start[1] + (end[1] - start[1]) * ratio];
+}
+
+export function samplePathPoint(path: TrainPath, distance: number): LocalPoint | null {
+  const span = findSpan(path, distance);
+  return span && mixPoints(span.start.local, span.end.local, span.ratio);
+}
+
+export function samplePath(path: TrainPath, distance: number): TrackPoint | null {
+  const span = findSpan(path, distance);
+  if (!span) return null;
+  const { start, end, ratio } = span;
   return {
-    coordinate: [
-      start.coordinate[0] + (end.coordinate[0] - start.coordinate[0]) * ratio,
-      start.coordinate[1] + (end.coordinate[1] - start.coordinate[1]) * ratio,
-    ],
-    local: [
-      start.local[0] + (end.local[0] - start.local[0]) * ratio,
-      start.local[1] + (end.local[1] - start.local[1]) * ratio,
-    ],
+    coordinate: mixPoints(start.coordinate, end.coordinate, ratio),
+    local: mixPoints(start.local, end.local, ratio),
     bearing: bearingBetween(start.coordinate, end.coordinate),
   };
+}
+
+export function findTrain(
+  snapshot: LiveTrainSnapshot | null | undefined,
+  trainId: string,
+): LiveTrain | undefined {
+  function isTrain(candidate: LiveTrain) {
+    return candidate.id === trainId;
+  }
+  return snapshot?.trains.find(isTrain) ?? snapshot?.waitingTrains.find(isTrain);
 }
 
 export function getStationDepartures(
@@ -268,7 +290,8 @@ export function getUpcomingStops(train: LiveTrain, nowSeconds: number): TrainSto
 }
 
 function getTimedStops(train: LiveTrain, geometry: TrackGeometry): TrainStop[] {
-  const stops = train.origin ? [train.origin, ...train.stops] : train.stops;
+  const nextStops = train.stops.slice(0, maximumMappedStops);
+  const stops = train.origin ? [train.origin, ...nextStops] : nextStops;
   return stops.filter(function isMapped(stop) {
     return geometry.stationPoints.has(stop[0]);
   });
@@ -282,7 +305,12 @@ function getTrainPath(train: LiveTrain, geometry: TrackGeometry): TrainPath {
   });
   if (train.approachStationId !== null && geometry.stationPoints.has(train.approachStationId))
     stationIds.unshift(train.approachStationId);
-  const path = createTrainPath(stationIds, train.route, geometry);
+  const sharedPaths = sharedPathsByGeometry.get(geometry) ?? new Map<string, TrainPath>();
+  sharedPathsByGeometry.set(geometry, sharedPaths);
+  const key = `${train.route}:${stationIds.join(" ")}`;
+  const path = sharedPaths.get(key) ?? createTrainPath(stationIds, train.route, geometry);
+  if (sharedPaths.size >= maximumSharedPaths) sharedPaths.clear();
+  sharedPaths.set(key, path);
   pathByTrain.set(train, path);
   return path;
 }

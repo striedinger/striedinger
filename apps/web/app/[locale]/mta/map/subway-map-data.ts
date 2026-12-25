@@ -6,6 +6,7 @@ import type {
   MapStation,
   PointGeometry,
   TrackSegment,
+  UserLocation,
 } from "./types";
 
 import { decodePolyline } from "../../../../lib/mta/polyline";
@@ -116,11 +117,7 @@ export const trackSegments: readonly TrackSegment[] = segmentRecords.map(functio
   return {
     key: segment.key,
     routes: sortRoutes(segment.routes),
-    path: smoothPath(
-      segment.path.map(function toCoordinate(point: readonly number[]) {
-        return [point[0] ?? 0, point[1] ?? 0] as const;
-      }),
-    ),
+    path: smoothPath(decodePolyline(segment.path)),
   };
 });
 
@@ -179,6 +176,23 @@ export function createFerryRouteFeatures(
         properties: { color: route.color },
       };
     }),
+  };
+}
+
+export function createUserLocationFeatures(
+  location: UserLocation | null,
+): MapFeatureCollection<PointGeometry, { accuracy: number }> {
+  return {
+    type: "FeatureCollection",
+    features: location
+      ? [
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [location.longitude, location.latitude] },
+            properties: { accuracy: location.accuracy },
+          },
+        ]
+      : [],
   };
 }
 

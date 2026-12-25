@@ -15,6 +15,7 @@ import type { MapStation, SubwayMapLabels } from "./types";
 
 import { useIosAppSwitcher } from "../../../../components/ios/ios-app-switcher-context";
 import { TrainIcon } from "../train-icon";
+import { findStations } from "./station-search";
 
 interface MapSearchBarProps {
   readonly labels: SubwayMapLabels;
@@ -24,42 +25,8 @@ interface MapSearchBarProps {
   readonly onClear: () => void;
 }
 
-const maximumSuggestions = 8;
-
 function keepInputFocus<EventType extends React.PointerEvent>(event: Readonly<EventType>) {
   event.preventDefault();
-}
-
-function normalizeSearchText(value: string) {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replaceAll(/[\u0300-\u036F]/gu, "")
-    .replaceAll(/[^a-z0-9]+/gu, " ")
-    .trim();
-}
-
-function findStations(stations: readonly MapStation[], query: string): MapStation[] {
-  const normalizedQuery = normalizeSearchText(query);
-  if (!normalizedQuery) return [];
-  const seenNames = new Set<string>();
-  return stations
-    .filter(function matchesQuery(station) {
-      return normalizeSearchText(station.name).includes(normalizedQuery);
-    })
-    .toSorted(function preferPrefixMatches(first, second) {
-      return (
-        Number(!normalizeSearchText(first.name).startsWith(normalizedQuery)) -
-        Number(!normalizeSearchText(second.name).startsWith(normalizedQuery))
-      );
-    })
-    .filter(function isFirstWithRoutes(station) {
-      const key = `${station.name}|${station.routes.join("")}`;
-      if (seenNames.has(key)) return false;
-      seenNames.add(key);
-      return true;
-    })
-    .slice(0, maximumSuggestions);
 }
 
 export function MapSearchBar<Props extends MapSearchBarProps>({
@@ -170,6 +137,7 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
             setIsEditing(true);
           }}
           onBlur={function stopEditing() {
+            if (selectedName !== null) setQuery("");
             setIsEditing(false);
             setActiveIndex(-1);
           }}

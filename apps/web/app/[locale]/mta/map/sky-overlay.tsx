@@ -13,6 +13,18 @@ interface SkyOverlayProps {
   readonly eastwardWind: number;
 }
 
+function paintVeils(veils: MapSky["veils"]): string {
+  return veils
+    .toReversed()
+    .map(function toLayer({ color, opacity }) {
+      const alpha = Math.round(opacity * 255)
+        .toString(16)
+        .padStart(2, "0");
+      return `linear-gradient(${color}${alpha}, ${color}${alpha})`;
+    })
+    .join(", ");
+}
+
 export function SkyOverlay<Props extends SkyOverlayProps>({
   sky,
   precipitation,
@@ -33,15 +45,9 @@ export function SkyOverlay<Props extends SkyOverlayProps>({
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      {sky.veils.map(function renderVeil(veil) {
-        return (
-          <div
-            key={veil.color}
-            className="absolute inset-0"
-            style={{ backgroundColor: veil.color, opacity: veil.opacity }}
-          />
-        );
-      })}
+      {sky.veils.length > 0 ? (
+        <div className="absolute inset-0" style={{ backgroundImage: paintVeils(sky.veils) }} />
+      ) : null}
       {sky.fogOpacity > 0.01 ? (
         <div
           className="absolute inset-0 bg-linear-to-b from-white via-white/45 to-white/25"

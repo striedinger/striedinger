@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { encodePolyline } from "../lib/mta/polyline.ts";
+
 type Point = readonly [number, number];
 
 interface TripStop {
@@ -263,10 +265,20 @@ for (const key of [...predecessorCounts.keys()].toSorted()) {
 }
 
 const segmentSeconds: Record<string, number> = {};
-const clientSegments: Array<Omit<SerializedSegment, "seconds">> = [];
+interface ClientSegment {
+  readonly key: string;
+  readonly routes: readonly string[];
+  readonly path: string;
+}
+
+const clientSegments: ClientSegment[] = [];
 for (const segment of segments) {
   segmentSeconds[segment.key] = segment.seconds;
-  clientSegments.push({ key: segment.key, routes: segment.routes, path: segment.path });
+  clientSegments.push({
+    key: segment.key,
+    routes: segment.routes,
+    path: encodePolyline(segment.path),
+  });
 }
 
 const complexRoot = new Map<string, string>();

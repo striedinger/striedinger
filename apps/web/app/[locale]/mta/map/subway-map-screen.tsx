@@ -3,7 +3,7 @@ import type * as React from "react";
 
 import { Suspense, useState } from "react";
 
-import type { LiveTrainSnapshot, MapSelection, MapStation, SubwayMapLabels } from "./types";
+import type { MapSelection, MapStation, SubwayMapLabels, UserLocation } from "./types";
 
 import { smallestBusZoom } from "./bus-placement";
 import { LiveMapContent } from "./live-map-content";
@@ -15,41 +15,49 @@ import { searchablePlaces, stationById, subwayRoutes } from "./subway-map-data";
 import { useCityWeather } from "./use-city-weather";
 import { useLiveBuses } from "./use-live-buses";
 import { useLiveFerries } from "./use-live-ferries";
-import { useLiveRefresh } from "./use-live-refresh";
+import { useLiveTrains } from "./use-live-trains";
 import { useMapSky } from "./use-map-sky";
-import { setSourceData, useSubwayMap } from "./use-subway-map";
+import { useSubwayMap } from "./use-subway-map";
 import { WeatherPill } from "./weather-pill";
 
 interface SubwayMapScreenProps {
   readonly labels: SubwayMapLabels;
   readonly locale: string;
-  readonly snapshotPromise: Promise<LiveTrainSnapshot | null>;
+  readonly snapshotTextPromise: Promise<string | null>;
 }
 
 type LocationState = "idle" | "loading" | "active" | "error";
 
-function getPanelPadding() {
+function getPanelOffset(): [number, number] {
   return window.matchMedia("(min-width: 40rem)").matches
-    ? { top: 0, right: 0, bottom: 0, left: 408 }
-    : { top: 120, right: 0, bottom: Math.round(window.innerHeight * 0.46), left: 0 };
+    ? [204, 0]
+    : [0, Math.round(60 - window.innerHeight * 0.23)];
 }
 
 export function SubwayMapScreen({
   labels,
   locale,
-  snapshotPromise,
+  snapshotTextPromise,
 }: Readonly<SubwayMapScreenProps>): React.JSX.Element {
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [locationState, setLocationState] = useState<LocationState>("idle");
-  const isRefreshing = useLiveRefresh();
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  const { latestSnapshot, isRefreshing, isStale } = useLiveTrains();
   const [areFerriesShown, setAreFerriesShown] = useState(true);
   const ferryState = useLiveFerries(areFerriesShown);
   const [isSkyShown, setIsSkyShown] = useState(true);
   const weather = useCityWeather();
   const { sky, isDaytime } = useMapSky(weather, isSkyShown);
-  const map = useSubwayMap(container, selectedRoute, ferryState.routes, sky, setSelection);
+  const map = useSubwayMap(
+    container,
+    selectedRoute,
+    ferryState.routes,
+    userLocation,
+    sky,
+    setSelection,
+  );
   const [areBusesShown, setAreBusesShown] = useState(false);
   const busState = useLiveBuses(map, areBusesShown);
   const selectedStation = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
@@ -59,7 +67,7 @@ export function SubwayMapScreen({
     map?.easeTo({
       center: [coordinate[0], coordinate[1]],
       zoom: Math.max(map.getZoom(), 14.5),
-      padding: getPanelPadding(),
+      offset: getPanelOffset(),
       duration: 700,
     });
   }
@@ -84,14 +92,14 @@ export function SubwayMapScreen({
     navigator.geolocation.getCurrentPosition(
       function showPosition(position) {
         setLocationState("active");
-        if (!map) return;
-        const coordinates: [number, number] = [position.coords.longitude, position.coords.latitude];
-        setSourceData(map, "user-location", {
-          type: "Feature",
-          geometry: { type: "Point", coordinates },
-          properties: { accuracy: position.coords.accuracy },
+        const { longitude, latitude, accuracy } = position.coords;
+        setUserLocation({ longitude, latitude, accuracy });
+        map?.easeTo({
+          center: [longitude, latitude],
+          zoom: Math.max(map.getZoom(), 15),
+          offset: selection === null ? [0, 0] : getPanelOffset(),
+          duration: 800,
         });
-        map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 15), duration: 800 });
       },
       function showLocationError() {
         setLocationState("error");
@@ -128,6 +136,7 @@ export function SubwayMapScreen({
     busState,
     ferryState,
     isRefreshing,
+    isStale,
     isDark: sky.scheme === "dark",
     locationState,
     onLocate: locateUser,
@@ -187,7 +196,8 @@ export function SubwayMapScreen({
       >
         <LiveMapContent
           {...overlayProps}
-          snapshotPromise={snapshotPromise}
+          latestSnapshot={latestSnapshot}
+          snapshotTextPromise={snapshotTextPromise}
           onFocusCoordinate={focusCoordinate}
         />
       </Suspense>

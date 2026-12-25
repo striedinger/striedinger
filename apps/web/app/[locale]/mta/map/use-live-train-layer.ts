@@ -15,7 +15,7 @@ import { createRailwayLayer, railwayLayerId } from "./railway-layer";
 import { trackGeometry } from "./subway-map-data";
 import { createTrainCanvas } from "./train-canvas";
 import { getTrainScale } from "./train-placement";
-import { samplePath } from "./train-positions";
+import { samplePathPoint } from "./train-positions";
 import { createTrainSimulator, type SimulatedTrain } from "./train-simulator";
 import {
   findNearestBus,
@@ -26,6 +26,7 @@ import {
 
 const stepIntervalMilliseconds = 100;
 const slowestFrameMilliseconds = 250;
+const fastestFrameMilliseconds = 12;
 const fastTrainMetersPerSecond = 20;
 const framesPerPixel = 4;
 
@@ -88,6 +89,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       let frameId = 0;
       let lastStepTime = Number.NEGATIVE_INFINITY;
       let lastPaintTime = Number.NEGATIVE_INFINITY;
+      let framesSinceMapPaint = 0;
 
       function collectVisibleTrains(time: number): SimulatedTrain[] {
         const progress = Math.min(1, (time - lastStepTime) / stepIntervalMilliseconds);
@@ -100,8 +102,8 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           const previous = previousTrains.get(trainId);
           const start = previous?.path === path ? previous.distance : distance;
           const shownDistance = start + (distance - start) * progress;
-          const point = samplePath(path, shownDistance);
-          if (!point || !containsPoint(bounds, point.local)) continue;
+          const point = samplePathPoint(path, shownDistance);
+          if (!point || !containsPoint(bounds, point)) continue;
           const shownTrain = { train, path, distance: shownDistance };
           if (trainId === selectedId) selectedTrain = shownTrain;
           else visibleTrains.push(shownTrain);
@@ -155,9 +157,8 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         lastStepTime = time;
       }
 
-      function paintTrains() {
+      function paintTrains(time: number) {
         if (!matrix) return;
-        const time = performance.now();
         lastPaintTime = time;
         const scale = getTrainScale(activeMap.getZoom());
         const { selectedTrainId, selectedBusId, selectedFerryId } = readProps();
@@ -201,21 +202,30 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         showTracksUnderground(activeMap, readProps().buses.length > 0);
       }
 
+      function paintWithMap() {
+        framesSinceMapPaint = 0;
+        paintTrains(performance.now());
+      }
+
       function renderFrame(time: number) {
         frameId = requestAnimationFrame(renderFrame);
         stepSimulation(time);
         const { metersPerPixel } = getTrainScale(activeMap.getZoom());
         const frameMilliseconds = Math.min(
           slowestFrameMilliseconds,
-          (1_000 * metersPerPixel) / (fastTrainMetersPerSecond * framesPerPixel),
+          Math.max(
+            fastestFrameMilliseconds,
+            (1_000 * metersPerPixel) / (fastTrainMetersPerSecond * framesPerPixel),
+          ),
         );
-        if (time - lastPaintTime >= frameMilliseconds) paintTrains();
+        framesSinceMapPaint += 1;
+        if (framesSinceMapPaint > 1 && time - lastPaintTime >= frameMilliseconds) paintTrains(time);
       }
 
       addRailwayLayer();
       activeMap.on("styledata", addRailwayLayer);
       activeMap.on("styledata", updateTrackStyle);
-      activeMap.on("render", paintTrains);
+      activeMap.on("render", paintWithMap);
       const unregisterVehicleFinder = registerVehicleFinder(activeMap, function findVehicle(point) {
         const time = performance.now();
         const scale = getTrainScale(activeMap.getZoom());
@@ -242,7 +252,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         cancelAnimationFrame(frameId);
         activeMap.off("styledata", addRailwayLayer);
         activeMap.off("styledata", updateTrackStyle);
-        activeMap.off("render", paintTrains);
+        activeMap.off("render", paintWithMap);
         unregisterVehicleFinder();
         canvas.remove();
       };

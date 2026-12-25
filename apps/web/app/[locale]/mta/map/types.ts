@@ -12,8 +12,15 @@ export interface LiveTrain {
 
 export interface LiveTrainSnapshot {
   readonly trains: readonly LiveTrain[];
+  readonly waitingTrains: readonly LiveTrain[];
   readonly updatedAt: number;
   readonly isComplete: boolean;
+}
+
+export interface UserLocation {
+  readonly longitude: number;
+  readonly latitude: number;
+  readonly accuracy: number;
 }
 
 export interface LiveBus {

@@ -69,4 +69,13 @@ describe("train simulation", function () {
     const next = readDistance(simulator, trains, 1_060, "next");
     expect(lead - next).toBeCloseTo(190, 0);
   });
+
+  it("does not leap when a refresh changes a prediction on the same track", function () {
+    const simulator = createTrainSimulator(geometry);
+    readDistance(simulator, [createTrain("a", 1_100)], 1_050, "a");
+    const before = readDistance(simulator, [createTrain("a", 1_100)], 1_050.1, "a");
+    const after = readDistance(simulator, [createTrain("a", 1_080)], 1_050.2, "a");
+    expect(after).toBeGreaterThanOrEqual(before);
+    expect(after - before).toBeLessThan(6);
+  });
 });

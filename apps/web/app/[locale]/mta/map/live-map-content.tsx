@@ -6,24 +6,29 @@ import { use } from "react";
 
 import type { LiveTrain, LiveTrainSnapshot } from "./types";
 
+import { decodeSnapshot } from "../../../../lib/mta/snapshot-text";
 import { MapOverlay } from "./map-overlay";
 import { trackGeometry } from "./subway-map-data";
-import { locateTrain } from "./train-positions";
+import { findTrain, locateTrain } from "./train-positions";
 import { useLiveTrainLayer } from "./use-live-train-layer";
 
 type LiveMapContentProps = Omit<ComponentProps<typeof MapOverlay>, "snapshot" | "onSelectTrain"> & {
-  readonly snapshotPromise: Promise<LiveTrainSnapshot | null>;
+  readonly latestSnapshot: LiveTrainSnapshot | null;
+  readonly snapshotTextPromise: Promise<string | null>;
   readonly onFocusCoordinate: (coordinate: readonly [number, number]) => void;
 };
 
 const noTrains: readonly LiveTrain[] = [];
 
 export function LiveMapContent<Props extends LiveMapContentProps>({
-  snapshotPromise,
+  latestSnapshot,
+  snapshotTextPromise,
   onFocusCoordinate,
   ...overlayProps
 }: Readonly<Props>): React.JSX.Element {
-  const snapshot = use(snapshotPromise);
+  const firstText = use(snapshotTextPromise);
+  const firstSnapshot = firstText === null ? null : decodeSnapshot(firstText);
+  const snapshot = latestSnapshot ?? firstSnapshot;
   const { map, selection, selectedRoute, busState, ferryState, isDark, onSelect } = overlayProps;
   useLiveTrainLayer(
     map,
@@ -39,9 +44,7 @@ export function LiveMapContent<Props extends LiveMapContentProps>({
 
   function selectTrain(trainId: string) {
     onSelect({ kind: "train", id: trainId });
-    const train = snapshot?.trains.find(function isTrain(candidate) {
-      return candidate.id === trainId;
-    });
+    const train = findTrain(snapshot, trainId);
     const position = train ? locateTrain(train, Date.now() / 1_000, trackGeometry) : null;
     if (position) onFocusCoordinate(position.coordinate);
   }

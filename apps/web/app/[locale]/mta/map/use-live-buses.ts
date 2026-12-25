@@ -16,6 +16,7 @@ export interface LiveBusState {
 }
 
 const refreshMilliseconds = 12_000;
+const oldestDataMilliseconds = 120_000;
 const settleMilliseconds = 200;
 const hiddenState: LiveBusState = { buses: [], visibleCount: 0, status: "off" };
 const farState: LiveBusState = { buses: [], visibleCount: 0, status: "far" };
@@ -139,6 +140,8 @@ export function useLiveBuses<MapType extends MapLibreMap>(
             loadedTiles.set(tile, { buses: result.value, time: now });
           else hasFailed = true;
         }
+        for (const [tile, { time }] of loadedTiles)
+          if (now - time > oldestDataMilliseconds) loadedTiles.delete(tile);
         publish(readTiles(activeMap), hasFailed);
       }
 
