@@ -17,7 +17,7 @@ pub(super) enum Data {
     Primitive,
     Array,
     Object(BTreeMap<String, Self>),
-    Guarded([u32; 2]),
+    Guarded([u32; 2], Option<u32>),
     Unknown,
 }
 
@@ -53,7 +53,7 @@ impl Data {
             Expression::CallExpression(c)
                 if flow && let Some(span) = super::guards::checked_input(sem, c) =>
             {
-                Self::Guarded(span)
+                Self::Guarded(span, None)
             }
             Expression::CallExpression(c) if flow && !c.optional && c.arguments.len() <= 16 => {
                 let Some(slot) = crate::frontend::emitted_jsx::read(sem.scoping(), &c.callee)
@@ -102,7 +102,11 @@ impl Data {
                         None
                     }
                 }) {
-                    Self::Guarded(span)
+                    Self::Guarded(
+                        span,
+                        flow.then(|| crate::frontend::emitted_jsx::read(sem.scoping(), expr))
+                            .flatten(),
+                    )
                 } else if flow {
                     crate::frontend::emitted_jsx::read(sem.scoping(), expr)
                         .map_or(Self::Unknown, Self::Reference)
@@ -153,7 +157,7 @@ impl Data {
             | Self::NonNull
             | Self::Unknown
             | Self::Builtin(..)
-            | Self::Guarded(_) => None,
+            | Self::Guarded(..) => None,
             _ => Some(false),
         }
     }
@@ -219,7 +223,7 @@ impl Data {
             | Self::NonNull
             | Self::Unknown
             | Self::Builtin(..)
-            | Self::Guarded(_) => unknown,
+            | Self::Guarded(..) => unknown,
             _ => fail("malformed_raw_html"),
         }
     }
@@ -296,7 +300,11 @@ impl Pattern {
                 }
             }
             (Self::Array, value) => {
-                if let Some(Data::Array) = nonnull(value)? {
+                let resolved = match value {
+                    Data::Guarded(_, Some(slot)) => nonnull(&Data::Reference(*slot))?,
+                    _ => nonnull(value)?,
+                };
+                if let Some(Data::Array) = resolved {
                     *value = Data::Array;
                 }
             }
@@ -322,7 +330,9 @@ impl Pattern {
             {
                 Ok(())
             }
-            (Self::Object(fields), Data::Guarded(span)) if fields.iter().all(|(_, p)| p.flat()) => {
+            (Self::Object(fields), Data::Guarded(span, _))
+                if fields.iter().all(|(_, p)| p.flat()) =>
+            {
                 guards.push(*span);
                 Ok(())
             }

@@ -74,6 +74,7 @@ impl Evaluation<'_> {
         path: &str,
         component: u32,
         key: &str,
+        field: Option<(&str, &std::collections::BTreeSet<String>)>,
         depth: u8,
     ) -> Result<Kind, String> {
         let m = &self.sites.modules[path];
@@ -108,7 +109,14 @@ impl Evaluation<'_> {
             {
                 return Ok(UNKNOWN);
             }
-            let ty = self.eval(caller, term, &Frame::default(), depth + 1)?;
+            let ty = if let Some((name, keys)) = field {
+                if !self.record(caller, *span, "immutable_data")? {
+                    return Ok(UNKNOWN);
+                }
+                self.project_result(caller, term, name, Some(keys), &Frame::default(), depth + 1)?
+            } else {
+                self.eval(caller, term, &Frame::default(), depth + 1)?
+            };
             if ty == UNKNOWN || result.is_some_and(|prior| prior != ty) {
                 return Ok(UNKNOWN);
             }
