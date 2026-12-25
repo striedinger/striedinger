@@ -442,7 +442,7 @@ impl Term {
         Self::Value(UNKNOWN)
     }
 
-    fn fresh(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Option<Self> {
+    fn direct(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Option<Self> {
         if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
             return Some(Self::FreshArray);
         }
@@ -467,24 +467,26 @@ impl Term {
             }
             return Some(Self::FreshRecord(bytes(obj.span), Box::new(own)));
         }
-        None
+        match state::known_kind(sem, e)? {
+            "record"
+                if matches!(
+                    e.without_parentheses(),
+                    Expression::ConditionalExpression(_)
+                ) =>
+            {
+                None
+            }
+            kind => Some(Self::Value(kind)),
+        }
     }
+
     fn build(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Self {
         if depth >= 10 || *left == 0 {
             return Self::Value(UNKNOWN);
         }
         *left -= 1;
-        if let Some(fresh) = Self::fresh(sem, e, depth, left) {
-            return fresh;
-        }
-        if let Some(kind) = state::known_kind(sem, e)
-            && !(kind == "record"
-                && matches!(
-                    e.without_parentheses(),
-                    Expression::ConditionalExpression(_)
-                ))
-        {
-            return Self::Value(kind);
+        if let Some(term) = Self::direct(sem, e, depth, left) {
+            return term;
         }
         let mut sub = |e: &Expression<'_>| Self::build(sem, e, depth + 1, left);
         match e.without_parentheses() {
