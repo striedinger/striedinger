@@ -57,6 +57,7 @@ type Row = (usize, usize, Vec<usize>);
 
 #[derive(Default)]
 struct Tables {
+    parameters: BTreeSet<Row>,
     guarded: BTreeSet<Row>,
     setters: BTreeSet<Row>,
     proposals: BTreeSet<Row>,
@@ -292,6 +293,38 @@ impl Tables {
         Ok(())
     }
 
+    fn parameter_evidence(&mut self, report: &Json) -> Result<(), String> {
+        let Some(analysis) = report.get("parameter_analysis") else {
+            return Ok(());
+        };
+        let mut conditional = Self::default();
+        for (module, entries) in analysis["modules"]
+            .as_object()
+            .ok_or("missing parameter modules")?
+        {
+            for entry in entries.as_array().ok_or("invalid parameter entries")? {
+                let index = entry["index"]
+                    .as_u64()
+                    .and_then(|v| usize::try_from(v).ok())
+                    .ok_or("invalid parameter site")?;
+                let base = &report["project"]["modules"][module]["checks"][index];
+                let check = &entry["check"];
+                if base["status"] != "UNSUPPORTED"
+                    || check["span"] != base["span"]
+                    || check["kind"] != base["kind"]
+                {
+                    return Err("parameter site differs from original".into());
+                }
+                if check["status"] == "MODEL_CHECKED"
+                    && let Some(state) = check.get("state")
+                {
+                    conditional.state(state, &check["status"])?;
+                }
+            }
+        }
+        self.parameters = conditional.cells;
+        Ok(())
+    }
     fn extract(report: &Json) -> Result<Self, String> {
         let mut tables = Self::default();
         let modules = report["project"]["modules"]
@@ -372,10 +405,12 @@ impl Tables {
             }
         }
         tables.guarded_evidence(report)?;
+        tables.parameter_evidence(report)?;
         if tables.edges.len() > 8192
             || tables.cells.len()
                 + tables.rejected.len()
                 + tables.open.len()
+                + tables.parameters.len()
                 + tables.guarded.len()
                 + tables.inputs.len()
                 + tables.setters.len()
@@ -466,6 +501,12 @@ impl Tables {
             script.push_str("theorem preservation : ∀ s ∈ slots, ∀ x, Reached s x → s.accepts x = true := invariant slots (by decide)\n#print axioms preservation\n");
             expected.push_str("'preservation' does not depend on any axioms\n");
         }
+        if !self.parameters.is_empty() {
+            let slots = Self::rows(&self.parameters);
+            let _ = writeln!(script, "def parameterSlots : List Cell := [{slots}]");
+            script.push_str("theorem parameterPreservation : ∀ s ∈ parameterSlots, ∀ x, Reached s x → s.accepts x = true := invariant parameterSlots (by decide)\n#print axioms parameterPreservation\n");
+            expected.push_str("'parameterPreservation' does not depend on any axioms\n");
+        }
         if let Some(binding) = &self.guard_digest {
             let _ = writeln!(script, "def guardDigest : String := \"{binding}\"");
             if !self.inputs.is_empty() {
@@ -525,6 +566,7 @@ pub(super) fn binding(report: &Json) -> Result<String, String> {
         "emitted_snapshot",
         "compiler",
         "project",
+        "parameter_analysis",
     ]
     .map(|key| &report[key]);
     let digest = sha256(&serde_json::to_vec(&binding).map_err(|e| e.to_string())?);
@@ -567,6 +609,13 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         report["proof_artifacts"][0]["scope"] = json!(
             "Accepted kind preservation and acyclic static edges. Rank zero represents host assumptions and rank one checked ESM leaves. Source translation, dependency evaluation, table extraction and completeness remain trusted."
         );
+    }
+    if !tables.parameters.is_empty() {
+        let proof = &mut report["proof_artifacts"][0];
+        let scope = proof["scope"].as_str().unwrap_or_default();
+        proof["scope"] = json!(format!(
+            "{scope} The separate parameterPreservation table assumes the supplied input domains. Neither domain compliance nor destructuring is proved in Lean."
+        ));
     }
     if let Some(binding) = tables.guard_digest {
         let proof = &mut report["proof_artifacts"][0];

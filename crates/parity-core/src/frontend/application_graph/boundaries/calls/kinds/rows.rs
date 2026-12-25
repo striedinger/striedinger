@@ -1,0 +1,196 @@
+use super::{
+    BindingPattern, Bindings, Evaluation, Expression, GetSpan, Kind, Range, Semantic, Term, bytes,
+    read, stable,
+};
+use crate::frontend::emitted_jsx::fields;
+use oxc_ast::{AstKind, ast::VariableDeclarationKind};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default)]
+pub(super) struct Rows {
+    arrays: BTreeMap<u32, (Range, BTreeMap<String, Kind>)>,
+    selected: BTreeMap<u32, (Range, u32)>,
+    tuples: BTreeSet<u32>,
+    written: BTreeSet<u32>,
+}
+
+fn row(sem: &Semantic<'_>, e: &Expression<'_>) -> Option<BTreeMap<String, Kind>> {
+    let mut result = BTreeMap::new();
+    let mut add = |key: String, value: &Expression<'_>| {
+        if let Some(kind) = super::state::known_kind(sem, value) {
+            result.insert(key, kind);
+        }
+    };
+    match e.without_parentheses() {
+        Expression::ObjectExpression(obj) if obj.properties.len() <= 64 => {
+            let map = fields(obj)?;
+            if map.len() != obj.properties.len() {
+                return None;
+            }
+            for (key, value) in map {
+                add(key.to_owned(), value);
+            }
+        }
+        Expression::ArrayExpression(a) if a.elements.len() <= 64 => {
+            for (i, item) in a.elements.iter().enumerate() {
+                add(i.to_string(), item.as_expression()?);
+            }
+        }
+        _ => return None,
+    }
+    Some(result)
+}
+
+impl Rows {
+    fn collect(&mut self, sem: &Semantic<'_>, slot: u32, e: &Expression<'_>) -> Option<()> {
+        match e.without_parentheses() {
+            Expression::ArrayExpression(a) if (1..=128).contains(&a.elements.len()) => {
+                let mut items = a.elements.iter();
+                let mut common = row(sem, items.next()?.as_expression()?)?;
+                for item in items {
+                    let next = row(sem, item.as_expression()?)?;
+                    common.retain(|k, t| next.get(k) == Some(t));
+                    if common.is_empty() {
+                        return None;
+                    }
+                }
+                if a.elements.iter().all(|el| {
+                    el.as_expression().is_some_and(|e| {
+                        matches!(e.without_parentheses(), Expression::ArrayExpression(_))
+                    })
+                }) {
+                    self.tuples.insert(slot);
+                }
+                self.arrays.insert(slot, (bytes(a.span), common));
+            }
+            Expression::CallExpression(c) if !c.optional => {
+                let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+                    return None;
+                };
+                if m.optional || !matches!(m.property.name.as_str(), "find" | "findLast" | "at") {
+                    return None;
+                }
+                self.selected
+                    .insert(slot, (bytes(c.span), read(sem.scoping(), &m.object)?));
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn write(
+        &mut self,
+        sem: &Semantic<'_>,
+        node: oxc_semantic::NodeId,
+        object: &Expression<'_>,
+        member: Option<&str>,
+    ) {
+        let span = sem.nodes().kind(node).span();
+        let mutated = match sem.nodes().parent_kind(node) {
+            AstKind::AssignmentExpression(a) => a.left.span() == span,
+            AstKind::UpdateExpression(_)
+            | AstKind::ArrayAssignmentTarget(_)
+            | AstKind::AssignmentTargetPropertyProperty(_) => true,
+            AstKind::UnaryExpression(u) => u.operator.as_str() == "delete",
+            AstKind::CallExpression(c) => {
+                c.callee.span() == span
+                    && !member.is_some_and(|name| {
+                        super::super::dispatch::closed::iterates(name)
+                            || matches!(
+                                name,
+                                "at" | "entries" | "slice" | "includes" | "join" | "indexOf"
+                            )
+                    })
+            }
+            _ => false,
+        };
+        if mutated && let Some(slot) = read(sem.scoping(), object) {
+            self.written.insert(slot);
+        }
+    }
+}
+
+impl Bindings {
+    pub(super) fn rows(&mut self, sem: &Semantic<'_>) {
+        let rows = &mut self.defs.rows;
+        for node in sem.nodes().iter() {
+            match node.kind() {
+                AstKind::VariableDeclarator(d) if matches!(sem.nodes().parent_kind(node.id()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const) => {
+                    if let BindingPattern::BindingIdentifier(id) = &d.id
+                        && let Some(slot) = stable(sem.scoping(), id)
+                        && let Some(init) = &d.init
+                    {
+                        rows.collect(sem, slot, init);
+                    }
+                }
+                AstKind::StaticMemberExpression(m) => {
+                    rows.write(sem, node.id(), &m.object, Some(m.property.name.as_str()));
+                }
+                AstKind::ComputedMemberExpression(m) => rows.write(sem, node.id(), &m.object, None),
+                _ => (),
+            }
+        }
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn row_field(
+        &mut self,
+        path: &str,
+        id: u32,
+        key: &str,
+    ) -> Result<Option<Kind>, String> {
+        let module = &self.sites.modules[path];
+        let defs = &module.defs;
+        if defs.rows.written.contains(&id) {
+            return Ok(None);
+        }
+        let source = defs.rows.selected.get(&id).copied().or_else(|| {
+            let (_, Term::Iterated(iteration)) = defs.constants.get(&id)? else {
+                return None;
+            };
+            iteration.row()
+        });
+        let Some((span, array)) = source else {
+            return Ok(None);
+        };
+        self.row_column(path, span, array, key, false)
+    }
+
+    pub(super) fn row_column(
+        &mut self,
+        path: &str,
+        span: Range,
+        array: u32,
+        key: &str,
+        tuple: bool,
+    ) -> Result<Option<Kind>, String> {
+        let module = &self.sites.modules[path];
+        if !module
+            .profile
+            .is_some_and(|p| p.standard_collections && p.policy.immutable_data)
+            || module.defs.rows.written.contains(&array)
+        {
+            return Ok(None);
+        }
+        let (owner, slot) = if module.imports.contains_key(&array) {
+            let Some(found) = self.sites.locate(path, array, self.index, self.budget)? else {
+                return Ok(None);
+            };
+            found
+        } else {
+            (path, array)
+        };
+        let rows = &self.sites.modules[owner].defs.rows;
+        if (!tuple || rows.tuples.contains(&slot))
+            && !rows.written.contains(&slot)
+            && let Some((literal, fields)) = rows.arrays.get(&slot)
+            && let Some(kind) = fields.get(key)
+            && self.record(path, span, "collection")?
+            && self.record(owner, *literal, "immutable_data")?
+        {
+            return Ok(Some(*kind));
+        }
+        Ok(None)
+    }
+}

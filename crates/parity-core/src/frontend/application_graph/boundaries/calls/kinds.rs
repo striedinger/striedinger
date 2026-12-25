@@ -15,7 +15,9 @@ mod heap;
 mod iteration;
 mod lower;
 mod operations;
+mod parameters;
 mod props;
+mod rows;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use lower::Query;
@@ -25,7 +27,9 @@ const UNKNOWN: Kind = "unknown";
 
 #[derive(Default)]
 pub(super) struct Definitions {
+    rows: rows::Rows,
     dictionaries: dictionary::Plans,
+    parameters: BTreeMap<u32, parameters::Parameter>,
     asynchronous: std::collections::BTreeSet<u32>,
     resolvers: BTreeMap<u32, Range>,
     defaults: BTreeMap<u32, (Range, Term)>,
@@ -51,6 +55,8 @@ pub(in crate::frontend::application_graph::boundaries) struct Source {
     module: String,
     span: Range,
     rule: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    domain: Option<(String, Kind)>,
 }
 
 impl Bindings {
@@ -60,6 +66,9 @@ impl Bindings {
         };
         if p.policy.immutable_data {
             self.defs.dictionaries.collect(sem, p.react);
+            if p.standard_collections {
+                self.rows(sem);
+            }
         }
         self.seed_inputs();
         let exports = self
@@ -84,6 +93,15 @@ impl Bindings {
                         self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
+                AstKind::FormalParameterRest(p) => {
+                    if let BindingPattern::BindingIdentifier(id) = &p.rest.argument
+                        && let Some(slot) = stable(sem.scoping(), id)
+                    {
+                        self.defs
+                            .constants
+                            .insert(slot, (bytes(p.span), Term::Value("array")));
+                    }
+                }
                 AstKind::NewExpression(n) => self.promise_executor(sem, n),
                 AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
                 AstKind::CallExpression(call)
@@ -92,70 +110,74 @@ impl Bindings {
                     self.iteration_callback(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
-                    self.defs.allocation(
-                        sem,
-                        d,
-                        &exports,
-                        self.profile.is_some_and(|p| p.standard_globals),
-                    );
-                    let BindingPattern::BindingIdentifier(id) = &d.id else {
-                        continue;
-                    };
-                    let Some(expr) = &d.init else { continue };
-                    let AstKind::VariableDeclaration(v) = sem.nodes().parent_kind(node.id()) else {
-                        continue;
-                    };
-                    if !matches!(
-                        v.kind,
-                        VariableDeclarationKind::Const | VariableDeclarationKind::Let
-                    ) || stable(sem.scoping(), id).is_none()
-                    {
-                        continue;
-                    }
-                    if !exports.contains(&id.span.start)
-                        && v.kind == VariableDeclarationKind::Const
-                        && !matches!(
-                            sem.nodes().parent_kind(v.node_id.get()),
-                            AstKind::ExportDeclaration(_)
-                        )
-                    {
-                        match expr.without_parentheses() {
-                            Expression::ArrowFunctionExpression(f) => {
-                                self.inputs(sem, id, &f.params);
-                            }
-                            Expression::FunctionExpression(f) if f.id.is_none() && !f.generator => {
-                                self.inputs(sem, id, &f.params);
-                            }
-                            _ => (),
-                        }
-                    }
-                    match expr.without_parentheses() {
-                        Expression::FunctionExpression(f) if !f.generator => {
-                            self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
-                        }
-                        Expression::ArrowFunctionExpression(f) => self.define(
-                            sem,
-                            id,
-                            &f.params,
-                            f.get_function_body(),
-                            f.get_expression(),
-                            f.r#async,
-                        ),
-                        _ => {
-                            let term = Term::lower(sem, expr);
-                            if !matches!(term, Term::Value(UNKNOWN)) {
-                                self.defs
-                                    .constants
-                                    .insert(id.span.start, (bytes(d.span), term));
-                            }
-                        }
-                    }
+                    self.variable(sem, d, &exports, p.standard_globals);
                 }
                 _ => (),
             }
         }
     }
 
+    fn variable<'a>(
+        &mut self,
+        sem: &Semantic<'a>,
+        d: &'a oxc_ast::ast::VariableDeclarator<'a>,
+        exports: &std::collections::BTreeSet<u32>,
+        globals: bool,
+    ) {
+        self.defs.allocation(sem, d, exports, globals);
+        let BindingPattern::BindingIdentifier(id) = &d.id else {
+            return;
+        };
+        let Some(expr) = &d.init else { return };
+        let AstKind::VariableDeclaration(v) = sem.nodes().parent_kind(d.node_id.get()) else {
+            return;
+        };
+        if !matches!(
+            v.kind,
+            VariableDeclarationKind::Const | VariableDeclarationKind::Let
+        ) || stable(sem.scoping(), id).is_none()
+        {
+            return;
+        }
+        if !exports.contains(&id.span.start)
+            && v.kind == VariableDeclarationKind::Const
+            && !matches!(
+                sem.nodes().parent_kind(v.node_id.get()),
+                AstKind::ExportDeclaration(_)
+            )
+        {
+            match expr.without_parentheses() {
+                Expression::ArrowFunctionExpression(f) => {
+                    self.inputs(sem, id, &f.params);
+                }
+                Expression::FunctionExpression(f) if f.id.is_none() && !f.generator => {
+                    self.inputs(sem, id, &f.params);
+                }
+                _ => (),
+            }
+        }
+        match expr.without_parentheses() {
+            Expression::FunctionExpression(f) if !f.generator => {
+                self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
+            }
+            Expression::ArrowFunctionExpression(f) => self.define(
+                sem,
+                id,
+                &f.params,
+                f.get_function_body(),
+                f.get_expression(),
+                f.r#async,
+            ),
+            _ => {
+                let term = Term::lower(sem, expr);
+                if !matches!(term, Term::Value(UNKNOWN)) {
+                    self.defs
+                        .constants
+                        .insert(id.span.start, (bytes(d.span), term));
+                }
+            }
+        }
+    }
     fn promise_executor(&mut self, sem: &Semantic<'_>, n: &oxc_ast::ast::NewExpression<'_>) {
         if operations::unbound(sem, &n.callee) == Some("Promise")
             && let [arg] = n.arguments.as_slice()
@@ -357,6 +379,7 @@ impl Evaluation<'_> {
             module: path.to_owned(),
             span,
             rule,
+            domain: None,
         };
         if !self.trace.contains(&source) {
             self.trace.push(source);
@@ -384,6 +407,25 @@ impl Evaluation<'_> {
     }
 
     fn reference(
+        &mut self,
+        path: &str,
+        slot: u32,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let start = self.trace.len();
+        let inferred = self.infer_reference(path, slot, frame, depth)?;
+        if inferred == UNKNOWN
+            && frame.previous.is_none_or(|(id, _)| id != slot)
+            && self.sites.modules[path].defs.parameters.contains_key(&slot)
+        {
+            self.trace.truncate(start);
+            return self.parameter(path, slot, "");
+        }
+        Ok(inferred)
+    }
+
+    fn infer_reference(
         &mut self,
         path: &str,
         slot: u32,
@@ -545,6 +587,16 @@ impl Evaluation<'_> {
         }
         let ty = self.join(provider, &summary.exits, &child, depth)?;
         if awaited
+            && ty == "record"
+            && self.sites.modules[provider]
+                .profile
+                .is_some_and(|p| p.standard_globals)
+            && summary.exits.iter().all(|t| matches!(t, Term::FreshRecord))
+            && self.record(provider, span, "global")?
+        {
+            return Ok("record");
+        }
+        if awaited
             && ty == "data_view"
             && self.sites.modules[provider]
                 .profile
@@ -682,6 +734,7 @@ impl Evaluation<'_> {
         match term {
             Term::Value(k) => Ok(k),
             Term::FreshArray => Ok("array"),
+            Term::FreshRecord => Ok("record"),
             Term::Promise(span) => Ok(if self.record(path, *span, "async_return")? {
                 "promise"
             } else {
@@ -699,6 +752,9 @@ impl Evaluation<'_> {
             }
             Term::Unpack(..) | Term::Exits(..) => Ok(UNKNOWN),
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
+            Term::Column(span, slot, key, tuple) => Ok(self
+                .row_column(path, *span, *slot, key, *tuple)?
+                .unwrap_or(UNKNOWN)),
             Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
             Term::Metadata(span, inner, key) => {
                 self.metadata(path, *span, inner, key, frame, depth)
@@ -778,6 +834,23 @@ impl Sites {
         use super::Data;
         let term = match data {
             Data::Reference(s) => Term::Reference(*s),
+            Data::Field(s, key) => Term::Read(*s, key.clone()),
+            Data::Choice(pair) => {
+                let start = trace.len();
+                let mut branch = |v: &Data| match v {
+                    Data::NonNull | Data::Primitive | Data::Object(_) => Ok(Some(Data::NonNull)),
+                    Data::Array => Ok(Some(Data::Array)),
+                    _ => self.shape(path, v, index, budget, trace),
+                };
+                return match (branch(&pair.0)?, branch(&pair.1)?) {
+                    (Some(Data::Array), Some(Data::Array)) => Ok(Some(Data::Array)),
+                    (Some(_), Some(_)) => Ok(Some(Data::NonNull)),
+                    _ => {
+                        trace.truncate(start);
+                        Ok(None)
+                    }
+                };
+            }
             Data::Invocation(s, args) => Term::Call(*s, vec![Term::Value(UNKNOWN); args.len()]),
             _ => return Ok(None),
         };
