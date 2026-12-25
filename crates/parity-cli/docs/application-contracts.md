@@ -159,6 +159,30 @@ Use the same policy and input file with `--check-lean` to replay. Run `--plan-st
 - The whole manifest is one assumption. Evidence lists the named inputs used directly, with the emitted binding's byte span. Derived facts can depend on other states and callers. A single evidence list is insufficient to reconstruct all preconditions. An impossible contract can make the result vacuous. Verify actual callers or enforce and audit the boundary before relying on it.
 - In `parameter_analysis.modules[file]`, `index` selects the original unsupported entry in `project.modules[file].checks`. Each supplemental `check` is a conditional success or incompatibility. Lean's `parameterPreservation` checks the resulting accepted state tables by induction. The proof binds the manifest digest and supplemental results. Translation, completeness, runtime compliance and destructuring remain outside this theorem.
 
+### Recheck a candidate with runtime input guards
+
+Suppose a counter starts at `0` and a caller passes the string `"1"` to `count += amount`. A TypeScript annotation will not stop concatenation. With a proposed number domain, the planner can insert `if (typeof amount !== "number") throw "Parity expected number";` at function entry. Parity then runs boundary analysis again with **no parameter domains**. The original caller can still supply a string. The candidate rejects that call, which changes observable behavior.
+
+Use the reviewed manifest from the preceding example. Keep the same application and host flags when replaying the proof.
+
+```sh
+parity verify --root apps/web --application --packages packages \
+  --standard-globals --standard-collections \
+  --assume-parameters "$out/inputs.json" --plan-input-guards \
+  --emit-lean "$out/guarded.lean" > "$out/guarded.json"
+jq '{original:.coverage.sites,conditional:.parameter_analysis.verified,
+     candidate:(.input_guards | {verified,remaining})}' "$out/guarded.json"
+```
+
+Read the counts as nested sets. `input_guards.verified` counts previously conditional successes re-established in the candidate. `remaining` counts the conditional successes still missing there. Neither changes the baseline verdict. No source files are written. A check can pass because a guard always throws. Review valid traffic, error handling and reachability before adopting an edit.
+
+- The ordinary analysis follows stable bindings through terminating guards up to 32 earlier sibling statements. It also recognizes normal completion of a direct local synchronous function declaration whose first statement throws on a failed test. An earlier synchronous call destructuring an argument without a default can establish that the argument was non-null. Returns from the validator, generators, async calls, optional calls, spreads, reassignment and shadowing provide no such guarantee.
+- The planner targets the emitted binding ranges in successful parameter evidence. It checks stable parameters after directives and defaults, selected loop elements and inline callback inputs. It wraps supported field reads at the use site so a getter is evaluated once per original read. It never infers that a later read will return the same value. For destructuring, a non-null check only rules out nullish input. It cannot establish record layout, identity or a built-in brand. The loose null test also rejects the browser's legacy `document.all` value.
+- Primitive guards check `typeof`, so numeric guards include signed zero, infinity and NaN. Array guards require the standard globals and collections policies. A successful `Array.isArray` test alone says nothing about element kinds, holes, proxy traps or custom iteration. The planner can check actual elements as they are consumed.
+- `input_guards.edits[file]` records both SHA-256 digests and ordered changes. Verify the original emitted digest. For each half-open UTF-8 byte span, emit the unchanged gap followed by `prefix`, the original slice and `suffix`. Copy the tail and check the candidate digest. An empty span inserts code. Use regenerated trusted reports only. The schema cannot authenticate executable edits.
+- `input_guards.modules[file][].index` selects the original check. The enclosed check and evidence refer to **candidate** offsets. The recheck rejects changes to the inventory, lost primary verdicts or a new violation. Only matching state invariants and transition counts qualify. At most 4,096 edits are allowed with 64 KiB per emitted module. Unsupported uses can remain unresolved.
+- Replace `--emit-lean` with `--check-lean` to regenerate and compare the bound proof. When present, `inputGuardPreservation` proves the accepted candidate state tables. Lean trusts the compiler, guard analysis and table extraction. The theorem says nothing about source equivalence, call patterns, totality or whether callers meet the proposed contracts.
+
 ### Follow rows and normal returns
 
 With `--immutable-data` and its prerequisites, Parity intersects the own data fields of every row of a dense literal array. A field must be present with the same known kind on every row. This works through resolved imports, supported inline iteration callbacks, synchronous `for...of`, destructuring and direct `find`, `findLast` or `at` selection. The model considers up to 128 rows and 64 fields per row. Holes, spreads, accessors, missing keys and mixed kinds can block a result. Keep the array **and its rows** immutable through every alias. Direct write detection is incomplete.

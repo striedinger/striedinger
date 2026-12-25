@@ -3,6 +3,7 @@ mod certificate;
 mod compiled;
 mod dependency;
 mod guards;
+mod input_guards;
 mod parameters;
 use super::{Json, MODELED_INPUTS, Request, aggregate, json, parse_flags};
 use crate::app::{identity, snapshot::Snapshot};
@@ -94,6 +95,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
     let domains = parameters::read(combined, &mut rest, &tree)?;
+    let input_plan = domains.is_some() && take_flag(&mut rest, "--plan-input-guards");
     let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
     if guard_plan && domains.is_some() {
         return Err("plan state guards separately from parameter assumptions".into());
@@ -136,6 +138,9 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         let emitted = compiled::emit(&tree, report)?;
         let project =
             compiled::analyze(&tree, &emitted, report, options, runtime, domains.as_ref())?;
+        if input_plan {
+            input_guards::plan(&tree, &emitted, report, options, runtime, &project)?;
+        }
         let project = catalog::link(catalog, project, &tree, report)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);

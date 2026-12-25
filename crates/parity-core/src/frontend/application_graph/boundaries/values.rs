@@ -8,6 +8,7 @@ pub(super) enum Data {
     Invocation(u32, Vec<Self>),
     SpreadProps,
     Reference(u32),
+    Builtin([u32; 2], u32, &'static str),
     Field(u32, String),
     Choice(Box<(Self, Self)>),
     NonNull,
@@ -49,6 +50,11 @@ impl Data {
             return Self::Unknown;
         }
         match expr.without_parentheses() {
+            Expression::CallExpression(c)
+                if flow && let Some(span) = super::guards::checked_input(sem, c) =>
+            {
+                Self::Guarded(span)
+            }
             Expression::CallExpression(c) if flow && !c.optional && c.arguments.len() <= 16 => {
                 let Some(slot) = crate::frontend::emitted_jsx::read(sem.scoping(), &c.callee)
                 else {
@@ -84,7 +90,12 @@ impl Data {
                 Self::Missing
             }
             Expression::Identifier(id) => {
-                if let Some(span) = super::guards::nonnull(sem, id).or_else(|| {
+                if flow
+                    && let Some((kind, span)) = super::guards::builtin_test(sem, id)
+                    && let Some(slot) = crate::frontend::emitted_jsx::read(sem.scoping(), expr)
+                {
+                    Self::Builtin(span, slot, kind)
+                } else if let Some(span) = super::guards::nonnull(sem, id).or_else(|| {
                     if flow {
                         super::guards::prior_read(sem, id)
                     } else {
@@ -141,6 +152,7 @@ impl Data {
             | Self::Reference(_)
             | Self::NonNull
             | Self::Unknown
+            | Self::Builtin(..)
             | Self::Guarded(_) => None,
             _ => Some(false),
         }
@@ -206,6 +218,7 @@ impl Data {
             | Self::Choice(_)
             | Self::NonNull
             | Self::Unknown
+            | Self::Builtin(..)
             | Self::Guarded(_) => unknown,
             _ => fail("malformed_raw_html"),
         }
