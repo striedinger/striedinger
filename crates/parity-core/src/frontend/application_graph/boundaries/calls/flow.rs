@@ -131,7 +131,6 @@ impl Sites {
                 }
             }
         }
-        *data = Data::Unknown;
         Ok(())
     }
 

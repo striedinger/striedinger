@@ -443,7 +443,7 @@ impl Sites {
             out.span = Some(span);
             out.reason = "unverified_initializer_call";
             if m.profile
-                .is_some_and(|p| p.startup == StartupPolicy::DeferredLoaders)
+                .is_some_and(|p| p.policy.startup == StartupPolicy::DeferredLoaders)
                 && let Some((_, loader)) = m.loaders.iter().find(|(s, _)| bytes(*s) == span)
             {
                 let Some((provider, id)) = self.loaded(path, loader, index, budget)? else {
@@ -515,7 +515,7 @@ impl Sites {
                         dependencies += 1;
                     } else if deps.linked(path, e) {
                         status.dependency_requests.push(i);
-                    } else if profile.startup != StartupPolicy::Closed
+                    } else if profile.policy.startup != StartupPolicy::Closed
                         && !e.names.is_empty()
                         && profile.external(module, e).is_some()
                     {

@@ -125,7 +125,7 @@ impl Effects {
     pub fn prepare(&mut self, sem: &Semantic<'_>, profile: super::Profile) {
         self.react_events = profile.react_events;
         self.collections = profile.standard_collections;
-        self.closed = profile.closed_collections;
+        self.closed = profile.policy.closed_collections;
         self.globals = profile.standard_globals;
         for n in sem.nodes().iter() {
             if let AstKind::IdentifierReference(id) = n.kind() {
