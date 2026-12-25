@@ -380,6 +380,9 @@ fn receiver(sem: &Semantic<'_>, e: &Expression<'_>, slot: u32, left: &mut usize)
         Expression::UnaryExpression(u) => sub(&u.argument),
         Expression::AwaitExpression(a) => sub(&a.argument),
         Expression::CallExpression(c) if !c.optional && c.arguments.len() <= 16 => {
+            if let Some(span) = validated_argument(sem, c, slot) {
+                return Some(span);
+            }
             if let Some((params, _, index)) = validator(sem, e, slot)
                 && matches!(
                     &params.items[index].pattern,
@@ -462,6 +465,38 @@ pub(super) fn prior_read(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Op
     None
 }
 
+fn validated_argument(
+    sem: &Semantic<'_>,
+    c: &oxc_ast::ast::CallExpression<'_>,
+    slot: u32,
+) -> Option<Span> {
+    let [arg] = c.arguments.as_slice() else {
+        return None;
+    };
+    if read(sem.scoping(), arg.as_expression()?) != Some(slot) {
+        return None;
+    }
+    let Expression::ArrowFunctionExpression(f) = c.callee.without_parentheses() else {
+        return None;
+    };
+    let [p] = f.params.items.as_slice() else {
+        return None;
+    };
+    let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+        return None;
+    };
+    if p.initializer.is_some() || f.params.rest.is_some() {
+        return None;
+    }
+    let Statement::ReturnStatement(exit) = f.get_function_body()?.statements.last()? else {
+        return None;
+    };
+    if read(sem.scoping(), exit.argument.as_ref()?) != Some(id.span.start) {
+        return None;
+    }
+    checked_input(sem, c).map(|[start, end]| Span::new(start, end))
+}
+
 pub(super) fn checked_input(
     sem: &Semantic<'_>,
     c: &oxc_ast::ast::CallExpression<'_>,
@@ -472,11 +507,16 @@ pub(super) fn checked_input(
     if f.r#async || c.optional {
         return None;
     }
-    let [Statement::IfStatement(_), Statement::ReturnStatement(exit)] =
-        f.get_function_body()?.statements.as_slice()
+    let [
+        Statement::IfStatement(test),
+        Statement::ReturnStatement(exit),
+    ] = f.get_function_body()?.statements.as_slice()
     else {
         return None;
     };
+    if test.alternate.is_some() || !matches!(test.consequent, Statement::ThrowStatement(_)) {
+        return None;
+    }
     let Expression::Identifier(id) = exit.argument.as_ref()?.without_parentheses() else {
         return None;
     };

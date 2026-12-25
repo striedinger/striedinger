@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v25":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v27":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v25"
+    report["semantic_model"] = "compiled-application-contracts-v27"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1288,7 +1288,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v25"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v27"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
@@ -1633,3 +1633,63 @@ with tempfile.TemporaryDirectory() as temp:
     """
     for engine in ("node", "bun"):
         subprocess.run([engine, "-e", harness], check=True, timeout=10)
+
+with tempfile.TemporaryDirectory() as temp:
+    app = Path(temp) / "app"
+    subprocess.run(["git", "init", "-q", app], check=True)
+    (app / "tsconfig.json").write_text('{"compilerOptions":{"moduleResolution":"bundler","strict":true,"target":"ESNext"}}')
+    (app / "input.ts").write_text("""
+        function show({title}){return title}
+        export function visit(x, flag:boolean, n:number, s:string) {
+            let value;
+            if(flag) value=n; else value=4;
+            let mixed;
+            if(flag) mixed=s; else mixed=n;
+            let index=flag?1:null;
+            index=2;
+            return [show(x), value, mixed, index];
+        }
+    """)
+    generated = json.loads(subprocess.check_output(["node", helper, app], timeout=30))
+    names = generated["input.ts"]["bindings"]
+    if names.get("value") != "number" or "mixed" in names:
+        raise RuntimeError(names)
+    command = [cli, "verify", "--root", app, "--application"]
+    options = ["--plan-state-guards", "--guard-destructuring"]
+    proof = Path(temp) / "destructure.lean"
+    result = guard_report(*options, "--emit-lean", proof)
+    guards = result["state_guards"]
+    if guards["arguments"] != 1 or guards["coverage"]["by_kind"]["call_pattern"]["verified"] != 1:
+        raise RuntimeError(guards)
+    if not guard_report(*options, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("candidate did not replay")
+    if guard_report(options[0], "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("bound a call edit to a different candidate")
+    change, = (e for e in guards["modules"]["input.js"]["edits"] if e.get("mode") == "destructure")
+    for runtime in ("node", "bun"):
+        script = """
+            let reads=0;
+            const guard = v => PREFIX(++reads,v)SUFFIX;
+            for(const value of [false,0,-0,NaN,0n,Symbol(),'',{},[]]){
+                if(!Object.is(guard(value),value))throw Error('identity');
+            }
+            for(const value of [null,undefined]){
+                let rejected=false;
+                try {guard(value)} catch {rejected=true}
+                if(!rejected)throw Error('missing guard');
+            }
+            if(reads!==11)throw Error('evaluation count');
+        """
+        subprocess.run([runtime, "-e", script.replace("PREFIX", change["prefix"]).replace("SUFFIX", change["suffix"])],
+                       timeout=30, check=True)
+    seed, = (c["state"] for c in result["project"]["modules"]["input.js"]["checks"]
+             if c.get("state", {}).get("initial_payload"))
+    for obj, key, invalid in [(result, "semantic_model", "compiled-application-contracts-v25"),
+                               (guards, "coverage", {}), (guards, "arguments", -1),
+                               (guards, "conflicts", {"input.js": [[1]]}), (change, "prefix", "((v)=>v)(("),
+                               (seed, "initial_payload", False)]:
+        old = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(result):
+            raise RuntimeError(f"accepted invalid {key}")
+        obj[key] = old

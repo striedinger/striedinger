@@ -13,6 +13,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     FreshArray,
+    Host(Range),
     FreshRecord(Range, Box<super::props::Config>),
     Projection(Box<Self>, String),
     Promise(Range),
@@ -184,6 +185,13 @@ impl Query {
         }))
     }
 
+    pub(in crate::frontend::application_graph::boundaries) fn nullable_ref(span: Range) -> Self {
+        Self {
+            previous: None,
+            op: "=",
+            term: Term::Operator("join", Box::new((Term::Host(span), Term::Value("null")))),
+        }
+    }
     pub(in crate::frontend::application_graph::boundaries) fn increment() -> Self {
         Self {
             previous: None,
@@ -558,7 +566,9 @@ impl Term {
                 Self::Metadata(bytes(m.span), Box::new(sub(&m.object)), key)
             }
             Expression::StaticMemberExpression(m) if !m.optional => {
-                if let Some(constant) = super::operations::constant(sem, m) {
+                if member(&m.object, "currentTarget").is_some() {
+                    Self::Host(bytes(m.span))
+                } else if let Some(constant) = super::operations::constant(sem, m) {
                     constant
                 } else if let Some(slot) = read(sem.scoping(), &m.object)
                     && m.property.name.len() <= 256

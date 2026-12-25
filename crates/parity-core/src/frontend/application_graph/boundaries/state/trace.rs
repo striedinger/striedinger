@@ -58,6 +58,10 @@ fn tag(kind: &str) -> Result<&str, String> {
             | "offscreen_canvas"
             | "image_bitmap"
             | "media_stream"
+            | "dom_element"
+            | "intl_date_time_format"
+            | "intl_list_format"
+            | "intl_segmenter"
     ) {
         Ok(kind)
     } else {
@@ -171,7 +175,9 @@ impl CompiledProject<'_> {
                     cell.payload = Some(initial);
                 }
             }
-            if cell.initial != initial {
+            if cell.initial != initial
+                && !(s.initial_payload == Some(true) && initial == s.invariant)
+            {
                 return Err("inconsistent initial state observation".into());
             }
             count += run.writes.len();

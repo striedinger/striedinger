@@ -108,9 +108,54 @@ The primitive input rule handles non-nullable number, BigInt, string and boolean
 
 Read `state_guards.modules[path].sites[].requires` as a conjunction of conditions on the **original program**. Every time that exact expression supplies a value to its write, the value's runtime kind must belong to `admitted`. For a direct assignment or a React data argument this means the existing primitive kind. For BigInt addition it means BigInt. For [Number addition](https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator), numbers, booleans, null and undefined all produce a Number on normal completion. A string can cause concatenation. The synthesized numeric guard uses a stricter number-only check to avoid silently admitting coercions. These are sufficient conditions. Proving callers satisfy them is a separate obligation.
 
+### Recheck state and destructuring together
+
+Run the ordinary application check first. To explore a change, add `--plan-state-guards` and then `--guard-destructuring`. The latter option uses the resolved JavaScript parameter pattern. It works without TypeScript hints.
+
+```sh
+parity verify --root src --application --plan-state-guards --guard-destructuring > plan.json
+jq '{status, original: .coverage.sites, candidate: .state_guards.coverage,
+     guardedArguments: .state_guards.arguments, conflicts: .state_guards.conflicts}' plan.json
+```
+
+For `function show({ title }) { return title }` called as `show(input)`, the generated candidate evaluates `input` once. A small arrow function throws if the value compares loosely equal to null and returns the identical value otherwise. The checker verifies that each inserted test dominates the corresponding destructuring in the new emitted code. It also checks later reads which depend on that test. The argument object can still lack `title`. Getters, default expressions, rest copies and the body can still throw.
+
+- The rule targets [object binding initialization](https://tc39.es/ecma262/#sec-destructuring-binding-patterns-runtime-semantics-bindinginitialization) for flat object parameters. Nested patterns, iterable requirements, missing arguments, spreads and outer defaults remain outside this edit. If another parameter cannot be checked, the planner skips the entire call. Existing violations stay visible.
+- The guard can throw before later arguments run, change the exception or turn an async rejection into a synchronous throw. It also rejects the browser's legacy `document.all`. Review each edit before using it. No source is changed.
+- `state_guards.coverage` counts the **entire guarded boundary inventory**. The original `coverage.sites`, verdict, startup checks and scalar results remain separate. The checker matches check kinds and adjusted byte ranges, re-resolves the package snapshot, preserves established verdicts and rejects new violations. It does not check behavioral equivalence or repeat a whole application execution.
+- `sites` and `writes` count guarded state sites and state edits. `arguments` counts argument edits. A call may need more than one. For `mode: "destructure"`, `site` points to the original call, `input` and `write` to the original argument, and `candidate_input` to the wrapper. All ranges are half-open UTF-8 byte offsets. Reconstruct by applying edits in descending input order and checking both file digests.
+- The planner processes edits in source order. Overlaps exclude the conflicting site and all co-dependent shared edits. Inspect `conflicts[file]` for excluded site ranges. The plan is deterministic and may skip other possible combinations. The limit is 4,096 proposed edits across both kinds and 64 KiB per edited module.
+- The Lean artifact binds the plan digest. Its state theorems cover the extracted cells. Rust checks the argument edits and the correspondence between the two inventories. A partial certificate can coexist with unresolved checks and violations.
+
+### Track a nullable value across cache hits
+
+```ts
+const cache = new Map<string, Intl.DateTimeFormat>();
+export function format(locale: string) {
+  let item = cache.get(locale);
+  if (!item) {
+    item = new Intl.DateTimeFormat(locale);
+    cache.set(locale, item);
+  }
+  return item;
+}
+```
+
+Use `--standard-globals --standard-collections`. An empty private [Map](https://tc39.es/ecma262/#sec-map.prototype.get) or WeakMap starts without entries. Each admitted store takes its value from the same tracked binding. A lookup can therefore yield the payload or `undefined` across repeated invocations. This argument requires a fresh, unexported, unaliased cache with at most 64 references, standard methods, an unused result from every store, and compatible writes to the binding. Exposing the cache, using a different writer or seeding it from an iterable blocks the rule.
+
+A conditional initializer such as `let item = ready ? 1 : null` can establish the same two-way domain. Look for `initial_payload: true`, `initial_empty` and `invariant`. A trace can start from either admitted kind. The generated Lean table checks both starting states. The cache argument and the lowering to that table are trusted Rust analysis. The invariant says nothing about which entry a lookup returns, cache consistency, or the validity of a locale.
+
+### Check browser-supplied writes
+
+With `--react-events --browser-globals`, the model can follow selected inline `currentTarget` reads on standard HTML controls, media and scrolling elements. It can also follow `const [node, setNode] = useState(null)` with `<div ref={setNode} />`. The ref transition records `dom_element` and `also_empty: "null"`. This assumes genuine unmodified DOM interfaces and exclusive React dispatch, including when the element is detached. The check covers the outer kind on normal completion. It does not establish that a DOM node is mounted or that a later event read succeeds. Custom elements, spread configurations and escaping event parameters block this rule.
+
+With `--browser-globals --standard-collections`, a private entry selected by `entries.at(index)` in an inline [IntersectionObserver](https://w3c.github.io/IntersectionObserver/#intersection-observer-entry) callback can supply a Boolean `isIntersecting`. This requires an untouched sequence and genuine Web IDL entries. A missing entry may still cause an exception.
+
 ### Infer a state contract from a TypeScript project
 
 Use this when the original report says `unmodeled_initializer`, `unmodeled_state_or_binding` or `unestablished_payload`. These cases include a loop counter starting at an input, a hook starting at a prop and a nullable selection with an unknown setter argument.
+
+For an unannotated `let` without an initializer, the helper can propose a kind from direct assignments to the same compiler symbol. Conflicting or unknown right-hand sides block this fallback. Missing package declarations can reduce the suggestions. All suggestions require reanalysis.
 
 Run the helper from the repository root on a **trusted local project** with dependencies installed. It uses the workspace TypeScript 7 checker and reads the project's actual `tsconfig.json` and declaration files. The separate native verifier continues to use isolated compiler output. Keep the generated files outside the input tree.
 

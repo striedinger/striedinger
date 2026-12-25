@@ -71,6 +71,8 @@ pub struct Check {
     provider: Option<(String, [u32; 2])>,
     #[serde(skip_serializing_if = "Option::is_none")]
     argument: Option<usize>,
+    #[serde(skip)]
+    guard_inputs: Vec<[u32; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request: Option<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -86,6 +88,11 @@ pub struct Check {
 }
 
 impl Check {
+    #[must_use]
+    pub fn destructuring_inputs(&self) -> &[[u32; 2]] {
+        &self.guard_inputs
+    }
+
     fn at(kind: &'static str, reason: &'static str, span: oxc_span::Span) -> Self {
         let mut check = Self::new(kind, "UNSUPPORTED", reason);
         check.span = Some([span.start, span.end]);
@@ -101,6 +108,7 @@ impl Check {
             span: None,
             provider: None,
             argument: None,
+            guard_inputs: vec![],
             request: None,
             guards: Vec::new(),
             sources: vec![],

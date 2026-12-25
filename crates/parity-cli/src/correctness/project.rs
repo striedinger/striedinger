@@ -96,11 +96,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let options = combined.then(|| compiled::options(&mut rest));
     let domains = parameters::read(combined, &mut rest, &tree)?;
     let input_plan = domains.is_some() && take_flag(&mut rest, "--plan-input-guards");
-    let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
-    if guard_plan && domains.is_some() {
-        return Err("plan state guards separately from parameter assumptions".into());
-    }
-    let hints = guards::hint_path(guard_plan, &mut rest)?;
+    let guards = guards::options(combined, domains.is_some(), &mut rest)?;
     let certificate = certificate::options(combined, &mut rest);
     let trace = compiled::trace_option(combined, &mut rest)?;
     let reducers = parse_reducers(combined, &mut rest)?;
@@ -141,15 +137,15 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         if input_plan {
             input_guards::plan(&tree, &emitted, report, options, runtime, &project)?;
         }
-        let project = catalog::link(catalog, project, &tree, report)?;
+        let project = catalog::link(catalog.as_deref(), project, &tree, report)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {
             compiled::reducers(&tree, &emitted, &reducers, request.flags.intrinsics, report);
             compiled::combine(&project, report);
             compiled::transitions(&project, trace, report)?;
-            if guard_plan {
-                let suggestions = guards::suggestions(&tree, &emitted, &project, hints)?;
+            if let Some((hints, patterns)) = guards {
+                let suggestions = guards::suggestions(&tree, &emitted, &project, hints, patterns)?;
                 drop(project);
                 guards::plan(
                     &tree,
@@ -157,6 +153,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
                     report,
                     options.ok_or("missing application policy")?,
                     &suggestions,
+                    catalog.as_deref(),
                     runtime,
                 )?;
             }

@@ -10,8 +10,10 @@ use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
 
+mod cache;
 mod dictionary;
 mod heap;
+mod host;
 mod iteration;
 mod lower;
 mod operations;
@@ -28,6 +30,8 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     rows: rows::Rows,
+    hosts: host::Hosts,
+    caches: BTreeMap<u32, Vec<Range>>,
     dictionaries: dictionary::Plans,
     parameters: BTreeMap<u32, parameters::Parameter>,
     asynchronous: std::collections::BTreeSet<u32>,
@@ -106,7 +110,10 @@ impl Bindings {
                             .insert(slot, (bytes(p.span), Term::Value("array")));
                     }
                 }
-                AstKind::NewExpression(n) => self.promise_executor(sem, n),
+                AstKind::NewExpression(n) => {
+                    self.promise_executor(sem, n);
+                    self.observer_input(sem, n);
+                }
                 AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
                 AstKind::CallExpression(call)
                     if self.profile.is_some_and(|p| p.standard_collections) =>
@@ -114,6 +121,7 @@ impl Bindings {
                     self.iteration_callback(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
+                    self.cache(sem, d);
                     self.variable(sem, d, &exports, &mut flow);
                 }
                 _ => (),
@@ -754,6 +762,7 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::Host(span) => self.host_read(path, *span),
             Term::FreshArray => Ok("array"),
             Term::FreshRecord(..) => Ok("record"),
             Term::Projection(object, key) => {

@@ -426,6 +426,23 @@ impl Signature {
         check.guards = guards;
         check
     }
+    pub fn guard_inputs(&self, args: &[Data], spans: &[[u32; 2]]) -> Option<Vec<[u32; 2]>> {
+        let mut inputs = vec![];
+        let mut guards = vec![];
+        for (i, rule) in self.0.iter().enumerate() {
+            let value = args.get(i).unwrap_or(&Data::Missing);
+            match rule.accepts(value, &mut guards) {
+                Ok(()) => (),
+                Err(("UNSUPPORTED", "unestablished_input_shape")) if matches!(rule,Pattern::Object(fields) if fields.iter().all(|(_,p)|p.flat())) =>
+                {
+                    inputs.push(*spans.get(i)?);
+                }
+                _ => return None,
+            }
+        }
+        Some(inputs)
+    }
+
     pub fn destructures(&self) -> bool {
         self.0.iter().any(|p| !p.flat())
     }
