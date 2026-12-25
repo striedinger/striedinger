@@ -523,3 +523,38 @@ pub(super) fn checked_input(
     nonnull(sem, id)
         .or_else(|| primitive(sem, id).and_then(|(k, span)| (k != "null").then_some(span)))
 }
+
+pub(super) fn exclusion(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+) -> Option<(&'static str, [u32; 2])> {
+    guarded(sem, id, |test, positive, slot| {
+        if establishes(sem, test, positive, slot, 0) {
+            return Some("both");
+        }
+        let Expression::BinaryExpression(b) = test.without_parentheses() else {
+            return None;
+        };
+        if !matches!(
+            (b.operator.as_str(), positive),
+            ("!==", true) | ("===", false)
+        ) {
+            return None;
+        }
+        let check = |a: &Expression<'_>, v: &Expression<'_>| {
+            if read(sem.scoping(), a) != Some(slot) {
+                return None;
+            }
+            match v.without_parentheses() {
+                Expression::NullLiteral(_) => Some("null"),
+                Expression::Identifier(name)
+                    if name.name == "undefined" && read(sem.scoping(), v).is_none() =>
+                {
+                    Some("undefined")
+                }
+                _ => None,
+            }
+        };
+        check(&b.left, &b.right).or_else(|| check(&b.right, &b.left))
+    })
+}

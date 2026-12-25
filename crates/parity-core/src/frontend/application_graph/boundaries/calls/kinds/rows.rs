@@ -193,6 +193,28 @@ impl Bindings {
                         AstKind::ForOfStatement(s) => s.right.span() == id.span,
                         _ => false,
                     };
+                    if direct
+                        && let Some(sym) = id
+                            .reference_id
+                            .get()
+                            .and_then(|r| sem.scoping().get_reference(r).symbol_id())
+                    {
+                        let member = sem.nodes().parent_node(node.id());
+                        if matches!(sem.nodes().parent_kind(member.id()),AstKind::CallExpression(c) if c.callee.span()==member.kind().span())
+                            || matches!(
+                                sem.nodes().parent_kind(member.id()),
+                                AstKind::TaggedTemplateExpression(_)
+                                    | AstKind::ParenthesizedExpression(_)
+                            )
+                        {
+                            self.defs
+                                .flow
+                                .receivers
+                                .entry(sem.scoping().symbol_span(sym).start)
+                                .or_default()
+                                .insert(bytes(member.kind().span()));
+                        }
+                    }
                     if !direct
                         && let Some(sym) = id
                             .reference_id
@@ -300,5 +322,34 @@ impl Evaluation<'_> {
             return Ok(Some(*kind));
         }
         Ok(None)
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn index_element(
+        &mut self,
+        path: &str,
+        slot: u32,
+        frame: &super::Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Kind>, String> {
+        if let Some(kind) = self.row_element(path, slot)? {
+            return Ok(Some(kind));
+        }
+        let m = &self.sites.modules[path];
+        if !m
+            .profile
+            .is_some_and(|p| p.standard_collections && p.standard_globals)
+        {
+            return Ok(None);
+        }
+        if let Some((span, element)) = m.defs.flow.typed.get(&slot)
+            && self.record(path, *span, "global")?
+        {
+            return Ok(Some(*element));
+        }
+        let element =
+            self.follow_binding(path, slot, &[super::origins::Part::Each], frame, depth + 1)?;
+        Ok((element != super::UNKNOWN).then_some(element))
     }
 }

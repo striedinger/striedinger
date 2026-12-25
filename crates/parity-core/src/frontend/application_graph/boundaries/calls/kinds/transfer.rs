@@ -1,0 +1,340 @@
+use super::{Evaluation, Frame, Kind, Term, UNKNOWN, origins::Part};
+
+impl<'g> Evaluation<'g> {
+    pub(super) fn callee<'a>(
+        &mut self,
+        mut path: &'a str,
+        mut slot: u32,
+        depth: u8,
+    ) -> Result<Option<(&'a str, u32)>, String>
+    where
+        'g: 'a,
+    {
+        for _ in depth..24 {
+            if self.remaining == 0 {
+                break;
+            }
+            if let Some((owner, id)) = self.sites.locate(path, slot, self.index, self.budget)? {
+                if self.sites.modules[owner].functions.contains_key(&id) {
+                    return Ok(Some((owner, id)));
+                }
+                path = owner;
+                slot = id;
+            }
+            let Some(&(span, next)) = self.sites.modules[path].defs.flow.aliases.get(&slot) else {
+                break;
+            };
+            if !self.record(path, span, "binding")? {
+                break;
+            }
+            self.remaining -= 1;
+            slot = next;
+        }
+        Ok(None)
+    }
+
+    pub(super) fn read_field(
+        &mut self,
+        path: &str,
+        term: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        match term {
+            Term::Projection(object, key) => {
+                let start = self.trace.len();
+                let kind = self.project_result(path, object, key, None, frame, depth)?;
+                if kind != UNKNOWN {
+                    return Ok(kind);
+                }
+                self.trace.truncate(start);
+                self.trace_value(path, object, &[Part::Field(key.clone())], frame, depth)
+            }
+            Term::Read(slot, key) => {
+                let start = self.trace.len();
+                let kind = self.project(path, *slot, key, frame, depth)?;
+                if kind != UNKNOWN {
+                    return Ok(kind);
+                }
+                self.trace.truncate(start);
+                self.follow_binding(path, *slot, &[Part::Field(key.clone())], frame, depth)
+            }
+            _ => Ok(UNKNOWN),
+        }
+    }
+
+    pub(super) fn called<'a>(
+        &mut self,
+        path: &'a str,
+        slot: u32,
+        frame: &'a Frame<'a>,
+        depth: u8,
+    ) -> Result<Option<(&'a str, u32)>, String>
+    where
+        'g: 'a,
+    {
+        if depth >= 24 || self.remaining == 0 {
+            return Ok(None);
+        }
+        let m = &self.sites.modules[path];
+        if let Some((function, i, parts)) = m.defs.flow.formals.get(&slot)
+            && parts.is_empty()
+            && let Some(call) = &frame.caller
+            && *function == call.function
+        {
+            let Some(Term::Reference(target)) = call.args.get(*i) else {
+                return Ok(None);
+            };
+            if !self.record(path, m.functions[function].0, "argument")? {
+                return Ok(None);
+            }
+            self.remaining -= 1;
+            return self.called(call.path, *target, call.parent, depth + 1);
+        }
+        self.callee(path, slot, depth)
+    }
+
+    fn step(&mut self, depth: u8, parts: &[Part]) -> Result<bool, String> {
+        if depth >= 24 || self.remaining == 0 || parts.len() > 8 {
+            return Ok(false);
+        }
+        self.remaining -= 1;
+        *self.budget = self
+            .budget
+            .checked_sub(1 + parts.len())
+            .ok_or("access path budget exceeded")?;
+        Ok(true)
+    }
+
+    pub(super) fn follow_binding(
+        &mut self,
+        path: &str,
+        slot: u32,
+        parts: &[Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if parts.len() > 1 || !self.step(depth, parts)? {
+            return Ok(UNKNOWN);
+        }
+        let m = &self.sites.modules[path];
+        let d = &m.defs;
+        let f = &d.flow;
+        if !parts.is_empty() && d.builders.contains_key(&slot) {
+            return self.built(path, slot, frame, depth, parts);
+        }
+        if !parts.is_empty()
+            && (!m
+                .profile
+                .is_some_and(|p| p.standard_collections && p.policy.immutable_data)
+                || d.rows.escaped.contains(&slot) && !f.single_inputs.contains(&slot)
+                || d.rows.written.contains(&slot)
+                || f.receivers.get(&slot).is_some_and(|calls| {
+                    !matches!(d.constants.get(&slot), Some((_, Term::FreshArray(..))))
+                        || calls.len() > 32
+                        || !calls.is_subset(&f.traversals)
+                }))
+        {
+            return Ok(UNKNOWN);
+        }
+        if let Some((span, src, fields)) = f.destructured.get(&slot)
+            && self.record(path, *span, "binding")?
+        {
+            if !parts.is_empty() && !fields.is_empty() {
+                return Ok(UNKNOWN);
+            }
+            let mut chain = fields.clone();
+            chain.extend_from_slice(parts);
+            return self.trace_value(path, &f.initializers[src], &chain, frame, depth + 1);
+        }
+        if let Some((owner, index, fields)) = f.formals.get(&slot) {
+            if !parts.is_empty() && !fields.is_empty() {
+                return Ok(UNKNOWN);
+            }
+            let mut chain = fields.clone();
+            chain.extend_from_slice(parts);
+            let span = m.functions[owner].0;
+            if !chain.is_empty() && m.effects.arguments.range(span[0]..span[1]).next().is_some() {
+                return Ok(UNKNOWN);
+            }
+            if let Some(c) = &frame.caller
+                && c.function == *owner
+            {
+                let Some(input) = c.args.get(*index) else {
+                    return Ok(UNKNOWN);
+                };
+                if !self.record(path, span, "argument")? {
+                    return Ok(UNKNOWN);
+                }
+                return self.trace_value(c.path, input, &chain, c.parent, depth + 1);
+            }
+            if let Some(calls) = f.callers.get(owner) {
+                let mut result = None;
+                for (at, args) in calls {
+                    let Some(arg) = args.get(*index) else {
+                        return Ok(UNKNOWN);
+                    };
+                    if !self.record(path, *at, "argument")? {
+                        return Ok(UNKNOWN);
+                    }
+                    let k = self.trace_value(path, arg, &chain, &Frame::default(), depth + 1)?;
+                    if k == UNKNOWN || result.is_some_and(|p| p != k) {
+                        return Ok(UNKNOWN);
+                    }
+                    result = Some(k);
+                }
+                return Ok(result.unwrap_or(UNKNOWN));
+            }
+            return self.callback_input(path, *owner, *index, &chain, depth);
+        }
+        if parts.is_empty() {
+            return Ok(UNKNOWN);
+        }
+        if let Some((span, value)) = d.constants.get(&slot)
+            && !m.effects.exports.contains(&slot)
+            && self.record(path, *span, "binding")?
+        {
+            return self.trace_value(path, value, parts, frame, depth + 1);
+        }
+        Ok(UNKNOWN)
+    }
+
+    pub(super) fn trace_value(
+        &mut self,
+        path: &str,
+        term: &Term,
+        parts: &[Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let Some((step, tail)) = parts.split_first() else {
+            return self.eval(path, term, frame, depth);
+        };
+        if !self.step(depth, parts)?
+            || !self.sites.modules[path]
+                .profile
+                .is_some_and(|p| p.policy.immutable_data && p.standard_collections)
+        {
+            return Ok(UNKNOWN);
+        }
+        match term {
+            Term::Reference(slot) | Term::Local(slot, _) => {
+                self.follow_binding(path, *slot, parts, frame, depth + 1)
+            }
+            Term::FreshRecord(span, fields)
+                if let Part::Field(key) = step
+                    && let Some((at, value)) = fields.get(key)
+                    && self.record(path, *span, "immutable_data")?
+                    && self.record(path, *at, "field")? =>
+            {
+                self.trace_value(path, value, tail, frame, depth + 1)
+            }
+            Term::FreshArray(span, items)
+                if self.record(path, *span, "immutable_data")?
+                    && self.record(path, *span, "collection")? =>
+            {
+                match step {
+                    Part::Field(key)
+                        if let Ok(i) = key.parse::<usize>()
+                            && i.to_string() == *key
+                            && let Some(value) = items.get(i) =>
+                    {
+                        self.trace_value(path, value, tail, frame, depth + 1)
+                    }
+                    Part::Index(i) if let Some(value) = items.get(*i) => {
+                        self.trace_value(path, value, tail, frame, depth + 1)
+                    }
+                    Part::Each => self.same_path(path, items, tail, frame, depth),
+                    _ => Ok(UNKNOWN),
+                }
+            }
+            Term::Operator("join" | "&&" | "||", p) => {
+                let first = self.trace_value(path, &p.0, parts, frame, depth + 1)?;
+                if first == UNKNOWN
+                    || self.trace_value(path, &p.1, parts, frame, depth + 1)? != first
+                {
+                    return Ok(UNKNOWN);
+                }
+                Ok(first)
+            }
+            Term::Call(..) => self.result_path(path, term, parts, frame, depth, false),
+            Term::Await(t) => self.result_path(path, t, parts, frame, depth, true),
+            Term::Projection(inner, key) => {
+                let mut chain = vec![Part::Field(key.clone())];
+                chain.extend_from_slice(parts);
+                self.trace_value(path, inner, &chain, frame, depth + 1)
+            }
+            Term::Read(slot, key) => {
+                let mut chain = vec![Part::Field(key.clone())];
+                chain.extend_from_slice(parts);
+                self.follow_binding(path, *slot, &chain, frame, depth + 1)
+            }
+            _ => Ok(UNKNOWN),
+        }
+    }
+
+    fn result_path(
+        &mut self,
+        path: &str,
+        t: &Term,
+        parts: &[Part],
+        frame: &Frame<'_>,
+        depth: u8,
+        awaited: bool,
+    ) -> Result<Kind, String> {
+        let Term::Call(slot, _) = t else {
+            return Ok(UNKNOWN);
+        };
+        let Some((owner, id)) = self.called(path, *slot, frame, depth)? else {
+            return Ok(UNKNOWN);
+        };
+        let m = &self.sites.modules[owner];
+        let Some(summary) = m.defs.functions.get(&id) else {
+            return Ok(UNKNOWN);
+        };
+        let span = m.functions[&id].0;
+        if !awaited && summary.asynchronous
+            || awaited
+                && (!m.profile.is_some_and(|p| p.standard_globals)
+                    || !summary
+                        .exits
+                        .iter()
+                        .all(|e| matches!(e, Term::FreshRecord(..) | Term::FreshArray(..)))
+                    || !self.record(owner, span, "global")?)
+        {
+            return Ok(UNKNOWN);
+        }
+        if !self.record(
+            owner,
+            span,
+            if awaited {
+                "async_return"
+            } else {
+                "record_return"
+            },
+        )? {
+            return Ok(UNKNOWN);
+        }
+        let child = Self::call_frame(path, summary, t, frame);
+        self.same_path(owner, &summary.exits, parts, &child, depth)
+    }
+
+    fn same_path(
+        &mut self,
+        path: &str,
+        items: &[Term],
+        parts: &[Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let mut result = None;
+        for item in items {
+            let k = self.trace_value(path, item, parts, frame, depth + 1)?;
+            if k == UNKNOWN || result.is_some_and(|p| p != k) {
+                return Ok(UNKNOWN);
+            }
+            result = Some(k);
+        }
+        Ok(result.unwrap_or(UNKNOWN))
+    }
+}

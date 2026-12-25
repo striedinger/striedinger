@@ -11,18 +11,25 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 
 mod alternatives;
+mod builders;
 mod cache;
+mod callbacks;
+mod completion;
 mod dictionary;
+mod fixed;
 mod heap;
 mod host;
 mod intrinsics;
 mod iteration;
 mod keys;
 mod lower;
+mod methods;
 mod operations;
+mod origins;
 mod parameters;
 mod props;
 mod rows;
+mod transfer;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use alternatives::Domain;
@@ -33,6 +40,10 @@ const UNKNOWN: Kind = "unknown";
 
 #[derive(Default)]
 pub(super) struct Definitions {
+    flow: origins::Origins,
+    callbacks: callbacks::Callbacks,
+    methods: methods::Methods,
+    builders: BTreeMap<u32, builders::Builder>,
     rows: rows::Rows,
     patterns: intrinsics::Patterns,
     chains: std::collections::BTreeSet<Range>,
@@ -59,6 +70,7 @@ pub(super) struct Definitions {
 }
 
 struct Summary {
+    slot: u32,
     asynchronous: bool,
     params: Vec<Option<u32>>,
     exits: Vec<Term>,
@@ -108,6 +120,12 @@ impl Bindings {
                         self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
+                AstKind::ObjectExpression(obj) => {
+                    self.object_methods(sem, obj);
+                }
+                AstKind::ThisExpression(_) | AstKind::Super(_) => {
+                    self.defs.methods.sensitive(node.kind().span().start);
+                }
                 AstKind::FormalParameter(p) => self.defs.rest(sem, &p.pattern),
                 AstKind::FormalParameterRest(p) => {
                     if let BindingPattern::BindingIdentifier(id) = &p.rest.argument
@@ -127,8 +145,12 @@ impl Bindings {
                     if self.profile.is_some_and(|p| p.standard_collections) =>
                 {
                     self.iteration_callback(sem, call);
+                    self.then_input(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
+                    self.defs.flow.local(sem, d);
+                    self.builder(sem, d);
+                    self.receiver(sem, d);
                     self.pattern(sem, d);
                     self.chain(sem, d);
                     self.cache(sem, d);
@@ -248,6 +270,7 @@ impl Bindings {
         if params.items.len() > 16 || !self.functions.contains_key(&id.span.start) {
             return;
         }
+        self.index_calls(sem, id);
         let mut calls = vec![];
         let mut sends = vec![];
         let mut frames = vec![];
@@ -339,6 +362,8 @@ impl Bindings {
         if params.items.len() > 16 {
             return;
         }
+        self.defs.flow.params(sem, slot, params);
+        self.invoked(sem, slot, params);
         for param in &params.items {
             if let Some(expr) = &param.initializer
                 && let BindingPattern::BindingIdentifier(binding) = &param.pattern
@@ -379,6 +404,7 @@ impl Bindings {
         self.defs.functions.insert(
             slot,
             Summary {
+                slot,
                 asynchronous,
                 params,
                 exits,
@@ -389,11 +415,10 @@ impl Bindings {
 
 #[derive(Default)]
 struct Frame<'a> {
+    caller: Option<origins::Caller<'a>>,
     params: &'a [Option<u32>],
-    args: Vec<Kind>,
     previous: Option<(u32, Kind)>,
     action_input: Option<Kind>,
-    keys: BTreeMap<u32, keys::Names>,
 }
 
 struct Evaluation<'a> {
@@ -452,7 +477,14 @@ impl Evaluation<'_> {
         depth: u8,
     ) -> Result<Kind, String> {
         let start = self.trace.len();
-        let inferred = self.infer_reference(path, slot, frame, depth)?;
+        let mut inferred = self.infer_reference(path, slot, frame, depth)?;
+        if inferred == UNKNOWN
+            && frame.previous.is_none_or(|(s, _)| s != slot)
+            && !frame.params.contains(&Some(slot))
+        {
+            self.trace.truncate(start);
+            inferred = self.follow_binding(path, slot, &[], frame, depth)?;
+        }
         if inferred == UNKNOWN
             && frame.previous.is_none_or(|(id, _)| id != slot)
             && self.sites.modules[path].defs.parameters.contains_key(&slot)
@@ -478,13 +510,16 @@ impl Evaluation<'_> {
             return Ok(kind);
         }
         if let Some(i) = frame.params.iter().position(|p| *p == Some(slot)) {
-            return self.argument(
-                path,
-                slot,
-                frame.args.get(i).copied().unwrap_or("undefined"),
-                frame,
-                depth,
-            );
+            let value = if let Some(c) = &frame.caller
+                && let Some(arg) = c.args.get(i)
+            {
+                self.eval(c.path, arg, c.parent, depth + 1)?
+            } else if i == 0 {
+                frame.action_input.unwrap_or("undefined")
+            } else {
+                "undefined"
+            };
+            return self.argument(path, slot, value, frame, depth);
         }
         let (owner, id) = if module.imports.contains_key(&slot) {
             let Some(pair) = self.sites.locate(path, slot, self.index, self.budget)? else {
@@ -515,6 +550,12 @@ impl Evaluation<'_> {
             return self.prop(owner, *component, key, None, depth);
         }
         if let Some(inputs) = defs.inputs.get(&id) {
+            if inputs.len() > 1 && defs.flow.formals.contains_key(&id) {
+                let k = self.invariant(owner, id, false)?;
+                if k != UNKNOWN {
+                    return Ok(k);
+                }
+            }
             let mut result = None;
             for (span, term) in inputs {
                 if !self.record(owner, *span, "argument")? {
@@ -586,8 +627,7 @@ impl Evaluation<'_> {
         awaited: bool,
     ) -> Result<Kind, String> {
         let target = self
-            .sites
-            .locate(path, slot, self.index, self.budget)?
+            .called(path, slot, frame, depth)?
             .and_then(|(provider, id)| {
                 let m = &self.sites.modules[provider];
                 Some((
@@ -622,49 +662,53 @@ impl Evaluation<'_> {
         )? {
             return Ok(UNKNOWN);
         }
-        let child = self.call_frame(path, summary, term, frame, depth)?;
+        if !awaited
+            && summary
+                .exits
+                .iter()
+                .any(|e| matches!(e, Term::Call(..) | Term::Operator("join", _)))
+        {
+            let k = self.invariant(provider, summary.slot, true)?;
+            if k != UNKNOWN {
+                return Ok(k);
+            }
+        }
+        let child = Self::call_frame(path, summary, term, frame);
+        if awaited {
+            let start = self.trace.len();
+            let result = self.settlements(provider, &summary.exits, &child, depth + 1)?;
+            if let Some(k) = result.only() {
+                return Ok(k);
+            }
+            self.trace.truncate(start);
+        }
         let ty = self.join(provider, &summary.exits, &child, depth)?;
         self.completed(provider, span, summary, ty, awaited)
     }
 
     fn call_frame<'a>(
-        &mut self,
-        path: &str,
+        path: &'a str,
         summary: &'a Summary,
-        term: &Term,
-        frame: &Frame<'_>,
-        depth: u8,
-    ) -> Result<Frame<'a>, String> {
-        let args = match term {
-            Term::Call(_, args) => args.as_slice(),
-            _ => &[],
+        term: &'a Term,
+        frame: &'a Frame<'a>,
+    ) -> Frame<'a> {
+        let caller = if let Term::Call(_, args) = term {
+            Some(origins::Caller {
+                path,
+                function: summary.slot,
+                args,
+                parent: frame,
+            })
+        } else {
+            None
         };
-        let mut child = Frame {
+        Frame {
             params: &summary.params,
+            caller,
+            action_input: matches!(term, Term::Action(_))
+                .then_some(frame.action_input.unwrap_or(UNKNOWN)),
             ..Frame::default()
-        };
-        if matches!(term, Term::Action(_)) {
-            child.args.push(frame.action_input.unwrap_or(UNKNOWN));
         }
-        for (arg, slot) in args.iter().zip(&summary.params) {
-            let kind = self.eval(path, arg, frame, depth + 1)?;
-            child.args.push(kind);
-            if kind == "string"
-                && let Some(slot) = slot
-                && self.sites.modules[path]
-                    .profile
-                    .is_some_and(|p| p.policy.immutable_data)
-                && summary.exits.iter().any(Term::indexes)
-            {
-                let start = self.trace.len();
-                if let Some(keys) = self.names(path, arg, frame, depth + 1)? {
-                    child.keys.insert(*slot, keys);
-                } else {
-                    self.trace.truncate(start);
-                }
-            }
-        }
-        Ok(child)
     }
 
     fn completed(
@@ -707,7 +751,7 @@ impl Evaluation<'_> {
                 .profile
                 .is_some_and(|p| p.standard_collections && p.standard_globals)
             && summary.exits.iter().all(|exit| match exit {
-                Term::FreshArray => true,
+                Term::FreshArray(..) => true,
                 Term::Method(m) => matches!(m.name.as_str(), "map" | "filter" | "slice"),
                 _ => false,
             })
@@ -829,6 +873,15 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
+        if let Term::WebPromise(span, kind) = inner {
+            return self.web_result(path, *span, kind);
+        }
+        if matches!(inner, Term::Reference(_)) {
+            return Ok(self
+                .settle(path, inner, frame, depth + 1)?
+                .only()
+                .unwrap_or(UNKNOWN));
+        }
         if let Term::Call(slot, _) = inner {
             self.invoke(path, *slot, inner, frame, depth, true)
         } else {
@@ -852,14 +905,11 @@ impl Evaluation<'_> {
             .ok_or("state value budget exceeded")?;
         let module = &self.sites.modules[path];
         match term {
-            Term::Value(k) => Ok(k),
+            Term::Value(k) | Term::Local(_, k) => Ok(k),
             Term::Text(_) => Ok("string"),
             Term::Host(span) => self.host_read(path, *span),
-            Term::FreshArray => Ok("array"),
-            Term::FreshRecord(..) => Ok("record"),
-            Term::Projection(object, key) => {
-                self.project_result(path, object, key, None, frame, depth)
-            }
+            Term::FreshArray(..) => Ok("array"),
+            Term::FreshRecord(..) | Term::Factory(_) => Ok("record"),
             Term::Promise(span) => Ok(if self.record(path, *span, "async_return")? {
                 "promise"
             } else {
@@ -875,14 +925,13 @@ impl Evaluation<'_> {
             Term::Exits(span, exits) if self.record(path, *span, "return")? => {
                 self.join(path, exits, frame, depth)
             }
-            Term::Unpack(..) | Term::Exits(..) => Ok(UNKNOWN),
             Term::LastIndex(span, _)
                 if module.defs.patterns.indices.contains(span)
                     && self.record(path, *span, "immutable_data")? =>
             {
                 Ok("number")
             }
-            Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
+            Term::Read(..) | Term::Projection(..) => self.read_field(path, term, frame, depth),
             Term::LastIndex(_, slot) => self.project(path, *slot, "lastIndex", frame, depth),
             Term::Index(span, slot, key) => self.lookup(path, *span, *slot, key, frame, depth),
             Term::Column(span, slot, key, tuple) => Ok(self
@@ -913,28 +962,34 @@ impl Evaluation<'_> {
                 self.invoke(path, *slot, term, frame, depth, false)
             }
             Term::WebResult(span, kind) => self.web_result(path, *span, kind),
+            Term::WebPromise(span, kind) => Ok(if self.web_result(path, *span, kind)? == UNKNOWN {
+                UNKNOWN
+            } else {
+                "promise"
+            }),
+            Term::Restricted(span, slot, which) => {
+                self.restricted(path, *slot, *span, which, frame, depth)
+            }
             Term::Present(span, slot) => self.present(path, *span, *slot, frame, depth),
+            Term::Then(span, t) => self.then_value(path, *span, t, frame, depth),
             Term::Await(inner) => self.await_result(path, inner, frame, depth),
             Term::Operator(op, pair) => self.operator(path, op, pair, frame, depth),
             Term::Method(m) => self.method(path, m, frame, depth),
             Term::Random(span, output) => self.random_result(path, *span, output),
-            Term::Browser(span, output) => {
+            Term::Browser(span, output)
                 if module.profile.is_some_and(|p| p.browser_globals)
-                    && self.record(path, *span, "browser")?
-                {
-                    Ok(output)
-                } else {
-                    Ok(UNKNOWN)
-                }
+                    && self.record(path, *span, "browser")? =>
+            {
+                Ok(output)
             }
-            Term::Global(span, output) => {
+            Term::Global(span, output)
                 if module.profile.is_some_and(|p| p.standard_globals)
-                    && self.record(path, *span, "global")?
-                {
-                    Ok(output)
-                } else {
-                    Ok(UNKNOWN)
-                }
+                    && self.record(path, *span, "global")? =>
+            {
+                Ok(output)
+            }
+            Term::Unpack(..) | Term::Exits(..) | Term::Browser(..) | Term::Global(..) => {
+                Ok(UNKNOWN)
             }
         }
     }

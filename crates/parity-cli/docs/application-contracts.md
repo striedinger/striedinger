@@ -283,6 +283,44 @@ Follow the evidence from a check in this order.
 
 The additional normal-result rules use the existing policies. The standard globals contract must hold for [Intl constructors](https://tc39.es/ecma402/#sec-intl.segmenter) including availability if a feature test selects one, and for private fresh Promise chains. A retry loop with no test and no possible exit by break can contribute explicit return values even when it might diverge. Under immutable data and standard prototypes, an unescaped private [regular expression](https://tc39.es/ecma262/#sec-regexpbuiltinexec) can yield a match array or null. An arbitrary user-defined `exec` method has no such guarantee. Numeric access to a dense homogeneous literal array includes the possibility of `undefined` even when the index has kind number.
 
+### Follow a write across function boundaries
+
+Save this example in `app/main.ts` in a Git worktree.
+
+```ts
+function deliver(consume: (x: number) => void, value: number) {
+  consume(value);
+}
+function onValue(x: number) {
+  let count = 0;
+  count = x;
+  return count;
+}
+
+export function run() {
+  deliver(onValue, 3);
+  deliver(onValue, 7);
+}
+```
+
+```sh
+parity verify --root app --application > result.json
+jq '.project.modules["main.js"].checks[]
+    | select(.kind == "binding_state")
+    | {status, reason, state}' result.json
+```
+
+The compiler resolves the two references to `onValue`, determines which parameter of `deliver` receives it, then follows every invocation of that parameter back to the arguments at each call. Both values are numbers. Try replacing the second `7` with `"7" as any`. The assignment in `onValue` loses its single-kind justification. The TypeScript cast disappears during compilation. Passing `onValue` to an unknown registrar also breaks the closed caller inventory. An unrelated check can still make the command exit nonzero.
+
+For a result used at a particular call, Parity keeps a frame with the caller module and unevaluated actual arguments. This lets a shared identity function return a number to one caller and a string to another. A write _inside_ that function needs agreement across all its callers. An exported function can have unknown clients even if the project contains just one import.
+
+- A worklist propagates kinds through dependencies between stable bindings and synchronous returns, including mutually recursive helpers. A cycle needs a concrete input or return and consistent results for every dependency. A missing argument with no default supplies `undefined`. An ungrounded cycle, a conflict or an exhausted local search cannot establish a kind. The recursive analysis limits each graph to 32 cells, 80 expression visits and 16 expression levels. Other rules can still establish the same result independently.
+- With `--immutable-data` and its prerequisites, the compiler can project own fields and dense elements of fresh results through destructuring and track a restricted set of local builders. It checks the initial contents and subsequent assignments to existing fields or array pushes. Unknown escapes and ambiguous nested mutations block this reasoning. For method calls, the receiver must be a closed object with known methods. A method that depends on `this` or `super` cannot supply this summary.
+- The standard global and collection policies allow [integer-indexed typed array reads](https://tc39.es/ecma262/#sec-integer-indexed-exotic-objects) to distinguish Number and BigInt elements. A numeric key may miss. For example, `bytes[+i] ?? 0` can yield a number for a local `new Uint8Array(n)`. The fallback matters for an out-of-bounds or detached view. An arbitrary key could name a method.
+- [Await](https://tc39.es/ecma262/#await) and inline fulfillment handlers can use summaries of supported async calls. A property named `then` alone provides no evidence of a genuine promise. The analysis concerns normal completion and makes no claim about rejection, scheduling, termination, or the order of effects.
+
+Read the `argument`, `return`, `async_return`, `binding` and `field` entries in `state.sources` as locations in emitted JavaScript. The Lean checker verifies the extracted state table. Oxc binding resolution, the caller inventory, escape checks and transfer rules remain trusted compiler work. A checked kind does not establish that two programs return the same value.
+
 ### Follow rows and normal returns
 
 With `--immutable-data` and its prerequisites, Parity intersects the own data fields of every row of a dense literal array. A field must be present with the same known kind on every row. This works through resolved imports, supported inline iteration callbacks, synchronous `for...of`, destructuring and direct `find`, `findLast` or `at` selection. The model considers up to 128 rows and 64 fields per row. Holes, spreads, accessors, missing keys and mixed kinds can block a result. Keep the array **and its rows** immutable through every alias. Direct write detection is incomplete.

@@ -222,7 +222,7 @@ impl Evaluation<'_> {
                     },
                 )
             }
-            Term::Call(slot, args) => {
+            Term::Call(slot, _) => {
                 let Some((provider, id)) =
                     self.sites.locate(path, *slot, self.index, self.budget)?
                 else {
@@ -237,13 +237,7 @@ impl Evaluation<'_> {
                 {
                     return Ok(UNKNOWN);
                 }
-                let mut child = Frame {
-                    params: &summary.params,
-                    ..Frame::default()
-                };
-                for input in args.iter().take(summary.params.len()) {
-                    child.args.push(self.eval(path, input, frame, depth + 1)?);
-                }
+                let child = Self::call_frame(path, summary, term, frame);
                 let mut result = None;
                 for exit in &summary.exits {
                     let kind =

@@ -13,7 +13,9 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     Text(String),
-    FreshArray,
+    FreshArray(Range, Vec<Self>),
+    Factory(Range),
+    Local(u32, Kind),
     Host(Range),
     FreshRecord(Range, Box<super::props::Config>),
     Projection(Box<Self>, String),
@@ -34,7 +36,10 @@ pub(super) enum Term {
     Guard(Range, Kind),
     BuiltinTest(Range, u32, Kind),
     Await(Box<Self>),
+    Then(Range, Box<Self>),
     WebResult(Range, Kind),
+    WebPromise(Range, Kind),
+    Restricted(Range, u32, Kind),
     Present(Range, u32),
     Exits(Range, Vec<Self>),
     Global(Range, Kind),
@@ -47,6 +52,7 @@ pub(super) enum Term {
 pub(super) struct Method {
     pub(super) span: Range,
     pub(super) receiver: Term,
+    pub(super) arguments: Option<Vec<Term>>,
     pub(super) name: String,
     pub(super) plain_search: bool,
 }
@@ -399,6 +405,14 @@ impl Term {
             return Self::Method(Box::new(Method {
                 span: bytes(c.span),
                 receiver: sub(&m.object),
+                arguments: if c.arguments.len() <= 16 {
+                    c.arguments
+                        .iter()
+                        .map(|a| a.as_expression().map(&mut sub))
+                        .collect()
+                } else {
+                    None
+                },
                 name: m.property.name.to_string(),
                 plain_search: c.arguments.is_empty()
                     || c.arguments
@@ -432,6 +446,9 @@ impl Term {
             {
                 return Self::Present(span, slot);
             }
+            if let Some((which, span)) = super::super::super::guards::exclusion(sem, id) {
+                return Self::Restricted(span, slot, which);
+            }
             return Self::Reference(slot);
         }
         Self::Value(UNKNOWN)
@@ -444,8 +461,20 @@ impl Term {
         {
             return Some(Self::Text(text.to_owned()));
         }
-        if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
-            return Some(Self::FreshArray);
+        if let Expression::ArrayExpression(a) = e.without_parentheses() {
+            let mut values = vec![];
+            if a.elements.len() <= 32 && a.elements.iter().all(|x| x.as_expression().is_some()) {
+                for el in &a.elements {
+                    if *left == 0 {
+                        values.clear();
+                        break;
+                    }
+                    if let Some(v) = el.as_expression() {
+                        values.push(Self::build(sem, v, depth + 1, left));
+                    }
+                }
+            }
+            return Some(Self::FreshArray(bytes(a.span), values));
         }
         if let Expression::ObjectExpression(obj) = e.without_parentheses()
             && obj.properties.len() <= 64
@@ -468,7 +497,18 @@ impl Term {
             }
             return Some(Self::FreshRecord(bytes(obj.span), Box::new(own)));
         }
+        if let Expression::ObjectExpression(obj) = e.without_parentheses()
+            && obj
+                .properties
+                .iter()
+                .any(|p| matches!(p, oxc_ast::ast::ObjectPropertyKind::MethodProperty(_)))
+        {
+            return Some(Self::Factory(bytes(obj.span)));
+        }
         match state::known_kind(sem, e)? {
+            kind @ ("record" | "array") if let Some(slot) = read(sem.scoping(), e) => {
+                Some(Self::Local(slot, kind))
+            }
             "record"
                 if matches!(
                     e.without_parentheses(),
@@ -503,6 +543,11 @@ impl Term {
             Expression::NewExpression(n) => {
                 super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
             }
+            Expression::CallExpression(_)
+                if let Some(kind) = super::operations::web_result(sem, e) =>
+            {
+                Self::WebPromise(bytes(e.span()), kind)
+            }
             Expression::CallExpression(c) if !c.optional => super::operations::typed(sem, e, None)
                 .unwrap_or_else(|| Self::call(sem, c, depth, left)),
             Expression::ConditionalExpression(c) => super::intrinsics::feature(sem, c)
@@ -521,6 +566,15 @@ impl Term {
                     Box::new((sub(&u.argument), Self::Value(UNKNOWN))),
                 )
             }
+            _ => Self::member_term(sem, e, sub),
+        }
+    }
+    fn member_term<'a>(
+        sem: &Semantic<'_>,
+        e: &Expression<'a>,
+        mut sub: impl FnMut(&Expression<'a>) -> Self,
+    ) -> Self {
+        match e.without_parentheses() {
             Expression::ComputedMemberExpression(m) if !m.optional => {
                 if let Some(term) = super::operations::typed(sem, &m.object, Some(&m.expression)) {
                     term
@@ -533,7 +587,10 @@ impl Term {
                 } else if let Some(key) = super::heap::key(&m.expression)
                     && matches!(
                         m.object.without_parentheses(),
-                        Expression::CallExpression(_) | Expression::ObjectExpression(_)
+                        Expression::CallExpression(_)
+                            | Expression::ObjectExpression(_)
+                            | Expression::AwaitExpression(_)
+                            | Expression::StaticMemberExpression(_)
                     )
                 {
                     Self::Projection(Box::new(sub(&m.object)), key)
@@ -572,7 +629,10 @@ impl Term {
                 } else if m.property.name.len() <= 256
                     && matches!(
                         m.object.without_parentheses(),
-                        Expression::CallExpression(_) | Expression::ObjectExpression(_)
+                        Expression::CallExpression(_)
+                            | Expression::ObjectExpression(_)
+                            | Expression::AwaitExpression(_)
+                            | Expression::StaticMemberExpression(_)
                     )
                 {
                     Self::Projection(Box::new(sub(&m.object)), m.property.name.to_string())

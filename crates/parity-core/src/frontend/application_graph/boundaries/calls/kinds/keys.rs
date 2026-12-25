@@ -2,17 +2,6 @@ use super::{Evaluation, Frame, Kind, Range, Term, UNKNOWN};
 
 pub(super) type Names = std::collections::BTreeSet<String>;
 
-impl Term {
-    pub(super) fn indexes(&self) -> bool {
-        match self {
-            Self::Index(..) => true,
-            Self::Method(m) => m.receiver.indexes(),
-            Self::Operator(_, pair) => pair.0.indexes() || pair.1.indexes(),
-            _ => false,
-        }
-    }
-}
-
 impl Evaluation<'_> {
     pub(super) fn names(
         &mut self,
@@ -33,7 +22,14 @@ impl Evaluation<'_> {
         match term {
             Term::Text(name) => Ok(Some(Names::from([name.clone()]))),
             Term::Reference(slot) if frame.params.contains(&Some(*slot)) => {
-                Ok(frame.keys.get(slot).cloned())
+                if let Some(c) = &frame.caller
+                    && let Some(i) = frame.params.iter().position(|p| *p == Some(*slot))
+                    && let Some(arg) = c.args.get(i)
+                {
+                    self.names(c.path, arg, c.parent, depth + 1)
+                } else {
+                    Ok(None)
+                }
             }
             Term::Reference(slot) => {
                 if let Some((span, inner)) = m.defs.constants.get(slot)
