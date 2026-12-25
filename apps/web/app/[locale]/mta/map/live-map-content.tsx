@@ -24,7 +24,7 @@ export function LiveMapContent<Props extends LiveMapContentProps>({
   ...overlayProps
 }: Readonly<Props>): React.JSX.Element {
   const snapshot = use(snapshotPromise);
-  const { map, selection, selectedRoute, busState, ferryState, onSelect } = overlayProps;
+  const { map, selection, selectedRoute, busState, ferryState, isDark, onSelect } = overlayProps;
   useLiveTrainLayer(
     map,
     {
@@ -34,6 +34,7 @@ export function LiveMapContent<Props extends LiveMapContentProps>({
     },
     selectedRoute,
     selection,
+    isDark,
   );
 
   function selectTrain(trainId: string) {

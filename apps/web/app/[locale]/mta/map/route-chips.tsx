@@ -26,7 +26,7 @@ export function RouteChips<Props extends RouteChipsProps>({
   return (
     <fieldset
       aria-label={labels.allLines}
-      className="pointer-events-auto -mx-3 flex scrollbar-none gap-2 overflow-x-auto overscroll-x-contain px-3 py-1.5 sm:mx-0 sm:min-w-0 sm:flex-1 sm:px-1 [&::-webkit-scrollbar]:hidden"
+      className="pointer-events-auto -mx-3 flex scrollbar-none gap-2 overflow-x-auto overscroll-x-contain px-3 py-1.5 sm:-mx-1 sm:px-1 [&::-webkit-scrollbar]:hidden"
     >
       <button
         type="button"

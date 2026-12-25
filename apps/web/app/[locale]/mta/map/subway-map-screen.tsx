@@ -10,11 +10,15 @@ import { LiveMapContent } from "./live-map-content";
 import { MapOverlay } from "./map-overlay";
 import { MapSearchBar } from "./map-search-bar";
 import { RouteChips } from "./route-chips";
+import { SkyOverlay } from "./sky-overlay";
 import { searchablePlaces, stationById, subwayRoutes } from "./subway-map-data";
+import { useCityWeather } from "./use-city-weather";
 import { useLiveBuses } from "./use-live-buses";
 import { useLiveFerries } from "./use-live-ferries";
 import { useLiveRefresh } from "./use-live-refresh";
+import { useMapSky } from "./use-map-sky";
 import { setSourceData, useSubwayMap } from "./use-subway-map";
+import { WeatherPill } from "./weather-pill";
 
 interface SubwayMapScreenProps {
   readonly labels: SubwayMapLabels;
@@ -42,7 +46,10 @@ export function SubwayMapScreen({
   const isRefreshing = useLiveRefresh();
   const [areFerriesShown, setAreFerriesShown] = useState(true);
   const ferryState = useLiveFerries(areFerriesShown);
-  const map = useSubwayMap(container, selectedRoute, ferryState.routes, setSelection);
+  const [isSkyShown, setIsSkyShown] = useState(true);
+  const weather = useCityWeather();
+  const { sky, isDaytime } = useMapSky(weather, isSkyShown);
+  const map = useSubwayMap(container, selectedRoute, ferryState.routes, sky, setSelection);
   const [areBusesShown, setAreBusesShown] = useState(false);
   const busState = useLiveBuses(map, areBusesShown);
   const selectedStation = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
@@ -121,6 +128,7 @@ export function SubwayMapScreen({
     busState,
     ferryState,
     isRefreshing,
+    isDark: sky.scheme === "dark",
     locationState,
     onLocate: locateUser,
     onToggleBuses: toggleBuses,
@@ -136,6 +144,11 @@ export function SubwayMapScreen({
         aria-label={labels.title}
         className="absolute inset-0 [&_canvas]:absolute [&_canvas]:top-0 [&_canvas]:left-0 [&_canvas]:touch-none [&_canvas]:outline-none"
       />
+      <SkyOverlay
+        sky={sky}
+        precipitation={isSkyShown ? (weather?.precipitation ?? null) : null}
+        eastwardWind={weather?.eastwardWind ?? 0}
+      />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-1 px-3 pt-safe-plus-3 sm:flex-row sm:items-start sm:gap-3 sm:px-4">
         <MapSearchBar
           labels={labels}
@@ -146,12 +159,26 @@ export function SubwayMapScreen({
             setSelection(null);
           }}
         />
-        <RouteChips
-          labels={labels}
-          routes={subwayRoutes}
-          selectedRoute={selectedRoute}
-          onSelectRoute={setSelectedRoute}
-        />
+        <div className="flex min-w-0 flex-col gap-1 sm:flex-1 sm:px-1">
+          <RouteChips
+            labels={labels}
+            routes={subwayRoutes}
+            selectedRoute={selectedRoute}
+            onSelectRoute={setSelectedRoute}
+          />
+          {isDaytime === null ? null : (
+            <WeatherPill
+              labels={labels}
+              locale={locale}
+              weather={weather}
+              isDaytime={isDaytime}
+              isShown={isSkyShown}
+              onToggle={function toggleSky() {
+                setIsSkyShown(!isSkyShown);
+              }}
+            />
+          )}
+        </div>
       </div>
       <Suspense
         fallback={

@@ -26,6 +26,31 @@ export interface LiveBus {
   readonly path: string;
 }
 
+export type WeatherKind =
+  | "clear"
+  | "partlyCloudy"
+  | "cloudy"
+  | "fog"
+  | "lightRain"
+  | "rain"
+  | "heavyRain"
+  | "snow"
+  | "thunderstorm";
+
+export interface Precipitation {
+  readonly kind: "rain" | "snow";
+  readonly intensity: number;
+}
+
+export interface CityWeather {
+  readonly kind: WeatherKind;
+  readonly celsius: number;
+  readonly cloudCover: number;
+  readonly visibilityMeters: number;
+  readonly eastwardWind: number;
+  readonly precipitation: Precipitation | null;
+}
+
 export type FerryStop = readonly [name: string, arrivalSeconds: number];
 
 export interface LiveFerry {
@@ -117,6 +142,11 @@ export interface SubwayMapLabels {
   readonly ferryPositions: string;
   readonly scheduledFerryPositions: string;
   readonly ferryGone: string;
+  readonly weather: Readonly<Record<WeatherKind, string>>;
+  readonly daytime: string;
+  readonly nighttime: string;
+  readonly showSky: string;
+  readonly hideSky: string;
   readonly showLocation: string;
   readonly locating: string;
   readonly locationError: string;

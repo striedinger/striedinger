@@ -1,11 +1,12 @@
 import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, Point } from "maplibre-gl";
 
 import maplibrePackage from "maplibre-gl/package.json" with { type: "json" };
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import type { MapSky } from "./map-sky";
 import type { FerryRoute, MapSelection } from "./types";
 
-import { buildingVolumeLayerId, createMapStyle, type MapColorScheme } from "./map-style";
+import { buildingVolumeLayerId, createMapStyle, toLightSpecification } from "./map-style";
 import {
   createFerryRouteFeatures,
   createStationFeatures,
@@ -23,12 +24,6 @@ export function setSourceData<
   DataType extends Parameters<GeoJSONSource["setData"]>[0],
 >(map: Readonly<MapType>, sourceId: string, data: Readonly<DataType>): void {
   void map.getSource<GeoJSONSource>(sourceId)?.setData(data as DataType);
-}
-
-function readColorScheme<QueryType extends MediaQueryList>(
-  query: Readonly<QueryType>,
-): MapColorScheme {
-  return query.matches ? "dark" : "light";
 }
 
 function findSelection<MapType extends MapLibreMap, PointType extends Point>(
@@ -70,6 +65,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
   container: Readonly<ElementType> | null,
   selectedRoute: string | null,
   ferryRoutes: readonly FerryRoute[],
+  sky: MapSky,
   onSelect: (selection: MapSelection | null) => void,
 ): MapLibreMap | null {
   const [map, setMap] = useState<MapLibreMap | null>(null);
@@ -80,18 +76,29 @@ export function useSubwayMap<ElementType extends HTMLElement>(
     applyStaticLayers(target, selectedRoute, ferryRoutes);
   });
 
+  const shownScheme = useRef(sky.scheme);
+  const readInitialStyle = useEffectEvent(function readInitialStyle() {
+    shownScheme.current = sky.scheme;
+    return createMapStyle(sky.scheme, sky.light);
+  });
+  const showSky = useEffectEvent(function showSky<MapType extends MapLibreMap>(
+    target: Readonly<MapType>,
+    { scheme, light }: MapSky,
+  ) {
+    if (shownScheme.current === scheme) {
+      target.setLight(toLightSpecification(light));
+      return;
+    }
+    shownScheme.current = scheme;
+    target.setStyle(createMapStyle(scheme, light));
+    applyStaticLayers(target, selectedRoute, ferryRoutes);
+    showBuildingVolumes(target);
+  });
+
   useEffect(
     function createMap(): () => void {
       let isCancelled = false;
       let createdMap: MapLibreMap | null = null;
-      const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-      function updateColorScheme() {
-        if (!createdMap) return;
-        createdMap.setStyle(createMapStyle(readColorScheme(colorSchemeQuery)));
-        reapplyStaticLayers(createdMap);
-        showBuildingVolumes(createdMap);
-      }
 
       async function initializeMap<TargetType extends HTMLElement>(element: Readonly<TargetType>) {
         const maplibre = await import("maplibre-gl");
@@ -101,7 +108,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
         );
         const instance = new maplibre.Map({
           container: element,
-          style: createMapStyle(readColorScheme(colorSchemeQuery)),
+          style: readInitialStyle(),
           center: newYorkCenter,
           zoom: 11.2,
           minZoom: 8,
@@ -137,13 +144,11 @@ export function useSubwayMap<ElementType extends HTMLElement>(
           lastHoverTime = time;
           instance.getCanvas().style.cursor = findSelection(instance, event.point) ? "pointer" : "";
         });
-        colorSchemeQuery.addEventListener("change", updateColorScheme);
       }
 
       if (container) void initializeMap(container);
       return function removeMap() {
         isCancelled = true;
-        colorSchemeQuery.removeEventListener("change", updateColorScheme);
         createdMap?.remove();
         setMap(null);
       };
@@ -156,6 +161,13 @@ export function useSubwayMap<ElementType extends HTMLElement>(
       if (map) applyStaticLayers(map, selectedRoute, ferryRoutes);
     },
     [map, selectedRoute, ferryRoutes],
+  );
+
+  useEffect(
+    function updateSky() {
+      if (map) showSky(map, sky);
+    },
+    [map, sky],
   );
 
   return map;

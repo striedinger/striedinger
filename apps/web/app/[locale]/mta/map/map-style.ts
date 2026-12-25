@@ -2,6 +2,7 @@ import type {
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
   LayerSpecification,
+  LightSpecification,
   Map as MapLibreMap,
   StyleSpecification,
 } from "maplibre-gl";
@@ -9,6 +10,13 @@ import type {
 export const buildingVolumeLayerId = "building-volume";
 
 export type MapColorScheme = "light" | "dark";
+
+export interface MapLight {
+  readonly anchor: "map" | "viewport";
+  readonly color: string;
+  readonly intensity: number;
+  readonly position: readonly [radius: number, azimuth: number, polar: number];
+}
 
 interface MapPalette {
   readonly land: string;
@@ -238,11 +246,16 @@ export function showTracksUnderground<MapType extends MapLibreMap>(
   map.setPaintProperty("subway-tracks", "line-width", getTrackLineWidth(isUnderground));
 }
 
-export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
+export function toLightSpecification(light: MapLight): LightSpecification {
+  const [radius, azimuth, polar] = light.position;
+  return { ...light, position: [radius, azimuth, polar] };
+}
+
+export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSpecification {
   const palette = palettes[scheme];
   return {
     version: 8,
-    light: { anchor: "viewport", color: "#ffffff", intensity: 0.18, position: [1.3, 210, 35] },
+    light: toLightSpecification(light),
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       basemap: { type: "vector", url: "https://tiles.openfreemap.org/planet" },

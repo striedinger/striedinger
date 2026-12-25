@@ -3,6 +3,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
+import { cn } from "@workspace/ui/lib/utils";
 
 import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
 import type { LiveBusState } from "./use-live-buses";
@@ -27,6 +28,7 @@ interface MapOverlayProps {
   readonly busState: LiveBusState;
   readonly ferryState: LiveFerryState;
   readonly isRefreshing: boolean;
+  readonly isDark: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
   readonly onLocate: () => void;
   readonly onToggleBuses: () => void;
@@ -46,6 +48,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
   busState,
   ferryState,
   isRefreshing,
+  isDark,
   locationState,
   onLocate,
   onToggleBuses,
@@ -110,8 +113,13 @@ export function MapOverlay<Props extends MapOverlayProps>({
         />
       </div>
       {selection === null ? (
-        <Text className="pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 text-ios-secondary-label sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right">
-          © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA · NYC Ferry · NYC DOT
+        <Text
+          className={cn(
+            "pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right",
+            isDark ? "text-white/60" : "text-black/55",
+          )}
+        >
+          © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA · NYC Ferry · NYC DOT · NWS
         </Text>
       ) : (
         <PlacePanel key={`${selection.kind}:${selection.id}`} labels={labels} onClose={closePanel}>

@@ -55,12 +55,14 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
   { trains, buses, ferries }: LiveVehicles,
   selectedRoute: string | null,
   selection: MapSelection | null,
+  isDark: boolean,
 ): void {
   const readProps = useEffectEvent(function readProps() {
     return {
       trains,
       buses,
       ferries,
+      isDark,
       selectedRoute,
       selectedTrainId: selection?.kind === "train" ? selection.id : null,
       selectedBusId: selection?.kind === "bus" ? selection.id : null,
@@ -74,7 +76,6 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       const activeMap = map;
       const simulator = createTrainSimulator(trackGeometry);
       const canvas = createTrainCanvas(activeMap);
-      const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
       let previousTrains: ReadonlyMap<string, SimulatedTrain> = new Map();
       let currentTrains: ReadonlyMap<string, SimulatedTrain> = new Map();
       const busSimulator = createBusSimulator();
@@ -172,7 +173,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           selectedFerryId,
           areTrainsUnderground: readProps().buses.length > 0,
           zoom: activeMap.getZoom(),
-          isDark: colorSchemeQuery.matches,
+          isDark: readProps().isDark,
         });
       }
 
@@ -184,7 +185,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
               return {
                 bounds: readBounds(activeMap, 100),
                 zoom: activeMap.getZoom(),
-                isDark: colorSchemeQuery.matches,
+                isDark: readProps().isDark,
                 areTracksHidden: readProps().buses.length > 0,
               };
             },
