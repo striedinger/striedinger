@@ -3935,7 +3935,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v20");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v22");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -4891,6 +4891,185 @@ fn rest_forwarding_checks_void_children_and_aliases() {
                 "UNSUPPORTED"
             },
             "{c}"
+        );
+    }
+}
+
+#[test]
+fn immutable_rows_require_a_common_own_field_on_every_possible_element() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/rows.ts",
+            "export const rows=[{w:1,id:'x'},{w:2,id:7}];",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {rows} from './rows';
+        export function update(predicate){
+          let a=0,b='',c=0,d=0,e=0,f=0,g=0,h=0;
+          const selected=rows.find(predicate);
+          if(selected)a=selected.w;
+          for(const row of rows)b=row.id;
+          rows.map(row=>{c=row.w;});
+          const sparse=[{w:1},,{w:2}];
+          for(const row of sparse)d=row.w;
+          const local=[[1,2],[3,4]];
+          for(const [i,row] of local.entries()){e=row[0];f=i;}
+          const changed=[{w:0}];
+          changed.push({w:'bad'});
+          for(const row of changed)g=row.w;
+          const ambiguous=[{w:0},{get w(){return 'bad';}}];
+          for(const row of ambiguous)h=row.w;
+          return [a,b,c,d,e,f,g,h];
+        }",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    let statuses = checks(&r, "binding_state")
+        .into_iter()
+        .map(|c| c["status"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        statuses,
+        [
+            "MODEL_CHECKED",
+            "UNSUPPORTED",
+            "MODEL_CHECKED",
+            "UNSUPPORTED",
+            "MODEL_CHECKED",
+            "MODEL_CHECKED",
+            "UNSUPPORTED",
+            "UNSUPPORTED"
+        ]
+    );
+    let plain = run(dir.path(), &DATA_FLAGS[..5], 2);
+    assert_eq!(
+        checks(&plain, "binding_state")
+            .iter()
+            .filter(|c| c["status"] == "MODEL_CHECKED")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn only_normal_returns_from_complete_switches_and_simple_finalizers() {
+    let dir = tree(&[(
+        "app/test.ts",
+        r"
+        function one(x){switch(x){case 1:return 1;default:return 2;}}
+        function two(x){switch(x){case 1:return 1;}}
+        function three(x){try{return 1;}finally{x();}}
+        function four(x){try{return 1;}finally{if(x)return 'bad';}}
+        async function good(){return {value:1};}
+        async function bad(){return {then(resolve){resolve('bad');}};}
+        export async function test(x,...args){
+          let a=0,b=0,c=0,d=0,e={},f={},g=0,h=0;
+          a=one(x);b=two(x);c=three(x);d=four(x);e=await good();f=await bad();g=args.length;
+          for (const [i] of x.entries())h=i;
+          return [a,b,c,d,e,f,g,h];
+        }
+    ",
+    )]);
+    let r = run(dir.path(), &DATA_FLAGS[..3], 2);
+    let states = checks(&r, "binding_state");
+    assert_eq!(states.len(), 8);
+    for (i, state) in states.iter().enumerate() {
+        assert_eq!(
+            state["status"],
+            if i % 2 == 0 {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{state}"
+        );
+    }
+}
+
+#[test]
+fn parameter_domains_are_additive_and_do_not_overwrite_the_base_verdict() {
+    let text = r"
+        function read({value}){return value;}
+        export function save(x:number,row,values,mutable){
+            let a=0,b='',c=0,d=0,e=0,f=0;
+            a=x;
+            b=row.name;
+            for(const n of values)c=n;
+            mutable='bad';d=mutable;
+            e=row.name;
+            f='bad';
+            read(row.payload);
+            return [a,b,c,d,e,f];
+        }
+    ";
+    let dir = tree(&[("app/test.ts", text)]);
+    let base = run(dir.path(), &DATA_FLAGS[..3], 1);
+    let manifest = serde_json::json!({"test.ts":{"sha256":parity_core::sha256(text.as_bytes()),"parameters":{"x":"number","row":"record","row.name":"string","row.payload":"record","values":"array","values[]":"number","mutable":"number"}}});
+    let bytes = manifest.to_string();
+    fs::write(dir.path().join("domains.json"), &bytes).unwrap();
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--standard-collections",
+        "--assume-parameters",
+        "domains.json",
+    ];
+    let r = run(dir.path(), &args, 1);
+    assert_eq!(base["project"], r["project"]);
+    assert_eq!(base["coverage"], r["coverage"]);
+    assert!(base.get("parameter_analysis").is_none());
+    assert_eq!(
+        r["policy"]["parameter_domains"]["sha256"],
+        parity_core::sha256(bytes.as_bytes())
+    );
+    let analysis = &r["parameter_analysis"];
+    assert_eq!(analysis["verified"], 4, "{analysis}");
+    assert_eq!(analysis["violated"], 1);
+    let entries = analysis["modules"]["test.js"].as_array().unwrap();
+    for entry in entries {
+        let check = &entry["check"];
+        let original = &base["project"]["modules"]["test.js"]["checks"]
+            [usize::try_from(entry["index"].as_u64().unwrap()).unwrap()];
+        assert_eq!(original["status"], "UNSUPPORTED");
+        assert_eq!(original["span"], check["span"]);
+        assert!(check.to_string().contains("parameter_domain"));
+    }
+}
+
+#[test]
+fn tuple_and_record_patterns_keep_only_definite_common_columns() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/loop.ts",
+            r"
+        export function update(){
+          let a=0,b='',c=0,d=0;
+          const tuples=[[1,'a'],[2,'b']];
+          for(const [x,y] of tuples){a=x;b=y;}
+          const records=[{n:1},{n:2}];
+          records.forEach(({n})=>{c=n;});
+          const missing=[[1],[]];
+          for(const [value] of missing)d=value;
+          return [a,b,c,d];
+        }",
+        ),
+    ]);
+    let report = run(dir.path(), DATA_FLAGS, 2);
+    let states = checks(&report, "binding_state");
+    assert_eq!(states.len(), 4);
+    for (i, state) in states.iter().enumerate() {
+        assert_eq!(
+            state["status"],
+            if i == 3 {
+                "UNSUPPORTED"
+            } else {
+                "MODEL_CHECKED"
+            },
+            "{state}"
         );
     }
 }

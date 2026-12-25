@@ -14,6 +14,8 @@ enum Role {
     Index,
     Value,
     Iterator,
+    EntryIndex,
+    EntryValue,
 }
 
 #[derive(Clone)]
@@ -23,6 +25,12 @@ pub(super) struct Iteration {
     receiver: Term,
     literal: Option<Kind>,
     binding: Option<u32>,
+}
+
+impl Iteration {
+    pub(super) fn row(&self) -> Option<(Range, u32)> {
+        (!matches!(self.role, Role::Index | Role::EntryIndex)).then_some((self.span, self.binding?))
+    }
 }
 
 impl Definitions {
@@ -48,13 +56,69 @@ impl Definitions {
             .insert(slot, (bytes(id.span), Term::Iterated(Box::new(iteration))));
     }
 
+    fn columns(
+        &mut self,
+        sem: &Semantic<'_>,
+        pattern: &BindingPattern<'_>,
+        array: u32,
+        span: Range,
+    ) {
+        let mut column = |binding: &BindingPattern<'_>, key: String, tuple: bool| {
+            if let BindingPattern::BindingIdentifier(id) = binding
+                && let Some(slot) = stable(sem.scoping(), id)
+            {
+                self.constants.insert(
+                    slot,
+                    (bytes(id.span), Term::Column(span, array, key, tuple)),
+                );
+            }
+        };
+        match pattern {
+            BindingPattern::ArrayPattern(a) => {
+                for (i, item) in a.elements.iter().take(64).enumerate() {
+                    if let Some(item) = item {
+                        column(item, i.to_string(), true);
+                    }
+                }
+            }
+            BindingPattern::ObjectPattern(o) => {
+                for p in o.properties.iter().take(64) {
+                    if let Some(key) = crate::frontend::emitted_jsx::name(&p.key) {
+                        column(&p.value, key.to_owned(), false);
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+
     pub(super) fn iteration(&mut self, sem: &Semantic<'_>, f: &ForOfStatement<'_>) {
         if let ForStatementLeft::VariableDeclaration(v) = &f.left
             && v.kind == VariableDeclarationKind::Const
             && let [d] = v.declarations.as_slice()
-            && let BindingPattern::BindingIdentifier(id) = &d.id
         {
-            self.iterated_binding(sem, id, &f.right, bytes(f.span), Role::Iterator);
+            if let BindingPattern::BindingIdentifier(id) = &d.id {
+                self.iterated_binding(sem, id, &f.right, bytes(f.span), Role::Iterator);
+            } else if let Some(array) = read(sem.scoping(), &f.right) {
+                self.columns(sem, &d.id, array, bytes(f.span));
+            } else if let BindingPattern::ArrayPattern(pattern) = &d.id
+                && let Expression::CallExpression(c) = f.right.without_parentheses()
+                && !c.optional
+                && c.arguments.is_empty()
+                && let Expression::StaticMemberExpression(m) = c.callee.without_parentheses()
+                && !m.optional
+                && m.property.name == "entries"
+            {
+                for (el, role) in pattern
+                    .elements
+                    .iter()
+                    .zip([Role::EntryIndex, Role::EntryValue])
+                {
+                    if let Some(BindingPattern::BindingIdentifier(id)) = el {
+                        self.iterated_binding(sem, id, &m.object, bytes(f.span), role);
+                    }
+                }
+            }
         }
     }
 }
@@ -96,6 +160,12 @@ impl Bindings {
             {
                 self.defs
                     .iterated_binding(sem, id, &m.object, bytes(call.span), role);
+            } else if matches!(role, Role::Value)
+                && param.initializer.is_none()
+                && let Some(array) = read(sem.scoping(), &m.object)
+            {
+                self.defs
+                    .columns(sem, &param.pattern, array, bytes(call.span));
             }
         }
         Some(())
@@ -116,13 +186,17 @@ impl Evaluation<'_> {
         {
             return Ok(UNKNOWN);
         }
-        if matches!(it.role, Role::Index) {
+        if matches!(it.role, Role::Index | Role::EntryIndex) {
             let receiver = self.eval(path, &it.receiver, frame, depth + 1)?;
-            return Ok(if receiver == "array" {
-                "number"
-            } else {
-                UNKNOWN
-            });
+            return Ok(
+                if receiver == "array"
+                    || matches!(it.role, Role::EntryIndex) && receiver == "typed_array"
+                {
+                    "number"
+                } else {
+                    UNKNOWN
+                },
+            );
         }
         if let Some(kind) = it.literal {
             return Ok(kind);
@@ -139,6 +213,14 @@ impl Evaluation<'_> {
                 && let Some((span, kind)) = self.sites.modules[owner].effects.element(id)
                 && self.record(owner, span, "closed_element")?
             {
+                return Ok(kind);
+            }
+        }
+        if let Some(slot) = it.binding
+            && module.defs.parameters.contains_key(&slot)
+        {
+            let kind = self.parameter(path, slot, "[]")?;
+            if kind != UNKNOWN {
                 return Ok(kind);
             }
         }

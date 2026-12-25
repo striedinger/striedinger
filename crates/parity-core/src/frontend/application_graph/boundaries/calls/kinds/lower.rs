@@ -12,10 +12,12 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 pub(super) enum Term {
     Value(Kind),
     FreshArray,
+    FreshRecord,
     Promise(Range),
     Unpack(Range, Box<Self>),
     Reference(u32),
     Read(u32, String),
+    Column(Range, u32, String, bool),
     Initializer(u32),
     Action(u32),
     Incoming(Range),
@@ -446,6 +448,14 @@ impl Term {
         if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
             return Self::FreshArray;
         }
+        if let Expression::ObjectExpression(obj) = e.without_parentheses()
+            && obj.properties.len() <= 64
+            && let Some(fields) = crate::frontend::emitted_jsx::fields(obj)
+            && obj.properties.len() == fields.len()
+            && !fields.contains_key("then")
+        {
+            return Self::FreshRecord;
+        }
         if let Some(kind) = state::known_kind(sem, e) {
             return Self::Value(kind);
         }
@@ -572,23 +582,38 @@ pub(super) fn block(
                     return Some(true);
                 }
             }
-            Statement::TryStatement(t) if t.finalizer.is_none() => {
+            Statement::TryStatement(t) => {
                 let normal = block(sem, &t.block.body, exits, depth + 1, budget)?;
-                let caught = block(
-                    sem,
-                    &t.handler.as_ref()?.body.body,
-                    exits,
-                    depth + 1,
-                    budget,
-                )?;
+                let caught = if let Some(handler) = &t.handler {
+                    block(sem, &handler.body.body, exits, depth + 1, budget)?
+                } else {
+                    true
+                };
+                if let Some(finalizer) = &t.finalizer {
+                    for stmt in &finalizer.body {
+                        *budget = budget.checked_sub(1)?;
+                        if !matches!(
+                            stmt,
+                            Statement::VariableDeclaration(_)
+                                | Statement::ExpressionStatement(_)
+                                | Statement::EmptyStatement(_)
+                        ) {
+                            return None;
+                        }
+                    }
+                }
                 if normal && caught {
                     return Some(true);
                 }
             }
             Statement::SwitchStatement(sw) => {
+                let mut complete = sw.cases.iter().any(|case| case.test.is_none());
                 for case in &sw.cases {
                     *budget = budget.checked_sub(1)?;
-                    block(sem, &case.consequent, exits, depth + 1, budget)?;
+                    complete &= block(sem, &case.consequent, exits, depth + 1, budget)?;
+                }
+                if complete {
+                    return Some(true);
                 }
             }
             Statement::ForStatement(_)
