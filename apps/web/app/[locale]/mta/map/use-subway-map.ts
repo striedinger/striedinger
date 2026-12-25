@@ -3,10 +3,14 @@ import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, Point } from "ma
 import maplibrePackage from "maplibre-gl/package.json" with { type: "json" };
 import { useEffect, useEffectEvent, useState } from "react";
 
-import type { MapSelection } from "./types";
+import type { FerryRoute, MapSelection } from "./types";
 
 import { buildingVolumeLayerId, createMapStyle, type MapColorScheme } from "./map-style";
-import { createStationFeatures, createTrackFeatures } from "./subway-map-data";
+import {
+  createFerryRouteFeatures,
+  createStationFeatures,
+  createTrackFeatures,
+} from "./subway-map-data";
 import { findVehicleAt } from "./vehicle-finder";
 
 const newYorkCenter: [number, number] = [-73.955, 40.728];
@@ -48,7 +52,9 @@ function findSelection<MapType extends MapLibreMap, PointType extends Point>(
 function applyStaticLayers<MapType extends MapLibreMap>(
   target: Readonly<MapType>,
   selectedRoute: string | null,
+  ferryRoutes: readonly FerryRoute[],
 ): void {
+  setSourceData(target, "ferry-routes", createFerryRouteFeatures(ferryRoutes));
   setSourceData(target, "tracks", createTrackFeatures(selectedRoute));
   setSourceData(target, "stations", createStationFeatures(selectedRoute));
 }
@@ -63,6 +69,7 @@ function showBuildingVolumes<MapType extends MapLibreMap>(target: Readonly<MapTy
 export function useSubwayMap<ElementType extends HTMLElement>(
   container: Readonly<ElementType> | null,
   selectedRoute: string | null,
+  ferryRoutes: readonly FerryRoute[],
   onSelect: (selection: MapSelection | null) => void,
 ): MapLibreMap | null {
   const [map, setMap] = useState<MapLibreMap | null>(null);
@@ -70,7 +77,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
   const reapplyStaticLayers = useEffectEvent(function reapplyStaticLayers<
     MapType extends MapLibreMap,
   >(target: Readonly<MapType>) {
-    applyStaticLayers(target, selectedRoute);
+    applyStaticLayers(target, selectedRoute, ferryRoutes);
   });
 
   useEffect(
@@ -146,9 +153,9 @@ export function useSubwayMap<ElementType extends HTMLElement>(
 
   useEffect(
     function updateStaticLayers() {
-      if (map) applyStaticLayers(map, selectedRoute);
+      if (map) applyStaticLayers(map, selectedRoute, ferryRoutes);
     },
-    [map, selectedRoute],
+    [map, selectedRoute, ferryRoutes],
   );
 
   return map;

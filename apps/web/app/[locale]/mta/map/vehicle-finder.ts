@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 import type { BusScale, PlacedBus } from "./bus-placement";
+import type { PlacedFerry } from "./ferry-placement";
 import type { SimulatedTrain } from "./train-simulator";
 import type { MapSelection } from "./types";
 
@@ -105,4 +106,30 @@ export function findNearestBus<MapType extends MapLibreMap>(
   return nearestBusId === null
     ? null
     : { selection: { kind: "bus", id: nearestBusId }, pixels: nearestPixels };
+}
+
+export function findNearestFerry<MapType extends MapLibreMap>(
+  map: Readonly<MapType>,
+  ferries: readonly PlacedFerry[],
+  metersPerPixel: number,
+  point: ScreenPoint,
+): FoundVehicle | null {
+  let nearest: FoundVehicle | null = null;
+  for (const ferry of ferries) {
+    const [bow, stern] = [0.35, -0.35].map(function projectEnd(side) {
+      const reach = ferry.lengthMeters * side;
+      return map.project(
+        toCoordinate([
+          ferry.center[0] + ferry.forward[0] * reach,
+          ferry.center[1] + ferry.forward[1] * reach,
+        ]),
+      );
+    });
+    if (!bow || !stern) continue;
+    const pixels = distanceToSegment(point, bow, stern);
+    const reachPixels = Math.max(smallestReachPixels, ferry.widthMeters / metersPerPixel / 2 + 6);
+    if (pixels >= reachPixels || (nearest && pixels >= nearest.pixels)) continue;
+    nearest = { selection: { kind: "ferry", id: ferry.id }, pixels };
+  }
+  return nearest;
 }

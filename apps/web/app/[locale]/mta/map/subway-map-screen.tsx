@@ -12,6 +12,7 @@ import { MapSearchBar } from "./map-search-bar";
 import { RouteChips } from "./route-chips";
 import { searchablePlaces, stationById, subwayRoutes } from "./subway-map-data";
 import { useLiveBuses } from "./use-live-buses";
+import { useLiveFerries } from "./use-live-ferries";
 import { useLiveRefresh } from "./use-live-refresh";
 import { setSourceData, useSubwayMap } from "./use-subway-map";
 
@@ -39,7 +40,9 @@ export function SubwayMapScreen({
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [locationState, setLocationState] = useState<LocationState>("idle");
   const isRefreshing = useLiveRefresh();
-  const map = useSubwayMap(container, selectedRoute, setSelection);
+  const [areFerriesShown, setAreFerriesShown] = useState(true);
+  const ferryState = useLiveFerries(areFerriesShown);
+  const map = useSubwayMap(container, selectedRoute, ferryState.routes, setSelection);
   const [areBusesShown, setAreBusesShown] = useState(false);
   const busState = useLiveBuses(map, areBusesShown);
   const selectedStation = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
@@ -100,6 +103,11 @@ export function SubwayMapScreen({
       map.easeTo({ zoom: smallestBusZoom + 0.4, duration: 900 });
   }
 
+  function toggleFerries() {
+    setAreFerriesShown(!areFerriesShown);
+    if (areFerriesShown && selection?.kind === "ferry") setSelection(null);
+  }
+
   function setTrainSelection(trainId: string) {
     setSelection({ kind: "train", id: trainId });
   }
@@ -111,10 +119,12 @@ export function SubwayMapScreen({
     selection,
     selectedRoute,
     busState,
+    ferryState,
     isRefreshing,
     locationState,
     onLocate: locateUser,
     onToggleBuses: toggleBuses,
+    onToggleFerries: toggleFerries,
     onSelect: setSelection,
     onFocusStation: focusStation,
   };

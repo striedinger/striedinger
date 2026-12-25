@@ -54,6 +54,16 @@ export const messages = defineMessages({
   "Bus positions come from GPS and can be up to a minute old.":
     "Buspositionen stammen von GPS und können bis zu eine Minute alt sein.",
   "This bus is no longer reporting its position.": "Dieser Bus meldet seine Position nicht mehr.",
+  "Show ferries": "Fähren anzeigen",
+  "Hide ferries": "Fähren ausblenden",
+  "Ferries running": "Fähren unterwegs",
+  "Ferry data is temporarily unavailable.": "Fährdaten sind vorübergehend nicht verfügbar.",
+  Ferry: "Fähre",
+  Scheduled: "Nach Fahrplan",
+  "Ferry positions come from GPS.": "Fährpositionen stammen von GPS.",
+  "The Staten Island Ferry's position is estimated from its timetable.":
+    "Die Position der Staten-Island-Fähre wird anhand des Fahrplans geschätzt.",
+  "This ferry is no longer running.": "Diese Fähre ist nicht mehr unterwegs.",
   "Switch to 3D view": "Zur 3D-Ansicht wechseln",
   "Switch to 2D view": "Zur 2D-Ansicht wechseln",
   "Show your location": "Deinen Standort anzeigen",

@@ -6,6 +6,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { LiveTrainSnapshot, SubwayMapLabels } from "./types";
 import type { LiveBusState } from "./use-live-buses";
+import type { LiveFerryState } from "./use-live-ferries";
 
 import { getDateTimeFormat } from "../../../../lib/intl-cache";
 
@@ -15,6 +16,7 @@ interface LiveStatusProps {
   readonly snapshot: LiveTrainSnapshot | null | undefined;
   readonly visibleTrainCount: number;
   readonly busState: LiveBusState;
+  readonly ferryState: LiveFerryState;
   readonly isRefreshing: boolean;
 }
 
@@ -24,6 +26,7 @@ export function LiveStatus<Props extends LiveStatusProps>({
   snapshot,
   visibleTrainCount,
   busState,
+  ferryState,
   isRefreshing,
 }: Readonly<Props>): React.JSX.Element {
   const message =
@@ -40,6 +43,13 @@ export function LiveStatus<Props extends LiveStatusProps>({
     live: `${labels.busesInView}: ${busState.visibleCount}`,
     error: labels.busesUnavailable,
   }[busState.status];
+
+  const ferryMessage = {
+    off: null,
+    loading: null,
+    live: `${labels.ferriesRunning}: ${ferryState.ferries.length}`,
+    error: labels.ferriesUnavailable,
+  }[ferryState.status];
 
   return (
     <output
@@ -72,6 +82,11 @@ export function LiveStatus<Props extends LiveStatusProps>({
       {busMessage === null ? null : (
         <Text className="text-ios-caption1 text-ios-secondary-label tabular-nums">
           {busMessage}
+        </Text>
+      )}
+      {ferryMessage === null ? null : (
+        <Text className="text-ios-caption1 text-ios-secondary-label tabular-nums">
+          {ferryMessage}
         </Text>
       )}
       {message === null ? null : (

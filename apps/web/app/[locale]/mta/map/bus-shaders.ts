@@ -151,6 +151,8 @@ layout(location = 3) in vec4 a_paint;
 layout(location = 4) in float a_cell;
 uniform mat4 u_matrix;
 uniform float u_lift;
+uniform float u_boatLift;
+uniform float u_rise;
 uniform float u_height;
 uniform float u_viewWidth;
 uniform float u_viewHeight;
@@ -163,8 +165,8 @@ void main() {
   v_cell = floor(a_cell);
   v_half = vec2(fract(a_cell) * u_height * 128.0 / 48.0 * 0.5 + u_height * 0.32, u_height * 0.5);
   v_point = a_corner * (v_half + 3.0);
-  vec4 center = u_matrix * vec4(a_place.xy, u_lift, 1.0);
-  center.xy += v_point * vec2(1.0, -1.0) * 2.0 / vec2(u_viewWidth, u_viewHeight) * center.w;
+  vec4 center = u_matrix * vec4(a_place.xy, u_lift + a_paint.a * u_boatLift, 1.0);
+  center.xy += (v_point * vec2(1.0, -1.0) + vec2(0.0, u_rise)) * 2.0 / vec2(u_viewWidth, u_viewHeight) * center.w;
   gl_Position = center;
 }`;
 

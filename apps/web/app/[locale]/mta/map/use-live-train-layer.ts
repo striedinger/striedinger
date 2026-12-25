@@ -2,10 +2,13 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { useEffect, useEffectEvent } from "react";
 
-import type { LiveBus, LiveTrain, MapSelection } from "./types";
+import type { LiveBus, LiveFerry, LiveTrain, MapSelection } from "./types";
 
 import { getBusScale, placeBus, type PlacedBus } from "./bus-placement";
-import { createBusSimulator, sampleBusPath, type SimulatedBus } from "./bus-simulator";
+import { createBusSimulator, type SimulatedBus } from "./bus-simulator";
+import { placeFerry, type PlacedFerry } from "./ferry-placement";
+import { createFerrySimulator, type SimulatedFerry } from "./ferry-simulator";
+import { sampleLocalPath } from "./local-path";
 import { containsPoint, toLocalPoint, type LocalBounds } from "./local-space";
 import { showTracksUnderground } from "./map-style";
 import { createRailwayLayer, railwayLayerId } from "./railway-layer";
@@ -14,7 +17,12 @@ import { createTrainCanvas } from "./train-canvas";
 import { getTrainScale } from "./train-placement";
 import { samplePath } from "./train-positions";
 import { createTrainSimulator, type SimulatedTrain } from "./train-simulator";
-import { findNearestBus, findNearestTrain, registerVehicleFinder } from "./vehicle-finder";
+import {
+  findNearestBus,
+  findNearestFerry,
+  findNearestTrain,
+  registerVehicleFinder,
+} from "./vehicle-finder";
 
 const stepIntervalMilliseconds = 100;
 const slowestFrameMilliseconds = 250;
@@ -36,10 +44,15 @@ function readBounds<MapType extends MapLibreMap>(
   };
 }
 
+interface LiveVehicles {
+  readonly trains: readonly LiveTrain[];
+  readonly buses: readonly LiveBus[];
+  readonly ferries: readonly LiveFerry[];
+}
+
 export function useLiveTrainLayer<MapType extends MapLibreMap>(
   map: Readonly<MapType> | null,
-  trains: readonly LiveTrain[],
-  buses: readonly LiveBus[],
+  { trains, buses, ferries }: LiveVehicles,
   selectedRoute: string | null,
   selection: MapSelection | null,
 ): void {
@@ -47,9 +60,11 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
     return {
       trains,
       buses,
+      ferries,
       selectedRoute,
       selectedTrainId: selection?.kind === "train" ? selection.id : null,
       selectedBusId: selection?.kind === "bus" ? selection.id : null,
+      selectedFerryId: selection?.kind === "ferry" ? selection.id : null,
     };
   });
 
@@ -65,6 +80,9 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
       const busSimulator = createBusSimulator();
       let previousBuses: ReadonlyMap<string, SimulatedBus> = new Map();
       let currentBuses: ReadonlyMap<string, SimulatedBus> = new Map();
+      const ferrySimulator = createFerrySimulator();
+      let previousFerries: ReadonlyMap<string, SimulatedFerry> = new Map();
+      let currentFerries: ReadonlyMap<string, SimulatedFerry> = new Map();
       let matrix: Readonly<Float32Array> | null = null;
       let frameId = 0;
       let lastStepTime = Number.NEGATIVE_INFINITY;
@@ -102,12 +120,27 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           const previous = previousBuses.get(busId);
           const start = previous?.path === bus.path ? previous.distance : bus.distance;
           const distance = start + (bus.distance - start) * progress;
-          if (containsPoint(bounds, sampleBusPath(bus.path, distance)))
+          if (containsPoint(bounds, sampleLocalPath(bus.path, distance)))
             visibleBuses.push(placeBus(bus, distance, scale));
         }
         return visibleBuses.toSorted(function paintNorthFirst(first, second) {
           return first.center[1] - second.center[1];
         });
+      }
+
+      function collectVisibleFerries(time: number): PlacedFerry[] {
+        if (currentFerries.size === 0) return [];
+        const progress = Math.min(1, (time - lastStepTime) / stepIntervalMilliseconds);
+        const zoom = activeMap.getZoom();
+        const { metersPerPixel } = getTrainScale(zoom);
+        const bounds = readBounds(activeMap, 200 + 100 * metersPerPixel);
+        const visibleFerries: PlacedFerry[] = [];
+        for (const [ferryId, ferry] of currentFerries) {
+          const previous = previousFerries.get(ferryId);
+          const placed = placeFerry(ferry, previous, progress, zoom, metersPerPixel);
+          if (containsPoint(bounds, placed.center)) visibleFerries.push(placed);
+        }
+        return visibleFerries;
       }
 
       function stepSimulation(time: number) {
@@ -116,6 +149,8 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         currentTrains = simulator.step(readProps().trains, Date.now() / 1_000);
         previousBuses = currentBuses;
         currentBuses = busSimulator.step(readProps().buses, Date.now() / 1_000);
+        previousFerries = currentFerries;
+        currentFerries = ferrySimulator.step(readProps().ferries, Date.now() / 1_000);
         lastStepTime = time;
       }
 
@@ -124,7 +159,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         const time = performance.now();
         lastPaintTime = time;
         const scale = getTrainScale(activeMap.getZoom());
-        const { selectedTrainId, selectedBusId } = readProps();
+        const { selectedTrainId, selectedBusId, selectedFerryId } = readProps();
         canvas.paint({
           trains: collectVisibleTrains(time),
           matrix,
@@ -133,7 +168,10 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           buses: collectVisibleBuses(time),
           busScale: getBusScale(activeMap.getZoom(), scale.metersPerPixel),
           selectedBusId,
+          ferries: collectVisibleFerries(time),
+          selectedFerryId,
           areTrainsUnderground: readProps().buses.length > 0,
+          zoom: activeMap.getZoom(),
           isDark: colorSchemeQuery.matches,
         });
       }
@@ -187,8 +225,16 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
           getBusScale(activeMap.getZoom(), scale.metersPerPixel),
           point,
         );
-        if (!train || !bus) return train?.selection ?? bus?.selection ?? null;
-        return bus.pixels < train.pixels ? bus.selection : train.selection;
+        const ferry = findNearestFerry(
+          activeMap,
+          collectVisibleFerries(time),
+          scale.metersPerPixel,
+          point,
+        );
+        let nearest = train;
+        for (const vehicle of [bus, ferry])
+          if (vehicle && (!nearest || vehicle.pixels < nearest.pixels)) nearest = vehicle;
+        return nearest?.selection ?? null;
       });
       frameId = requestAnimationFrame(renderFrame);
       return function stopAnimating() {

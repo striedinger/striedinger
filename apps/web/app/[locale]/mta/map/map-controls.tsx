@@ -4,33 +4,36 @@ import type * as React from "react";
 
 import { BusIcon } from "@workspace/icons/bus-icon";
 import { CrosshairIcon } from "@workspace/icons/crosshair-icon";
+import { FerryIcon } from "@workspace/icons/ferry-icon";
 import { MinusIcon } from "@workspace/icons/minus-icon";
 import { PlusIcon } from "@workspace/icons/plus-icon";
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { SubwayMapLabels } from "./types";
 
+import { controlButtonClassName, LayerToggle } from "./layer-toggle";
 import { useMapTilt } from "./use-map-tilt";
 
 interface MapControlsProps {
   readonly labels: SubwayMapLabels;
   readonly map: MapLibreMap | null;
   readonly areBusesShown: boolean;
+  readonly areFerriesShown: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
   readonly onLocate: () => void;
   readonly onToggleBuses: () => void;
+  readonly onToggleFerries: () => void;
 }
-
-const controlButtonClassName =
-  "flex items-center justify-center text-ios-secondary-label outline-none hover:bg-ios-tertiary-fill hover:text-ios-label focus-visible:ring-2 focus-visible:ring-ios-tint/50 focus-visible:ring-inset disabled:opacity-40 [&_svg]:size-5";
 
 export function MapControls<Props extends MapControlsProps>({
   labels,
   map,
   areBusesShown,
+  areFerriesShown,
   locationState,
   onLocate,
   onToggleBuses,
+  onToggleFerries,
 }: Readonly<Props>): React.JSX.Element {
   const isTilted = useMapTilt(map);
 
@@ -44,21 +47,22 @@ export function MapControls<Props extends MapControlsProps>({
 
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-2.5">
-      <button
-        type="button"
-        aria-label={areBusesShown ? labels.hideBuses : labels.showBuses}
-        aria-pressed={areBusesShown}
-        disabled={!map}
-        className={cn(
-          controlButtonClassName,
-          "size-12 rounded-full bg-ios-grouped-cell shadow-ios-raised hover:bg-ios-grouped-cell sm:size-10 sm:rounded-ios-sm [&_svg]:size-5.5",
-          areBusesShown &&
-            "bg-ios-tint text-white hover:bg-ios-tint hover:text-white dark:text-black dark:hover:text-black",
-        )}
-        onClick={onToggleBuses}
+      <LayerToggle
+        label={areBusesShown ? labels.hideBuses : labels.showBuses}
+        isShown={areBusesShown}
+        isDisabled={!map}
+        onToggle={onToggleBuses}
       >
         <BusIcon />
-      </button>
+      </LayerToggle>
+      <LayerToggle
+        label={areFerriesShown ? labels.hideFerries : labels.showFerries}
+        isShown={areFerriesShown}
+        isDisabled={!map}
+        onToggle={onToggleFerries}
+      >
+        <FerryIcon />
+      </LayerToggle>
       <button
         type="button"
         aria-label={isTilted ? labels.view2d : labels.view3d}

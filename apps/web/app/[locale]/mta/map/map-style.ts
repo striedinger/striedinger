@@ -247,6 +247,7 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
     sources: {
       basemap: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
       tracks: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      "ferry-routes": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       stations: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "user-location": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
@@ -349,6 +350,22 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
         },
       },
       {
+        id: "ferry-routes",
+        type: "line",
+        source: "ferry-routes",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-opacity": 0.6,
+          "line-width": zoomRamp([
+            [9, 1],
+            [13, 1.8],
+            [17, 3],
+          ]),
+          "line-dasharray": [3, 2.5],
+        },
+      },
+      {
         id: "subway-tracks-casing",
         type: "line",
         source: "tracks",
@@ -407,6 +424,7 @@ export function createMapStyle(scheme: MapColorScheme): StyleSpecification {
         source: "basemap",
         "source-layer": "transportation_name",
         minzoom: 13,
+        filter: ["!=", ["get", "class"], "ferry"],
         layout: {
           "symbol-placement": "line",
           "text-field": localizedName,

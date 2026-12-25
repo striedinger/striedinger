@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { parseGtfsTable, type GtfsRow } from "../lib/mta/gtfs.ts";
 import { encodePolyline } from "../lib/mta/polyline.ts";
 
 type Point = readonly [number, number];
@@ -31,31 +32,8 @@ const simplifyMeters = 2.5;
 const sharedStreetMeters = 30;
 const uniqueStretchMeters = 120;
 
-function parseLine(line: string): string[] {
-  const cells: string[] = [];
-  let cell = "";
-  let isQuoted = false;
-  for (const character of line.trim()) {
-    if (character === '"') isQuoted = !isQuoted;
-    else if (character === "," && !isQuoted) {
-      cells.push(cell);
-      cell = "";
-    } else cell += character;
-  }
-  return [...cells, cell];
-}
-
-function readRows(path: string): Array<Readonly<Record<string, string>>> {
-  const [header = "", ...lines] = readFileSync(path, "utf8").trim().split("\n");
-  const names = parseLine(header);
-  return lines.map(function toRecord(line) {
-    const cells = parseLine(line);
-    return Object.fromEntries(
-      names.map(function toEntry(name, index) {
-        return [name, cells[index]?.trim() ?? ""] as const;
-      }),
-    );
-  });
+function readRows(path: string): GtfsRow[] {
+  return parseGtfsTable(readFileSync(path, "utf8"));
 }
 
 function formatName(name: string): string {

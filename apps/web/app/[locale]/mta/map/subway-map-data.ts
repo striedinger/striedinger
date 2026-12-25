@@ -1,5 +1,6 @@
 import type { TrackGeometry } from "./train-positions";
 import type {
+  FerryRoute,
   LineGeometry,
   MapFeatureCollection,
   MapStation,
@@ -7,6 +8,7 @@ import type {
   TrackSegment,
 } from "./types";
 
+import { decodePolyline } from "../../../../lib/mta/polyline";
 import stationRecords from "../data/stations.json";
 import complexRecords from "../data/subway-complexes.json";
 import segmentRecords from "../data/subway-segments.json";
@@ -156,6 +158,26 @@ export function createTrackFeatures(
           },
         };
       });
+    }),
+  };
+}
+
+export function createFerryRouteFeatures(
+  routes: readonly FerryRoute[],
+): MapFeatureCollection<LineGeometry, { color: string }> {
+  return {
+    type: "FeatureCollection",
+    features: routes.map(function toFeature(route) {
+      return {
+        type: "Feature" as const,
+        geometry: {
+          type: "LineString" as const,
+          coordinates: decodePolyline(route.path).map(function copyPoint(point) {
+            return [point[0], point[1]] as [number, number];
+          }),
+        },
+        properties: { color: route.color },
+      };
     }),
   };
 }

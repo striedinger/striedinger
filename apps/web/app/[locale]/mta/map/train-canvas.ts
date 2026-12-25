@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 import type { BusScale, PlacedBus } from "./bus-placement";
+import type { PlacedFerry } from "./ferry-placement";
 import type { LocalPoint } from "./local-space";
 import type { SimulatedTrain } from "./train-simulator";
 
@@ -12,6 +13,13 @@ import {
   busLabelVertexShader,
   busVertexShader,
 } from "./bus-shaders";
+import { createFerryMesh } from "./ferry-mesh";
+import {
+  ferryFragmentShader,
+  ferryVertexShader,
+  wakeFragmentShader,
+  wakeVertexShader,
+} from "./ferry-shaders";
 import { carVertexSize, createCarMesh } from "./railway-meshes";
 import {
   bulletFragmentShader,
@@ -42,7 +50,10 @@ export interface TrainFrame {
   readonly buses: readonly PlacedBus[];
   readonly busScale: BusScale;
   readonly selectedBusId: string | null;
+  readonly ferries: readonly PlacedFerry[];
+  readonly selectedFerryId: string | null;
   readonly areTrainsUnderground: boolean;
+  readonly zoom: number;
   readonly isDark: boolean;
 }
 
@@ -51,6 +62,8 @@ const cornerCount = cornerVertices.length / 2;
 const instanceSize = 9;
 const highestPixelRatio = 2;
 const undergroundOpacity = 0.42;
+const ferryLabelPixels = 15;
+const ferryLabelRisePixels = 19;
 const firstCarFlag = 1;
 const lastCarFlag = 2;
 const selectedFlag = 4;
@@ -85,6 +98,7 @@ function uploadLabels<
 
 function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly<ContextType>) {
   const carMesh = createCarMesh();
+  const ferryMesh = createFerryMesh();
   const instances = gl.createBuffer();
 
   function createInstancedArray<MeshType extends NumericBuffer>(
@@ -102,6 +116,7 @@ function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly
 
   const cornerArray = createInstancedArray(cornerVertices, [2]);
   const carArray = createInstancedArray(carMesh, [4, 3]);
+  const ferryArray = createInstancedArray(ferryMesh, [4, 3]);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const busLabels = createBusLabelAtlas();
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -109,6 +124,10 @@ function createRenderer<ContextType extends WebGL2RenderingContext>(gl: Readonly
   return {
     cornerArray,
     carArray,
+    ferryArray,
+    ferryVertexCount: ferryMesh.length / carVertexSize,
+    wake: createShaderProgram(gl, wakeVertexShader, wakeFragmentShader),
+    ferry: createShaderProgram(gl, ferryVertexShader, ferryFragmentShader),
     busLabels,
     busTexture: createLabelTexture(gl, busLabels.canvas),
     routeTexture: createLabelTexture(gl, createRouteAtlas()),
@@ -347,10 +366,78 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
     gl.drawArraysInstanced(gl.TRIANGLES, 0, renderer.carVertexCount, count);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
+    paintLabels(
+      matrix,
+      {
+        u_lift: busScale.widthMeters * 2.1,
+        u_boatLift: 0,
+        u_rise: 0,
+        u_height: Math.max(13, busScale.width * 0.85) * ratio,
+      },
+      count,
+    );
+  }
+
+  function paintFerries(
+    { ferries, matrix, zoom, selectedFerryId, isDark }: TrainFrame,
+    ratio: number,
+  ) {
+    if (!gl || !renderer || ferries.length === 0) return;
+    for (const ferry of ferries)
+      pushInstance(
+        ferry.center,
+        [ferry.forward[0] * ferry.widthMeters, ferry.forward[1] * ferry.widthMeters],
+        ferry.color,
+        (ferry.kind === "staten-island" ? firstCarFlag : 0) +
+          (ferry.id === selectedFerryId ? selectedFlag : 0),
+        ferry.speed,
+      );
+    let count = uploadInstances();
+    const shared = { u_dark: Number(isDark), u_detail: smoothStep(12.5, 14.5, zoom) };
+    renderer.wake.bind(matrix, shared);
+    gl.bindVertexArray(renderer.cornerArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, cornerCount, count);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    renderer.ferry.bind(matrix, shared);
+    gl.bindVertexArray(renderer.ferryArray);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, renderer.ferryVertexCount, count);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    for (const ferry of ferries)
+      if (ferry.hasLabel)
+        pushInstance(
+          ferry.center,
+          ferry.forward,
+          ferry.color,
+          ferry.widthMeters,
+          renderer.busLabels.readCell(ferry.route),
+        );
+    count = uploadInstances();
+    gl.bindTexture(gl.TEXTURE_2D, renderer.busTexture);
+    if (renderer.busLabels.takeChange()) uploadLabels(gl, renderer.busLabels.canvas);
+    paintLabels(
+      matrix,
+      {
+        u_lift: 0,
+        u_boatLift: 1.1,
+        u_rise: ferryLabelRisePixels * ratio,
+        u_height: ferryLabelPixels * ratio,
+      },
+      count,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, renderer.routeTexture);
+  }
+
+  function paintLabels(
+    matrix: Readonly<Float32Array>,
+    placement: Readonly<Record<"u_lift" | "u_boatLift" | "u_rise" | "u_height", number>>,
+    count: number,
+  ) {
+    if (!gl || !renderer) return;
     gl.clear(gl.DEPTH_BUFFER_BIT);
     renderer.busLabel.bind(matrix, {
-      u_lift: busScale.widthMeters * 2.1,
-      u_height: Math.max(13, busScale.width * 0.85) * ratio,
+      ...placement,
       u_viewWidth: canvas.width,
       u_viewHeight: canvas.height,
     });
@@ -367,9 +454,14 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.BLEND);
       gl.bindTexture(gl.TEXTURE_2D, renderer.routeTexture);
+      const areTrainsFaded = frame.areTrainsUnderground && frame.trains.length > 0;
+      if (!areTrainsFaded) paintFerries(frame, pixelRatio);
       if (frame.scale.isDetailed) paintCars(frame);
       else paintDashes(frame);
-      if (frame.areTrainsUnderground && frame.trains.length > 0) fadeTrains(frame.matrix);
+      if (areTrainsFaded) {
+        fadeTrains(frame.matrix);
+        paintFerries(frame, pixelRatio);
+      }
       if (frame.scale.isDetailed) paintBullets(frame, pixelRatio);
       paintBuses(frame, pixelRatio);
     },

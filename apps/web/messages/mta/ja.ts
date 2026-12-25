@@ -54,6 +54,16 @@ export const messages = defineMessages({
   "Bus positions come from GPS and can be up to a minute old.":
     "バスの位置はGPSに基づき、最大1分ほど遅れることがあります。",
   "This bus is no longer reporting its position.": "このバスは現在位置を送信していません。",
+  "Show ferries": "フェリーを表示",
+  "Hide ferries": "フェリーを非表示",
+  "Ferries running": "運航中のフェリー",
+  "Ferry data is temporarily unavailable.": "フェリー情報は一時的に利用できません。",
+  Ferry: "フェリー",
+  Scheduled: "時刻表に基づく",
+  "Ferry positions come from GPS.": "フェリーの位置はGPSに基づいています。",
+  "The Staten Island Ferry's position is estimated from its timetable.":
+    "スタテンアイランド・フェリーの位置は時刻表から推定しています。",
+  "This ferry is no longer running.": "このフェリーは運航を終了しました。",
   "Switch to 3D view": "3D表示に切り替え",
   "Switch to 2D view": "2D表示に切り替え",
   "Show your location": "現在地を表示",

@@ -54,6 +54,16 @@ export const messages = defineMessages({
   "Bus positions come from GPS and can be up to a minute old.":
     "公交车位置来自 GPS，可能有最多一分钟的延迟。",
   "This bus is no longer reporting its position.": "该公交车已停止报告位置。",
+  "Show ferries": "显示渡轮",
+  "Hide ferries": "隐藏渡轮",
+  "Ferries running": "运行中的渡轮",
+  "Ferry data is temporarily unavailable.": "渡轮数据暂时不可用。",
+  Ferry: "渡轮",
+  Scheduled: "按时刻表",
+  "Ferry positions come from GPS.": "渡轮位置来自 GPS。",
+  "The Staten Island Ferry's position is estimated from its timetable.":
+    "史泰登岛渡轮的位置根据时刻表估算。",
+  "This ferry is no longer running.": "该渡轮已停止运行。",
   "Switch to 3D view": "切换到 3D 视图",
   "Switch to 2D view": "切换到 2D 视图",
   "Show your location": "显示你的位置",

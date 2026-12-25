@@ -1,7 +1,7 @@
 import type { SimulatedBus } from "./bus-simulator";
 import type { LocalPoint } from "./local-space";
 
-import { sampleBusPath } from "./bus-simulator";
+import { sampleLocalPath } from "./local-path";
 import { interpolateZoom } from "./train-placement";
 
 export interface BusScale {
@@ -53,9 +53,9 @@ export function getBusScale(zoom: number, metersPerPixel: number): BusScale {
 export function placeBus(simulated: SimulatedBus, distance: number, scale: BusScale): PlacedBus {
   const { bus, path } = simulated;
   const reach = Math.max(turnReachMeters, scale.widthMeters * 0.8);
-  const front = sampleBusPath(path, distance + reach);
-  const back = sampleBusPath(path, Math.min(distance, path.length) - reach);
-  const middle = sampleBusPath(path, distance);
+  const front = sampleLocalPath(path, distance + reach);
+  const back = sampleLocalPath(path, Math.min(distance, path.length) - reach);
+  const middle = sampleLocalPath(path, distance);
   const deltaX = front[0] - back[0];
   const deltaY = front[1] - back[1];
   const length = Math.hypot(deltaX, deltaY) || 1;

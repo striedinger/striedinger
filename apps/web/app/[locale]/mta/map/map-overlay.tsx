@@ -6,8 +6,10 @@ import { Text } from "@workspace/ui/components/text";
 
 import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
 import type { LiveBusState } from "./use-live-buses";
+import type { LiveFerryState } from "./use-live-ferries";
 
 import { BusDetails } from "./bus-details";
+import { FerryDetails } from "./ferry-details";
 import { LiveStatus } from "./live-status";
 import { MapControls } from "./map-controls";
 import { PlacePanel } from "./place-panel";
@@ -23,10 +25,12 @@ interface MapOverlayProps {
   readonly selection: MapSelection | null;
   readonly selectedRoute: string | null;
   readonly busState: LiveBusState;
+  readonly ferryState: LiveFerryState;
   readonly isRefreshing: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
   readonly onLocate: () => void;
   readonly onToggleBuses: () => void;
+  readonly onToggleFerries: () => void;
   readonly onSelect: (selection: MapSelection | null) => void;
   readonly onFocusStation: (stationId: string) => void;
   readonly onSelectTrain: (trainId: string) => void;
@@ -40,10 +44,12 @@ export function MapOverlay<Props extends MapOverlayProps>({
   selection,
   selectedRoute,
   busState,
+  ferryState,
   isRefreshing,
   locationState,
   onLocate,
   onToggleBuses,
+  onToggleFerries,
   onSelect,
   onFocusStation,
   onSelectTrain,
@@ -58,6 +64,12 @@ export function MapOverlay<Props extends MapOverlayProps>({
   const bus =
     selection?.kind === "bus"
       ? busState.buses.find(function isSelectedBus(candidate) {
+          return candidate.id === selection.id;
+        })
+      : undefined;
+  const ferry =
+    selection?.kind === "ferry"
+      ? ferryState.ferries.find(function isSelectedFerry(candidate) {
           return candidate.id === selection.id;
         })
       : undefined;
@@ -81,6 +93,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
               snapshot={snapshot}
               visibleTrainCount={visibleTrainCount}
               busState={busState}
+              ferryState={ferryState}
               isRefreshing={isRefreshing}
             />
           ) : null}
@@ -89,14 +102,16 @@ export function MapOverlay<Props extends MapOverlayProps>({
           labels={labels}
           map={map}
           areBusesShown={busState.status !== "off"}
+          areFerriesShown={ferryState.status !== "off"}
           locationState={locationState}
           onLocate={onLocate}
           onToggleBuses={onToggleBuses}
+          onToggleFerries={onToggleFerries}
         />
       </div>
       {selection === null ? (
         <Text className="pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 text-ios-secondary-label sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right">
-          © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA
+          © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA · NYC Ferry · NYC DOT
         </Text>
       ) : (
         <PlacePanel key={`${selection.kind}:${selection.id}`} labels={labels} onClose={closePanel}>
@@ -120,6 +135,12 @@ export function MapOverlay<Props extends MapOverlayProps>({
             />
           ) : null}
           {bus ? <BusDetails labels={labels} bus={bus} /> : null}
+          {ferry ? <FerryDetails labels={labels} locale={locale} ferry={ferry} /> : null}
+          {selection.kind === "ferry" && !ferry ? (
+            <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
+              {labels.ferryGone}
+            </Text>
+          ) : null}
           {selection.kind === "bus" && !bus ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
               {labels.busGone}

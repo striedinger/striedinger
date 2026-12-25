@@ -26,6 +26,28 @@ export interface LiveBus {
   readonly path: string;
 }
 
+export type FerryStop = readonly [name: string, arrivalSeconds: number];
+
+export interface LiveFerry {
+  readonly id: string;
+  readonly kind: "nyc" | "staten-island";
+  readonly route: string;
+  readonly name: string;
+  readonly color: string;
+  readonly destination: string;
+  readonly longitude: number;
+  readonly latitude: number;
+  readonly heading: number;
+  readonly speed: number;
+  readonly updatedAt: number;
+  readonly stops: readonly FerryStop[];
+}
+
+export interface FerryRoute {
+  readonly color: string;
+  readonly path: string;
+}
+
 export interface MapStation {
   readonly id: string;
   readonly name: string;
@@ -62,7 +84,8 @@ export interface LineGeometry {
 export type MapSelection =
   | { readonly kind: "station"; readonly id: string }
   | { readonly kind: "train"; readonly id: string }
-  | { readonly kind: "bus"; readonly id: string };
+  | { readonly kind: "bus"; readonly id: string }
+  | { readonly kind: "ferry"; readonly id: string };
 
 export interface SubwayMapLabels {
   readonly title: string;
@@ -85,6 +108,15 @@ export interface SubwayMapLabels {
   readonly nextStop: string;
   readonly busPositions: string;
   readonly busGone: string;
+  readonly showFerries: string;
+  readonly hideFerries: string;
+  readonly ferriesRunning: string;
+  readonly ferriesUnavailable: string;
+  readonly ferry: string;
+  readonly scheduled: string;
+  readonly ferryPositions: string;
+  readonly scheduledFerryPositions: string;
+  readonly ferryGone: string;
   readonly showLocation: string;
   readonly locating: string;
   readonly locationError: string;
