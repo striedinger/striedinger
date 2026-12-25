@@ -184,6 +184,10 @@ fn assess(
         .iter()
         .flat_map(|map| map.keys().cloned())
         .collect::<std::collections::BTreeSet<_>>();
+    let data_allowed = report["policy"]["require_initialization"] == true
+        && request.specs.is_none()
+        && request.baseline.is_none()
+        && !request.finite;
     let start = Instant::now();
     let mut files = vec![];
     for (key, file) in &tree.files {
@@ -205,6 +209,15 @@ fn assess(
             let functions = if let Some(js) = emitted {
                 if let Some(output) = js.files.get(key) {
                     row["emitted"] = json!({"path":key,"sha256":output.digest});
+                    if data_allowed && let Some(values) = app.only_initialized_data(key) {
+                        let entries = values
+                            .iter()
+                            .map(|(name, &slot)| Request::data_entry(name, slot))
+                            .collect();
+                        Request::finish_exports(entries, &mut row);
+                        files.push(row);
+                        continue;
+                    }
                     app.contract_exports(key)
                 } else {
                     Err("no executable compiler output".into())
@@ -219,7 +232,12 @@ fn assess(
                             unused.remove(&format!("{prefix}_{name}"));
                         }
                     }
-                    request.assess_exports(&functions, &mut row);
+                    let data = if data_allowed {
+                        app.initialized_data(key)
+                    } else {
+                        None
+                    };
+                    request.assess_exports(&functions, &mut row, data);
                 }
                 Err(e) => row["diagnostic"] = json!(e),
             }
@@ -230,10 +248,10 @@ fn assess(
         return Err("no source files in worktree".into());
     }
     let count = |status: &str| files.iter().filter(|r| r["status"] == status).count();
-    let verified = count("SOLVER_VERIFIED");
+    let verified = count("SOLVER_VERIFIED") + count("MODEL_CHECKED");
     let violated = count("VIOLATED");
     report["coverage"] = json!({"unit":"files","total":files.len(),"verified":verified,"violated":violated,"unresolved":files.len()-verified-violated});
-    report["status"] = json!(aggregate(&files, "SOLVER_VERIFIED"));
+    report["status"] = json!(super::export_status(&files));
     report["files"] = Json::Array(files);
     if !unused.is_empty() {
         report["unused_specifications"] = json!(unused);

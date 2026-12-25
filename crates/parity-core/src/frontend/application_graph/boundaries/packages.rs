@@ -4,6 +4,8 @@ use std::path::Path;
 
 #[derive(Serialize)]
 struct Package {
+    #[serde(skip)]
+    react_peer: bool,
     name: String,
     dependencies: BTreeSet<String>,
     exports: BTreeMap<String, String>,
@@ -61,6 +63,17 @@ impl Package {
             }
         }
         Ok(Self {
+            react_peer: !root
+                && matches!(
+                    value["peerDependencies"]["react"].as_str(),
+                    Some("19.3.1" | "^19.3.1" | "^19.0.0")
+                )
+                && value["dependencies"].get("react").is_none()
+                && value["optionalDependencies"].get("react").is_none()
+                && value["peerDependenciesMeta"].get("react").is_none()
+                && value["devDependencies"]
+                    .get("react")
+                    .is_none_or(|v| matches!(v.as_str(), Some("19.3.1" | "^19.3.1"))),
             name,
             dependencies,
             exports,
@@ -113,6 +126,12 @@ impl Packages {
             packages.insert(dir.clone(), package);
         }
         Ok(Self(packages))
+    }
+
+    pub fn react_peer(&self, path: &str) -> bool {
+        self.owner(path)
+            .and_then(|dir| self.0.get(dir))
+            .is_some_and(|p| p.react_peer)
     }
 
     pub fn owner<'a>(&self, path: &'a str) -> Option<&'a str> {

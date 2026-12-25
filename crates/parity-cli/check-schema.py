@@ -326,6 +326,71 @@ combined_schema = json.loads((directory / "application-contracts.schema.json").r
 Draft202012Validator.check_schema(combined_schema)
 combined = Draft202012Validator(combined_schema)
 with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    eager = [
+        ('new Map("x:1,y:2".split(",").map(function pair(s){const [k="",v=""]=s.split(":");return [k,v]}))', True),
+        ('new Set(["a", ...["b","c"].slice(1)])', True),
+        ('new Float32Array([NaN, Infinity, -0]).fill(1)', True),
+        ('new TextDecoder("utf-8", {fatal:true})', True),
+        ('Object.fromEntries([["a","b"]].map(function swap([a,b]){return [b,a]}))', True),
+        ('Math.cos(Math.PI * 2)', True),
+        ('new Map([1].map(function bad(x){return x}))', False),
+        ('[1].map(function fail(x){throw x})', False),
+        ('new TextDecoder("invalid")', False),
+        ('new Uint8Array([1n])', False),
+        ('Math.sin({valueOf(){throw 1}})', False),
+        ('Object.fromEntries([[{toString(){throw 1}},0]])', False),
+    ]
+    for i, (expression, _) in enumerate(eager):
+        (root / f"case{i}.js").write_text(f"export const result={expression};")
+    run = subprocess.run([cli, "verify", "--root", root, "--application", "--standard-globals",
+                          "--standard-collections", "--browser-globals", "--framework-startup",
+                          "--require-initialization"], capture_output=True, timeout=90)
+    report = json.loads(run.stdout)
+    combined.validate(report)
+    if run.returncode != 2:
+        raise RuntimeError("eager evaluation must reject unmodeled calls")
+    program = ["'use strict';const observed=[];"]
+    for i, (expression, normal) in enumerate(eager):
+        module = report["project"]["modules"][f"case{i}.js"]
+        if (module["initialization"]["closure"] == "MODEL_CHECKED") != normal:
+            raise RuntimeError((expression, module))
+        program.append(f"try{{void ({expression});observed.push(true)}}catch{{observed.push(false)}}")
+    program.append("console.log(JSON.stringify(observed))")
+    for engine in ("node", "bun"):
+        oracle = subprocess.run([engine, "-e", "\n".join(program)], capture_output=True, check=True, timeout=15)
+        if json.loads(oracle.stdout) != [normal for _, normal in eager]:
+            raise RuntimeError(("unexpected eager evaluation", engine, oracle.stdout))
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "package.json").write_text('{"dependencies":{"react":"19.3.1"}}')
+    (root / "keys.ts").write_text('"use client"; export const keys=["a","b"];export function invert(x){return !x}')
+    out = subprocess.run([cli, "verify", "--root", root, "--application", "--framework-startup",
+                          "--require-initialization"], capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    if out.returncode or report["phases"]["exports"] != "MODEL_CHECKED":
+        raise RuntimeError(report)
+    row, = report["files"]
+    entry, = [item for item in row["entries"] if "initialized_data" in item]
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v27"),
+                              (report["policy"], "framework_startup", False),
+                              (report["policy"], "require_initialization", False),
+                              (report["policy"], "contracts_required", True),
+                              (row, "status", "SOLVER_VERIFIED"),
+                              (entry, "status", "SOLVER_VERIFIED"),
+                              (entry, "initialized_data", -1)]:
+        original = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(report):
+            raise RuntimeError(("invalid startup evidence accepted", key))
+        obj[key] = original
+
+with tempfile.TemporaryDirectory() as temp:
     root = Path(temp) / "app"
     root.mkdir()
     subprocess.run(["git", "init", "-q", root], check=True)
@@ -478,7 +543,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v27":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v29":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +559,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v27"
+    report["semantic_model"] = "compiled-application-contracts-v29"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1288,7 +1353,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v27"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v29"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),

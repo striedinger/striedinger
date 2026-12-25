@@ -16,6 +16,7 @@ type Range = [u32; 2];
 pub(super) struct Forwarded {
     pub(super) opaque: BTreeSet<String>,
     uses: BTreeMap<Range, u32>,
+    literal_spreads: BTreeSet<Range>,
     escapes: BTreeSet<u32>,
     selected: BTreeMap<u32, BTreeMap<Range, bool>>,
     untracked: BTreeSet<String>,
@@ -213,7 +214,9 @@ impl Bindings {
                         && !self.effects.dynamic
                         && self.effects.arguments.is_empty() =>
                 {
-                    if let Some(slot) = spread(sem, c) {
+                    if self.literal_spread(sem, c).is_some() {
+                        self.forwarded.literal_spreads.insert(bytes(c.span));
+                    } else if let Some(slot) = spread(sem, c) {
                         self.forwarded.uses.insert(bytes(c.span), slot);
                     }
                 }
@@ -238,6 +241,12 @@ impl Bindings {
                     if !self.imports.contains_key(&slot)
                         && !self.functions.contains_key(&slot)
                         && !self.wrappers.contains_key(&slot)
+                    {
+                        continue;
+                    }
+                    if matches!(sem.nodes().parent_kind(n.id()), AstKind::ExportSpecifier(_))
+                        && self.functions.contains_key(&slot)
+                        && self.exports.values().any(|s| *s == slot)
                     {
                         continue;
                     }
@@ -267,6 +276,9 @@ impl Bindings {
 
     pub(super) fn host(&self, tag: &str, config: &Data, span: Range) -> Check {
         let mut check = config.host(tag);
+        if check.status == "UNSUPPORTED" && self.forwarded.literal_spreads.contains(&span) {
+            return Check::new("jsx_host", "MODEL_CHECKED", "literal_spread_content");
+        }
         if check.status == "UNSUPPORTED"
             && let Some(slot) = self.forwarded.uses.get(&span)
             && let Some(inputs) = self.forwarded.inputs.get(slot)
@@ -430,5 +442,122 @@ impl Sites {
             }
         }
         Ok(())
+    }
+}
+
+impl Bindings {
+    fn literal_spread(&self, sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<()> {
+        let Expression::StringLiteral(tag) = call
+            .arguments
+            .first()?
+            .as_expression()?
+            .without_parentheses()
+        else {
+            return None;
+        };
+        if !factory(sem, call)
+            || call.optional
+            || !matches!(call.arguments.len(), 2 | 3)
+            || call.arguments.iter().any(|a| a.as_expression().is_none())
+        {
+            return None;
+        }
+        let Expression::ObjectExpression(config) =
+            call.arguments[1].as_expression()?.without_parentheses()
+        else {
+            return None;
+        };
+        if config.properties.len() > 64
+            || !config
+                .properties
+                .iter()
+                .any(|p| matches!(p, ObjectPropertyKind::SpreadProperty(_)))
+        {
+            return None;
+        }
+        let mut budget = 128;
+        self.content_keys(
+            sem,
+            config,
+            Data::void_element(tag.value.as_str()?),
+            0,
+            &mut budget,
+        )
+    }
+
+    fn content_keys(
+        &self,
+        sem: &Semantic<'_>,
+        object: &oxc_ast::ast::ObjectExpression<'_>,
+        void: bool,
+        depth: u8,
+        budget: &mut usize,
+    ) -> Option<()> {
+        for p in &object.properties {
+            *budget = budget.checked_sub(1)?;
+            match p {
+                ObjectPropertyKind::ObjectProperty(p)
+                    if !matches!(name(&p.key)?, "dangerouslySetInnerHTML" | "is")
+                        && (!void || name(&p.key)? != "children") => {}
+                ObjectPropertyKind::SpreadProperty(s) => {
+                    self.content_source(sem, &s.argument, void, depth + 1, budget)?;
+                }
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+
+    fn content_source(
+        &self,
+        sem: &Semantic<'_>,
+        expr: &Expression<'_>,
+        void: bool,
+        depth: u8,
+        budget: &mut usize,
+    ) -> Option<()> {
+        if depth > 6 {
+            return None;
+        }
+        *budget = budget.checked_sub(1)?;
+        match expr.without_parentheses() {
+            Expression::ObjectExpression(o) => self.content_keys(sem, o, void, depth, budget),
+            Expression::NullLiteral(_) => Some(()),
+            Expression::ConditionalExpression(c) => {
+                self.content_source(sem, &c.consequent, void, depth + 1, budget)?;
+                self.content_source(sem, &c.alternate, void, depth + 1, budget)
+            }
+            Expression::Identifier(id) => {
+                let scope = sem.scoping();
+                let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+                let AstKind::VariableDeclarator(d) = sem.symbol_declaration(symbol).kind() else {
+                    return None;
+                };
+                let BindingPattern::BindingIdentifier(binding) = &d.id else {
+                    return None;
+                };
+                let slot = stable(scope, binding)?;
+                if !matches!(sem.nodes().parent_kind(d.node_id.get()),AstKind::VariableDeclaration(decl) if decl.kind==VariableDeclarationKind::Const)
+                    || self.exports.values().any(|s| *s == slot)
+                {
+                    return None;
+                }
+                for r in scope.get_resolved_references(symbol) {
+                    *budget = budget.checked_sub(1)?;
+                    let AstKind::SpreadElement(spread) = sem.nodes().parent_kind(r.node_id())
+                    else {
+                        return None;
+                    };
+                    if !matches!(
+                        sem.nodes().parent_kind(spread.node_id.get()),
+                        AstKind::ObjectExpression(_)
+                    ) {
+                        return None;
+                    }
+                }
+                self.content_source(sem, d.init.as_ref()?, void, depth + 1, budget)
+            }
+            _ => None,
+        }
     }
 }
