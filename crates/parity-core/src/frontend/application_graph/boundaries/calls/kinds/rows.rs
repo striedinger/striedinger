@@ -143,6 +143,7 @@ impl Rows {
         node: oxc_semantic::NodeId,
         object: &Expression<'_>,
         member: Option<&str>,
+        traversals: &BTreeSet<Range>,
     ) {
         let span = sem.nodes().kind(node).span();
         let mutated = match sem.nodes().parent_kind(node) {
@@ -153,12 +154,14 @@ impl Rows {
             | AstKind::AssignmentTargetRest(_)
             | AstKind::UpdateExpression(_)
             | AstKind::ArrayAssignmentTarget(_)
-            | AstKind::AssignmentTargetPropertyProperty(_) => true,
+            | AstKind::AssignmentTargetPropertyProperty(_)
+            | AstKind::TaggedTemplateExpression(_)
+            | AstKind::ParenthesizedExpression(_) => true,
             AstKind::UnaryExpression(u) => u.operator.as_str() == "delete",
             AstKind::CallExpression(c) => {
                 c.callee.span() == span
                     && !member.is_some_and(|name| {
-                        super::super::dispatch::closed::iterates(name)
+                        traversals.contains(&bytes(span))
                             || matches!(
                                 name,
                                 "at" | "entries" | "slice" | "includes" | "join" | "indexOf"
@@ -225,9 +228,17 @@ impl Bindings {
                     }
                 }
                 AstKind::StaticMemberExpression(m) => {
-                    rows.write(sem, node.id(), &m.object, Some(m.property.name.as_str()));
+                    rows.write(
+                        sem,
+                        node.id(),
+                        &m.object,
+                        Some(m.property.name.as_str()),
+                        &self.defs.flow.traversals,
+                    );
                 }
-                AstKind::ComputedMemberExpression(m) => rows.write(sem, node.id(), &m.object, None),
+                AstKind::ComputedMemberExpression(m) => {
+                    rows.write(sem, node.id(), &m.object, None, &self.defs.flow.traversals);
+                }
                 _ => (),
             }
         }

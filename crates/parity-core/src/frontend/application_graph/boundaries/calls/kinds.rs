@@ -92,9 +92,6 @@ impl Bindings {
         };
         if p.policy.immutable_data {
             self.defs.dictionaries.collect(sem, p.react);
-            if p.standard_collections {
-                self.rows(sem);
-            }
         }
         self.seed_inputs();
         let mut flow = heap::Flow::default();
@@ -158,6 +155,9 @@ impl Bindings {
                 }
                 _ => (),
             }
+        }
+        if p.policy.immutable_data && p.standard_collections {
+            self.rows(sem);
         }
         flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
     }

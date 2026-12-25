@@ -6474,3 +6474,22 @@ fn call_graph_preserves_numeric_index_holes_and_element_kinds() {
     assert_eq!(checks(&r, "binding_state").len(), 8);
     expect_record_checks(&r, "binding_state", &[0, 2]);
 }
+
+#[test]
+fn call_graph_rejects_arrays_exposed_through_callback_arguments() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function test(i) {
+            const a=[1];a.forEach((_,j,xs)=>xs.push('bad'));let p=0;p=a[+i]??0;
+            const b=[1];b.map((...args)=>args[2].push('bad'));let q=0;q=b[+i]??0;
+            const c=[1];c.some(function(){arguments[2].push('bad')});let r=0;r=c[+i]??0;
+            const d=[1];d.filter(external);let s=0;s=d[+i]??0;
+            const e=[1];e.every((v,j)=>v>j);let t=0;t=e[+i]??0;
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[4]);
+}
