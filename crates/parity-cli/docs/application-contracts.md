@@ -585,6 +585,41 @@ Adding `--closed-collections` after `--closed-jsx` (or after the other selected 
 
 Follow `state.transitions[].dispatch[].selection.mapping` in the report. A synchronous helper can supply the row array directly from a single return, including across a resolved import. In that case `selection.producer` identifies the module and declaration. Interpret the mapping ranges in that module, otherwise use the caller that supplied the array. An optional `filter` range identifies the predicate call before `map`. Filtering removes any fixed length guarantee. `provider` points to the linked key helper or array literal where applicable. `rule` is `literal`, `object_keys` or `closed_array`. Only fixed-size sources carry `selection.length`. This evidence covers the kind of completed writes. It cannot establish that a match exists, that a particular item was chosen or that a callback terminates.
 
+### Follow a literal key through a lazy component
+
+A state setter such as `setError(labels["offline"])` needs evidence about a particular field. A record-shaped prop alone says nothing about that field. To check an immutable dictionary pipeline, add `--immutable-data` after the four prerequisite switches.
+
+```sh
+parity verify --root apps/web --application --packages packages \
+  --standard-globals --standard-collections --closed-jsx --closed-collections \
+  --immutable-data > report.json
+
+jq '.project.modules | to_entries[] | .key as $path |
+    .value.checks[] | select(any(.state.sources[]?; .rule == "immutable_data")) |
+    {path: $path, span, status, state}' report.json
+```
+
+**Use this only when the traced data stays immutable.** Parity detects some direct writes and escapes. It relies on the caller to exclude mutation through aliases, callbacks, caches and external consumers. The model requires standard prototypes, iteration, promise fulfillment and built-ins. React cache may reuse only results of the selected producer. The indexed JSX calls must exhaust the component's inputs and wrappers must preserve props. The switch is off by default and appears in `policy.immutable_data`. A report using it should be reviewed separately from one obtained with fewer assumptions.
+
+The [lowering pass](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/dictionary/lower.rs) matches operations and resolved symbols in emitted modules. The [evaluator](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/dictionary.rs) works backward from the requested key.
+
+1. Find every direct or resolved lazy JSX caller, following forwarded destructured props. Reject opaque namespace uses, escapes, missing props and unknown configs. Scalar props can also use the lazy caller set.
+2. Recognize a projection of the form `Object.fromEntries(keys.map(function pair(k) { return [k, lookup(k)] }))`. Follow direct argument forwarding, including permutations. Require the requested key in a dense sequence of literal strings and checked spreads.
+3. Resolve the awaited lookup factory through local calls, ESM bindings and an optional pinned React cache wrapper. Check the closure reads its own argument from the merged record. Check that the ordered destructuring of `await Promise.all([...])` agrees with the arguments to the fresh `Object.assign` merge.
+4. For each async switch loader, resolve every returning dynamic import to its selected export. A throwing exit contributes no returned value. Require an explicit default and reject fallthrough. Only literal string records, verified identity wrappers and recursively checked record spreads participate. At least one loader must supply the key on **every** returning branch. Every other loader must either omit the key or supply a string. This conservative rule allows overwrites that preserve the kind.
+
+For example, if one locale omits `offline` and no other loader always provides it, the write stays unresolved. A string in every locale still cannot justify a key omitted by the projection. A successful check establishes the kind of a completed write. It leaves translation accuracy, rendering, exceptions and the choice of locale open.
+
+The pass limits each literal to 4,096 entries, each spread list to 64, a switch to 32 cases, a composition to 16 loaders and a caller set to 128 entries. It shares the 24-level, 256-step value budget and 64-source evidence limit. The evidence includes the loader ranges and matching declarations. The compiler is trusted to inspect the other branches. Lean independently checks the extracted state tables. It does not check the JavaScript lowering or discharge the immutability assumption.
+
+### Check parameter and host inputs
+
+A completed required member read can establish that a stable local or parameter is non-nullish when it reaches a later destructuring call. For example, `inspect(x.id, read(x))` evaluates `x.id` before `read(x)`. An optional read, a conditional branch that can be skipped or a read in another function cannot supply that fact. Helper return summaries can establish the outer shape of an argument. A flat array pattern additionally needs standard collection semantics when the evidence comes from a result kind.
+
+For the pinned React and Next interfaces, Parity recognizes plain configs on context providers, ViewTransition and the selected default Link, Form and Image imports. It checks parameter patterns on supported inline memo callbacks and recognizes React Component subclasses with implicit constructors. These checks cover input binding only. They leave framework-specific prop validation, class field execution, render behavior and effects open.
+
+With `--closed-jsx`, the host check can follow a single-use rest binding from an initial object destructuring of the component input. A void element also needs every caller to omit children. Raw HTML, custom element selection, escaping props or an unknown caller shape block the forwarding rule.
+
 ### Check a selected field against an event
 
 A choice can contain a field of unknown kind. Sometimes the comparison that selects the row gives a stronger fact about the write.

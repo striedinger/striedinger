@@ -63,16 +63,18 @@ Use the following order. Omit any optional switch whose assumptions cannot be es
 parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
   [--esm-interface DIR SUBPATH]... [--package-snapshot DIR] [--react-runtime DIR]
   [--react-events] [--standard-globals] [--standard-collections]
-  [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections]
+  [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections] [--immutable-data]
   [--framework-startup [--deferred-loaders]] [--require-initialization]
   [--plan-state-guards] [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
   [--state-trace FILE]
   [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
 ```
 
-See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v18`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v17 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v18, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v20`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v19 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v20, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
 
-In v17 and v18, [state producer evidence](application-contracts.md#prove-a-state-kind-from-its-producers) can include cycles between independently seeded slots. Follow `state.sources` with a visited set. Treat `state.transitions[].also_empty` as another possible output at that write. It must equal `state.initial_empty`. The new outer kinds are `function`, `data_view`, `image_bitmap`, `media_stream`, `audio_context` and `offscreen_canvas`. An app-level `MODEL_CHECKED` result still depends on every recorded host assumption.
+In v19 and v20, [immutable dictionary and lazy prop evidence](application-contracts.md#follow-a-literal-key-through-a-lazy-component) requires `policy.immutable_data` and the standard globals, standard collections, closed JSX and closed collections policies. Inspect the `immutable_data` rule in `state.sources` and the reported assumptions before accepting a conditional result.
+
+From v17 onward, [state producer evidence](application-contracts.md#prove-a-state-kind-from-its-producers) can include cycles between independently seeded slots. Follow `state.sources` with a visited set. Treat `state.transitions[].also_empty` as another possible output at that write. It must equal `state.initial_empty`. The new outer kinds are `function`, `data_view`, `image_bitmap`, `media_stream`, `audio_context` and `offscreen_canvas`. An app-level `MODEL_CHECKED` result still depends on every recorded host assumption.
 
 A [matched row](application-contracts.md#check-a-selected-field-against-an-event) can supply a string write. Read `state.transitions[].dispatch[].matched_row` for the exact predicate and row sources. This evidence requires React events and both collection policies.
 

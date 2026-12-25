@@ -128,7 +128,7 @@ impl Evaluation<'_> {
             return Ok(kind);
         }
         if let Some(slot) = it.binding
-            && module.profile.is_some_and(|p| p.closed_collections)
+            && module.profile.is_some_and(|p| p.policy.closed_collections)
         {
             let target = if module.imports.contains_key(&slot) {
                 self.sites.locate(path, slot, self.index, self.budget)?

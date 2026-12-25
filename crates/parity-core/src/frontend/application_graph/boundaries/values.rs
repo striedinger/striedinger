@@ -70,7 +70,13 @@ impl Data {
                 Self::Missing
             }
             Expression::Identifier(id) => {
-                if let Some(span) = super::guards::nonnull(sem, id) {
+                if let Some(span) = super::guards::nonnull(sem, id).or_else(|| {
+                    if flow {
+                        super::guards::prior_read(sem, id)
+                    } else {
+                        None
+                    }
+                }) {
                     Self::Guarded(span)
                 } else if flow {
                     crate::frontend::emitted_jsx::read(sem.scoping(), expr)
@@ -242,7 +248,7 @@ impl Pattern {
     fn resolve(
         &self,
         data: &mut Data,
-        nonnull: &mut impl FnMut(u32) -> Result<bool, String>,
+        nonnull: &mut impl FnMut(&Data) -> Result<Option<Data>, String>,
     ) -> Result<(), String> {
         match (self, data) {
             (Self::Default(inner, _), value) => inner.resolve(value, nonnull)?,
@@ -254,10 +260,13 @@ impl Pattern {
                 }
             }
             (Self::Object(fields), value) if fields.iter().all(|(_, p)| p.flat()) => {
-                if let Data::Reference(slot) = value
-                    && nonnull(*slot)?
-                {
-                    *value = Data::NonNull;
+                if let Some(shape) = nonnull(value)? {
+                    *value = shape;
+                }
+            }
+            (Self::Array, value) => {
+                if let Some(Data::Array) = nonnull(value)? {
+                    *value = Data::Array;
                 }
             }
             _ => (),
@@ -346,7 +355,7 @@ impl Signature {
     pub fn resolve(
         &self,
         data: &mut [Data],
-        mut nonnull: impl FnMut(u32) -> Result<bool, String>,
+        mut nonnull: impl FnMut(&Data) -> Result<Option<Data>, String>,
     ) -> Result<(), String> {
         for (rule, value) in self.0.iter().zip(data) {
             rule.resolve(value, &mut nonnull)?;

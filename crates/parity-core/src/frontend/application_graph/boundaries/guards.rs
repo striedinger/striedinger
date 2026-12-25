@@ -65,11 +65,10 @@ fn prior<'a>(body: &'a [Statement<'a>], pos: Span) -> Option<&'a Expression<'a>>
     (branch.alternate.is_none() && exits(&branch.consequent)).then_some(&branch.test)
 }
 
-fn guarded<T>(
+fn guard_subject(
     sem: &Semantic<'_>,
     id: &IdentifierReference<'_>,
-    mut check: impl FnMut(&Expression<'_>, bool, u32) -> Option<T>,
-) -> Option<(T, [u32; 2])> {
+) -> Option<(oxc_semantic::NodeId, u32)> {
     let scope = sem.scoping();
     let reference = scope.get_reference(id.reference_id.get()?);
     let symbol = reference.symbol_id()?;
@@ -88,8 +87,17 @@ fn guarded<T>(
         return None;
     }
     let slot = scope.symbol_span(symbol).start;
+    Some((reference.node_id(), slot))
+}
+
+fn guarded<T>(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+    mut check: impl FnMut(&Expression<'_>, bool, u32) -> Option<T>,
+) -> Option<(T, [u32; 2])> {
+    let (node, slot) = guard_subject(sem, id)?;
     let pos = id.span;
-    for ancestor in sem.nodes().ancestor_kinds(reference.node_id()).take(32) {
+    for ancestor in sem.nodes().ancestor_kinds(node).take(32) {
         let (test, positive) = match ancestor {
             AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) | AstKind::Class(_) => break,
             AstKind::LogicalExpression(b)
@@ -244,4 +252,92 @@ pub(super) fn number_test(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> O
         .then_some(())
     })
     .map(|((), span)| span)
+}
+
+fn receiver(sem: &Semantic<'_>, e: &Expression<'_>, slot: u32, left: &mut usize) -> Option<Span> {
+    *left = left.checked_sub(1)?;
+    let mut sub = |v: &Expression<'_>| receiver(sem, v, slot, left);
+    match e.without_parentheses() {
+        Expression::StaticMemberExpression(m) if !m.optional => {
+            if read(sem.scoping(), &m.object) == Some(slot) {
+                Some(m.span)
+            } else {
+                sub(&m.object)
+            }
+        }
+        Expression::ComputedMemberExpression(m) if !m.optional => {
+            if read(sem.scoping(), &m.object) == Some(slot) {
+                Some(m.span)
+            } else {
+                sub(&m.object).or_else(|| sub(&m.expression))
+            }
+        }
+        Expression::BinaryExpression(b) => sub(&b.left).or_else(|| sub(&b.right)),
+        Expression::LogicalExpression(b) => sub(&b.left),
+        Expression::ConditionalExpression(c) => sub(&c.test),
+        Expression::UnaryExpression(u) => sub(&u.argument),
+        Expression::AwaitExpression(a) => sub(&a.argument),
+        Expression::CallExpression(c) if !c.optional && c.arguments.len() <= 16 => {
+            sub(&c.callee).or_else(|| c.arguments.iter().find_map(|a| sub(a.as_expression()?)))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn prior_read(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Option<[u32; 2]> {
+    let (node, slot) = guard_subject(sem, id)?;
+    let mut remaining = 128;
+    let mut check =
+        |e: &Expression<'_>| receiver(sem, e, slot, &mut remaining).map(|s| [s.start, s.end]);
+    for node in sem.nodes().ancestor_kinds(node).take(32) {
+        let body = match node {
+            AstKind::FunctionBody(f) => &f.statements,
+            AstKind::BlockStatement(b) => &b.body,
+            AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) | AstKind::Class(_) => break,
+            _ => {
+                let prior = match node {
+                    AstKind::IfStatement(i) => Some(&i.test),
+                    AstKind::ConditionalExpression(c) => Some(&c.test),
+                    AstKind::BinaryExpression(b) => Some(&b.left),
+                    AstKind::LogicalExpression(l) => Some(&l.left),
+                    AstKind::CallExpression(c) if !c.optional => {
+                        for a in c.arguments.iter().take(16) {
+                            if a.span().end > id.span.start {
+                                break;
+                            }
+                            if let Some(span) = a.as_expression().and_then(&mut check) {
+                                return Some(span);
+                            }
+                        }
+                        Some(&c.callee)
+                    }
+                    _ => None,
+                };
+                if let Some(e) = prior
+                    && e.span().end <= id.span.start
+                    && let Some(span) = check(e)
+                {
+                    return Some(span);
+                }
+                continue;
+            }
+        };
+        let end = body.partition_point(|s| s.span().end <= id.span.start);
+        for stmt in body[..end].iter().rev().take(16) {
+            let span = match stmt {
+                Statement::ExpressionStatement(e) => check(&e.expression),
+                Statement::IfStatement(i) => check(&i.test),
+                Statement::VariableDeclaration(d) => d
+                    .declarations
+                    .iter()
+                    .take(16)
+                    .find_map(|v| check(v.init.as_ref()?)),
+                _ => None,
+            };
+            if span.is_some() {
+                return span;
+            }
+        }
+    }
+    None
 }

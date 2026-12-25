@@ -1,3 +1,4 @@
+mod components;
 pub(super) mod dispatch;
 mod flow;
 mod forwarded;
@@ -32,6 +33,7 @@ pub(super) struct Sites {
 
 #[derive(Default)]
 struct Bindings {
+    components: BTreeMap<u32, components::Component>,
     effects: dispatch::Effects,
     defs: kinds::Definitions,
     origins: origins::Facts,
@@ -49,6 +51,12 @@ struct Bindings {
     imports: BTreeMap<u32, (String, String)>,
     exports: BTreeMap<String, u32>,
     calls: Vec<Call>,
+}
+
+struct ResolvedInputs {
+    inputs: Option<Vec<Data>>,
+    trace: Vec<(String, [u32; 2])>,
+    sources: Vec<kinds::Source>,
 }
 
 struct Call {
@@ -453,6 +461,7 @@ impl Sites {
             }
         }
         bindings.scan(sem, record);
+        bindings.components(sem);
         bindings.effects.projections(sem);
         bindings.effects.namespace(sem);
         bindings.collection_uses(sem);
@@ -577,7 +586,7 @@ impl Sites {
             && from == "react"
             && matches!(
                 name.as_str(),
-                "Fragment" | "Suspense" | "StrictMode" | "Activity"
+                "Fragment" | "Suspense" | "StrictMode" | "Activity" | "ViewTransition"
             )
         {
             let known = site.plain_config();
@@ -588,6 +597,41 @@ impl Sites {
             });
         }
         None
+    }
+
+    fn resolve_inputs(
+        &self,
+        path: &str,
+        site: &Call,
+        signature: &Signature,
+        index: &Index,
+        budget: &mut usize,
+    ) -> Result<ResolvedInputs, String> {
+        let mut trace = vec![];
+        let mut sources = vec![];
+        let mut inputs = None;
+        if self.modules[path].profile.is_some()
+            && let Some(args) = &site.args
+        {
+            let mut values = args.clone();
+            for v in &mut values {
+                self.propagate(path, v, index, budget, &mut trace)?;
+            }
+            if site.jsx
+                && let Data::Object(map) = &mut values[0]
+            {
+                map.remove("key");
+            }
+            signature.resolve(&mut values, |s| {
+                self.shape(path, s, index, budget, &mut sources)
+            })?;
+            inputs = Some(values);
+        }
+        Ok(ResolvedInputs {
+            inputs,
+            trace,
+            sources,
+        })
     }
 
     fn evaluate(
@@ -631,6 +675,11 @@ impl Sites {
             return Ok(Some(check));
         }
         let mut location = self.locate(path, slot, index, budget)?;
+        if site.jsx
+            && let Some(check) = self.component(path, slot, location, site, index)
+        {
+            return Ok(Some(check));
+        }
         if site.jsx && !interfaces.empty() && !self.modules[path].effects.dynamic {
             let (owner, id) = location.unwrap_or((path, slot));
             if let Some((object, key)) = self.modules[owner].members.get(&id)
@@ -665,26 +714,11 @@ impl Sites {
         if self.modules[provider].effects.dynamic || self.modules[path].effects.dynamic {
             return Ok(Some(unknown("dynamic_binding_access")));
         }
-        let mut trace = vec![];
-        let mut sources = vec![];
-        let mut inputs = None;
-        if self.modules[path].profile.is_some()
-            && let Some(args) = &site.args
-        {
-            let mut values = args.clone();
-            for v in &mut values {
-                self.propagate(path, v, index, budget, &mut trace)?;
-            }
-            if site.jsx
-                && let Data::Object(map) = &mut values[0]
-            {
-                map.remove("key");
-            }
-            signature.resolve(&mut values, |s| {
-                self.nonnull(path, s, index, budget, &mut sources)
-            })?;
-            inputs = Some(values);
-        }
+        let ResolvedInputs {
+            inputs,
+            trace,
+            sources,
+        } = self.resolve_inputs(path, site, signature, index, budget)?;
         let mut result = match inputs.as_ref().or(site.args.as_ref()) {
             None => unknown("spread_or_unsupported_arity"),
             Some(args) if site.jsx && !matches!(args[0], Data::Object(_) | Data::SpreadProps) => {

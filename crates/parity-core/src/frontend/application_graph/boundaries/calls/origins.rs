@@ -86,7 +86,7 @@ impl Bindings {
     pub(super) fn collect_origins(&mut self, sem: &Semantic<'_>) {
         if self.effects.dynamic
             || !self.profile.is_some_and(|p| {
-                p.standard_globals && p.standard_collections && p.closed_collections
+                p.standard_globals && p.standard_collections && p.policy.closed_collections
             })
         {
             return;

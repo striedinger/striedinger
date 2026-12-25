@@ -71,7 +71,19 @@ impl Evaluation<'_> {
         key: &str,
         depth: u8,
     ) -> Result<Kind, String> {
-        let Some(callers) = self.sites.modules[path].forwarded.callers(component) else {
+        let m = &self.sites.modules[path];
+        let (callers, rule) = if m.profile.is_some_and(|p| p.policy.immutable_data) {
+            let inputs = m.forwarded.immutable_callers(component);
+            let rule = if inputs == m.forwarded.callers(component) {
+                "prop"
+            } else {
+                "immutable_data"
+            };
+            (inputs, rule)
+        } else {
+            (m.forwarded.callers(component), "prop")
+        };
+        let Some(callers) = callers else {
             return Ok(UNKNOWN);
         };
         let mut result = None;
@@ -87,7 +99,7 @@ impl Evaluation<'_> {
             if self.index[caller]
                 .barriers
                 .contains("noncanonical_jsx_runtime")
-                || !self.record(caller, *span, "prop")?
+                || !self.record(caller, *span, rule)?
             {
                 return Ok(UNKNOWN);
             }

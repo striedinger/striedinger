@@ -288,6 +288,16 @@ impl Evaluation<'_> {
             (path, slot)
         };
         let defs = &self.sites.modules[owner].defs;
+        if self.sites.modules[owner]
+            .profile
+            .is_some_and(|p| p.policy.immutable_data)
+        {
+            let start = self.trace.len();
+            if self.dictionary(owner, id, key, depth)? {
+                return Ok("string");
+            }
+            self.trace.truncate(start);
+        }
         if let Some((provider, span, field)) =
             self.sites
                 .record_field(owner, id, key, self.index, self.budget)?

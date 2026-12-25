@@ -56,7 +56,7 @@ pub(super) fn link<'a>(
     report: &mut Json,
 ) -> Result<CompiledProject<'a>, String> {
     let Some(root) = root else { return Ok(project) };
-    report["semantic_model"] = json!("compiled-application-contracts-v18");
+    report["semantic_model"] = json!("compiled-application-contracts-v20");
     report["policy"]["package_snapshot"] = json!(true);
     report["assumptions"].as_array_mut().expect("array").push(json!("The supplied flat, case-sensitive UTF-8 package tree and its optional workspace development manifest are the exact immutable resolution environment. Import/default conditions, module before main, .js and directory index fallback, no remapping. Node metadata uses stock Node import conditions. CommonJS uses the reviewed production namespaces. Next compiler transforms are assumed for the pinned font catalog and root layout. CSS side effects and JSON defaults use a bundler."));
     report["limitations"].as_array_mut().expect("array").push(json!("Snapshot links check requested entry paths and static names only. Dynamic imports establish the entry only. No guarantee of package provenance, loading, evaluation, returned namespace values, thenables, style processing, computed URL destinations, generated implementations or framework placement. Source barriers, startup and scalar export obligations remain independent."));
