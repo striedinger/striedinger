@@ -98,4 +98,15 @@ describe("ferry movement", () => {
     expect(findCrossings("2026-12-26T04:55:00Z")).toHaveLength(0);
     expect(findCrossings("2026-12-27T04:55:00Z")).toHaveLength(0);
   });
+
+  it("boards the midnight boat before the day changes, on the next day's service", () => {
+    const midnightBoat = { ...harbor, departure: 0, arrival: 25 * 60 };
+    function findBoarding(time: string) {
+      return getScheduledFerries([midnightBoat], [weekday], Date.parse(time) / 1_000);
+    }
+    const [boarding] = findBoarding("2026-12-22T23:57:00-05:00");
+    expect(boarding).toMatchObject({ speed: 0, arrivesIn: 28 * 60 });
+    expect(findBoarding("2026-12-22T23:55:00-05:00")).toHaveLength(0);
+    expect(findBoarding("2026-12-24T23:57:00-05:00")).toHaveLength(0);
+  });
 });

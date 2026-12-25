@@ -114,7 +114,7 @@ export function getScheduledFerries(
   nowSeconds: number,
 ): ScheduledFerry[] {
   const { midnight, seconds } = getNewYorkClock(nowSeconds);
-  return [0, 1].flatMap(function readDay(daysAgo) {
+  return [-1, 0, 1].flatMap(function readDay(daysAgo) {
     const clock = seconds + daysAgo * daySeconds;
     const runningServices = new Set(
       services.flatMap(function getRunningId(service) {
