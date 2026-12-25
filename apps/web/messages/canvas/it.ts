@@ -11,5 +11,6 @@ export const messages: TranslationCatalog<typeof englishMessages> = {
   "Other people here: {count}": "Altre persone qui: {count}",
   "Not saved yet. Trying again…": "Non ancora salvato. Nuovo tentativo…",
   Canvas: "Tela",
+  Size: "Dimensione",
   You: "Tu",
 };

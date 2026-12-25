@@ -159,13 +159,62 @@ Use the same policy and input file with `--check-lean` to replay. Run `--plan-st
 - The whole manifest is one assumption. Evidence lists the named inputs used directly, with the emitted binding's byte span. Derived facts can depend on other states and callers. A single evidence list is insufficient to reconstruct all preconditions. An impossible contract can make the result vacuous. Verify actual callers or enforce and audit the boundary before relying on it.
 - In `parameter_analysis.modules[file]`, `index` selects the original unsupported entry in `project.modules[file].checks`. Each supplemental `check` is a conditional success or incompatibility. Lean's `parameterPreservation` checks the resulting accepted state tables by induction. The proof binds the manifest digest and supplemental results. Translation, completeness, runtime compliance and destructuring remain outside this theorem.
 
+### Recheck a candidate with runtime input guards
+
+Suppose a counter starts at `0` and a caller passes the string `"1"` to `count += amount`. A TypeScript annotation will not stop concatenation. With a proposed number domain, the planner can insert `if (typeof amount !== "number") throw "Parity expected number";` at function entry. Parity then runs boundary analysis again with **no parameter domains**. The original caller can still supply a string. The candidate rejects that call, which changes observable behavior.
+
+Use the reviewed manifest from the preceding example. Keep the same application and host flags when replaying the proof.
+
+```sh
+parity verify --root apps/web --application --packages packages \
+  --standard-globals --standard-collections \
+  --assume-parameters "$out/inputs.json" --plan-input-guards \
+  --emit-lean "$out/guarded.lean" > "$out/guarded.json"
+jq '{original:.coverage.sites,conditional:.parameter_analysis.verified,
+     candidate:(.input_guards | {verified,remaining})}' "$out/guarded.json"
+```
+
+Read the counts as nested sets. `input_guards.verified` counts previously conditional successes re-established in the candidate. `remaining` counts the conditional successes still missing there. Neither changes the baseline verdict. No source files are written. A check can pass because a guard always throws. Review valid traffic, error handling and reachability before adopting an edit.
+
+- The ordinary analysis follows stable bindings through terminating guards up to 32 earlier sibling statements. It also recognizes normal completion of a direct local synchronous function declaration whose first statement throws on a failed test. An earlier synchronous call destructuring an argument without a default can establish that the argument was non-null. Returns from the validator, generators, async calls, optional calls, spreads, reassignment and shadowing provide no such guarantee.
+- The planner targets the emitted binding ranges in successful parameter evidence. It checks stable parameters after directives and defaults, selected loop elements and inline callback inputs. It wraps supported field reads at the use site so a getter is evaluated once per original read. It never infers that a later read will return the same value. For destructuring, a non-null check only rules out nullish input. It cannot establish record layout, identity or a built-in brand. The loose null test also rejects the browser's legacy `document.all` value.
+- Primitive guards check `typeof`, so numeric guards include signed zero, infinity and NaN. Array guards require the standard globals and collections policies. A successful `Array.isArray` test alone says nothing about element kinds, holes, proxy traps or custom iteration. The planner can check actual elements as they are consumed.
+- `input_guards.edits[file]` records both SHA-256 digests and ordered changes. Verify the original emitted digest. For each half-open UTF-8 byte span, emit the unchanged gap followed by `prefix`, the original slice and `suffix`. Copy the tail and check the candidate digest. An empty span inserts code. Use regenerated trusted reports only. The schema cannot authenticate executable edits.
+- `input_guards.modules[file][].index` selects the original check. The enclosed check and evidence refer to **candidate** offsets. The recheck rejects changes to the inventory, lost primary verdicts or a new violation. Only matching state invariants and transition counts qualify. At most 4,096 edits are allowed with 64 KiB per emitted module. Unsupported uses can remain unresolved.
+- Replace `--emit-lean` with `--check-lean` to regenerate and compare the bound proof. When present, `inputGuardPreservation` proves the accepted candidate state tables. Lean trusts the compiler, guard analysis and table extraction. The theorem says nothing about source equivalence, call patterns, totality or whether callers meet the proposed contracts.
+
+### Follow a field through a helper
+
+Suppose the question is whether every completed write to `width` preserves its numeric kind.
+
+```ts
+function dimensions(compact: boolean, value: number) {
+  if (compact) return { width: 16 };
+  return { width: value };
+}
+
+export function measure(compact: boolean) {
+  let width = 0;
+  const result = dimensions(compact, 32);
+  width = result.width;
+  return width;
+}
+```
+
+Run `parity verify --root app --application` on a directory containing this module. Find `binding_state` in `project.modules["measure.js"].checks` if you named the file `measure.ts`. Look in `state.sources` for the producer, allocation and field ranges. The analyzer substitutes the actual argument kind for `value` and checks both normal returns. Changing the second argument to a string leaves mixed return kinds unresolved. Returning only strings produces a violation. Changing only the TypeScript annotations supplies no runtime evidence.
+
+- [Lowering](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lower.rs) retains individual fields of a fresh literal. [Projection](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/heap/project.rs) follows direct synchronous calls, including resolved imports, conditionals, static reads and flat object destructuring. All possible normal returns must agree. Spreads, missing fields, getters, methods, duplicate keys and thenable shapes can stop the analysis. A number can still be NaN or the wrong width.
+- [Local flow](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/heap.rs) follows constant aliases and direct calls to private helpers. It checks both sides of the call for writes and escapes, including captured references. An unknown consumer, a mutated alias or an exposed helper can block an inference. The analysis limits a private helper to 16 calls and 16 parameters, an alias walk to 64 references and a projection chain to depth 24. Larger cases can remain open.
+- For JSX, `--closed-jsx` with [immutable data](#follow-a-literal-key-through-a-lazy-component) can follow fields of a literal record prop from each caller. It can also check forwarded host content when a private table or conditional selects the component. It checks every possible caller configuration, including children on void elements. A dynamic key could still select a missing or inherited value, so inspect the separate `jsx_component` obligation. Exports, opaque consumers and unsafe props can block the host result.
+- The observation covers normal completion. A successful field check says nothing about whether a call throws, terminates or produces the desired value. Lean checks the extracted state transitions. Oxc binding resolution, the call graph, alias analysis and field classification remain trusted. See ECMAScript [property access](https://tc39.es/ecma262/#sec-property-accessors), [binding initialization](https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization) and [CopyDataProperties](https://tc39.es/ecma262/#sec-copydataproperties).
+
 ### Follow rows and normal returns
 
 With `--immutable-data` and its prerequisites, Parity intersects the own data fields of every row of a dense literal array. A field must be present with the same known kind on every row. This works through resolved imports, supported inline iteration callbacks, synchronous `for...of`, destructuring and direct `find`, `findLast` or `at` selection. The model considers up to 128 rows and 64 fields per row. Holes, spreads, accessors, missing keys and mixed kinds can block a result. Keep the array **and its rows** immutable through every alias. Direct write detection is incomplete.
 
 For example, `const hit = rows.find(matches); if (hit) setWidth(hit.width)` can establish a number write when every row has a numeric width. It cannot establish a hit exists. A missing hit may still throw on an unguarded read. See the ECMAScript rules for [find](https://tc39.es/ecma262/#sec-array.prototype.find), [array entries](https://tc39.es/ecma262/#sec-array.prototype.entries) and [destructuring](https://tc39.es/ecma262/#sec-destructuring-binding-patterns).
 
-Rest bindings provide arrays. Standard array entries supply numeric indices. A helper can establish a common return kind across a switch with a default and a single direct return or throw in each arm, or a try statement with a simple non-overriding finally block. Awaited direct returns of fresh ordinary data records require standard globals and exclude own or inherited thenable behavior. None of these rules establishes termination or freedom from exceptions.
+Array rest bindings produce arrays and object rest bindings produce records on successful initialization. Standard `Object.entries` supplies arrays of pairs. `Object.keys` and `Object.getOwnPropertyNames` supply strings. Following these results or dense literal rows through a bound array requires immutable data, standard globals and standard collections. The element check rejects tracked writes and escapes. It does not infer an entry value kind from its key. Standard array entries supply numeric indices. A helper can establish a common return kind across a switch with a default and a single direct return or throw in each arm, or a try statement with a simple non-overriding finally block. Awaited direct returns of fresh ordinary data records require standard globals and exclude own or inherited thenable behavior. None of these rules establishes termination or freedom from exceptions.
 
 ### Inspect assignment guards
 

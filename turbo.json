@@ -7,6 +7,8 @@
       "passThroughEnv": [
         "UPSTASH_REDIS_REST_URL",
         "UPSTASH_REDIS_REST_TOKEN",
+        "UPSTASH_KV_REST_API_URL",
+        "UPSTASH_KV_REST_API_TOKEN",
         "KV_REST_API_URL",
         "KV_REST_API_TOKEN",
         "SPOTIFY_CLIENT_ID",
@@ -25,6 +27,8 @@
         "TWELVE_DATA_API_KEY",
         "UPSTASH_REDIS_REST_URL",
         "UPSTASH_REDIS_REST_TOKEN",
+        "UPSTASH_KV_REST_API_URL",
+        "UPSTASH_KV_REST_API_TOKEN",
         "KV_REST_API_URL",
         "KV_REST_API_TOKEN",
         "SPOTIFY_CLIENT_ID",

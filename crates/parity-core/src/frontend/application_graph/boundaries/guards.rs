@@ -1,7 +1,9 @@
-use crate::frontend::emitted_jsx::read;
+use crate::frontend::emitted_jsx::{read, stable};
 use oxc_ast::{
     AstKind,
-    ast::{Expression, IdentifierReference, Statement},
+    ast::{
+        BindingPattern, Expression, FormalParameters, FunctionBody, IdentifierReference, Statement,
+    },
 };
 use oxc_semantic::Semantic;
 use oxc_span::{GetSpan, Span};
@@ -57,12 +59,89 @@ fn exits(statement: &Statement<'_>) -> bool {
     }
 }
 
-fn prior<'a>(body: &'a [Statement<'a>], pos: Span) -> Option<&'a Expression<'a>> {
+fn prior<T>(
+    sem: &Semantic<'_>,
+    body: &[Statement<'_>],
+    pos: Span,
+    slot: u32,
+    check: &mut impl FnMut(&Expression<'_>, bool, u32) -> Option<T>,
+) -> Option<(T, [u32; 2])> {
     let i = body.partition_point(|s| s.span().end <= pos.start);
-    let Statement::IfStatement(branch) = body.get(i.checked_sub(1)?)? else {
+    for stmt in body[..i].iter().rev().take(32) {
+        let (test, subject) = match stmt {
+            Statement::IfStatement(branch)
+                if branch.alternate.is_none() && exits(&branch.consequent) =>
+            {
+                (&branch.test, slot)
+            }
+            Statement::ExpressionStatement(stmt) => {
+                let Some((params, body, index)) = validator(sem, &stmt.expression, slot) else {
+                    continue;
+                };
+                let BindingPattern::BindingIdentifier(id) = &params.items[index].pattern else {
+                    continue;
+                };
+                let Some(key) = stable(sem.scoping(), id) else {
+                    continue;
+                };
+                let Some(Statement::IfStatement(branch)) = body.statements.first() else {
+                    continue;
+                };
+                if branch.alternate.is_some()
+                    || !matches!(&branch.consequent, Statement::ThrowStatement(_))
+                        && !matches!(&branch.consequent,Statement::BlockStatement(b) if matches!(b.body.as_slice(),[Statement::ThrowStatement(_)]))
+                {
+                    continue;
+                }
+                (&branch.test, key)
+            }
+            _ => continue,
+        };
+        if let Some(value) = check(test, false, subject) {
+            return Some((value, [test.span().start, test.span().end]));
+        }
+    }
+    None
+}
+
+fn validator<'a>(
+    sem: &'a Semantic<'a>,
+    expr: &Expression<'_>,
+    slot: u32,
+) -> Option<(&'a FormalParameters<'a>, &'a FunctionBody<'a>, usize)> {
+    let Expression::CallExpression(call) = expr.without_parentheses() else {
         return None;
     };
-    (branch.alternate.is_none() && exits(&branch.consequent)).then_some(&branch.test)
+    let Expression::Identifier(id) = call.callee.without_parentheses() else {
+        return None;
+    };
+    if call.optional
+        || call.arguments.len() > 16
+        || call.arguments.iter().any(|a| a.as_expression().is_none())
+    {
+        return None;
+    }
+    let scope = sem.scoping();
+    let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+    let AstKind::Function(f) = sem.symbol_declaration(symbol).kind() else {
+        return None;
+    };
+    if f.r#async
+        || f.generator
+        || !f.is_function_declaration()
+        || stable(scope, f.id.as_ref()?)? != scope.symbol_span(symbol).start
+    {
+        return None;
+    }
+    let index = call
+        .arguments
+        .iter()
+        .position(|a| a.as_expression().and_then(|e| read(scope, e)) == Some(slot))?;
+    f.params.items.get(index)?.initializer.is_none().then_some((
+        &f.params,
+        f.body.as_deref()?,
+        index,
+    ))
 }
 
 fn guard_subject(
@@ -101,9 +180,10 @@ fn guarded<T>(
         let (test, positive) = match ancestor {
             AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) | AstKind::Class(_) => break,
             AstKind::LogicalExpression(b)
-                if b.right.span().contains_inclusive(pos) && b.operator.as_str() == "&&" =>
+                if b.right.span().contains_inclusive(pos)
+                    && matches!(b.operator.as_str(), "&&" | "||") =>
             {
-                (&b.left, true)
+                (&b.left, b.operator.as_str() == "&&")
             }
             AstKind::ConditionalExpression(b) if !b.test.span().contains_inclusive(pos) => {
                 (&b.test, b.consequent.span().contains_inclusive(pos))
@@ -112,18 +192,16 @@ fn guarded<T>(
                 (&b.test, b.consequent.span().contains_inclusive(pos))
             }
             AstKind::BlockStatement(b) => {
-                if let Some(test) = prior(&b.body, pos) {
-                    (test, false)
-                } else {
-                    continue;
+                if let Some(result) = prior(sem, &b.body, pos, slot, &mut check) {
+                    return Some(result);
                 }
+                continue;
             }
             AstKind::FunctionBody(b) => {
-                if let Some(test) = prior(&b.statements, pos) {
-                    (test, false)
-                } else {
-                    continue;
+                if let Some(result) = prior(sem, &b.statements, pos, slot, &mut check) {
+                    return Some(result);
                 }
+                continue;
             }
             _ => continue,
         };
@@ -214,44 +292,68 @@ pub(super) fn primitive(
     })
 }
 
-pub(super) fn number_test(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Option<[u32; 2]> {
+pub(super) fn builtin_test(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+) -> Option<(&'static str, [u32; 2])> {
     guarded(sem, id, |test, positive, slot| {
-        let (test, positive) = match test.without_parentheses() {
-            Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
-                (&u.argument, !positive)
-            }
-            _ => (test, positive),
-        };
-        let Expression::CallExpression(c) = test.without_parentheses() else {
-            return None;
-        };
-        if !positive
-            || c.optional
-            || c.arguments.len() != 1
-            || read(sem.scoping(), c.arguments[0].as_expression()?) != Some(slot)
-        {
-            return None;
-        }
-        let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
-            return None;
-        };
-        let Expression::Identifier(base) = m.object.without_parentheses() else {
-            return None;
-        };
-        (!m.optional
-            && base.name == "Number"
-            && sem
-                .scoping()
-                .get_reference(base.reference_id.get()?)
-                .symbol_id()
-                .is_none()
-            && matches!(
-                m.property.name.as_str(),
-                "isFinite" | "isNaN" | "isSafeInteger" | "isInteger"
-            ))
-        .then_some(())
+        builtin(sem, test, positive, slot, 0)
     })
-    .map(|((), span)| span)
+}
+
+fn builtin(
+    sem: &Semantic<'_>,
+    test: &Expression<'_>,
+    positive: bool,
+    slot: u32,
+    depth: u8,
+) -> Option<&'static str> {
+    if depth >= 8 {
+        return None;
+    }
+    if let Expression::LogicalExpression(b) = test.without_parentheses()
+        && matches!(
+            (b.operator.as_str(), positive),
+            ("&&", true) | ("||", false)
+        )
+    {
+        return builtin(sem, &b.left, positive, slot, depth + 1)
+            .or_else(|| builtin(sem, &b.right, positive, slot, depth + 1));
+    }
+    let (test, positive) = match test.without_parentheses() {
+        Expression::UnaryExpression(u) if u.operator.as_str() == "!" => (&u.argument, !positive),
+        _ => (test, positive),
+    };
+    let Expression::CallExpression(c) = test.without_parentheses() else {
+        return None;
+    };
+    if !positive
+        || c.optional
+        || c.arguments.len() != 1
+        || read(sem.scoping(), c.arguments[0].as_expression()?) != Some(slot)
+    {
+        return None;
+    }
+    let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+        return None;
+    };
+    let Expression::Identifier(base) = m.object.without_parentheses() else {
+        return None;
+    };
+    if m.optional
+        || sem
+            .scoping()
+            .get_reference(base.reference_id.get()?)
+            .symbol_id()
+            .is_some()
+    {
+        return None;
+    }
+    match (base.name.as_str(), m.property.name.as_str()) {
+        ("Number", "isFinite" | "isNaN" | "isSafeInteger" | "isInteger") => Some("number"),
+        ("Array", "isArray") => Some("array"),
+        _ => None,
+    }
 }
 
 fn receiver(sem: &Semantic<'_>, e: &Expression<'_>, slot: u32, left: &mut usize) -> Option<Span> {
@@ -278,6 +380,14 @@ fn receiver(sem: &Semantic<'_>, e: &Expression<'_>, slot: u32, left: &mut usize)
         Expression::UnaryExpression(u) => sub(&u.argument),
         Expression::AwaitExpression(a) => sub(&a.argument),
         Expression::CallExpression(c) if !c.optional && c.arguments.len() <= 16 => {
+            if let Some((params, _, index)) = validator(sem, e, slot)
+                && matches!(
+                    &params.items[index].pattern,
+                    BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+                )
+            {
+                return Some(c.span);
+            }
             sub(&c.callee).or_else(|| c.arguments.iter().find_map(|a| sub(a.as_expression()?)))
         }
         _ => None,
@@ -297,6 +407,9 @@ pub(super) fn prior_read(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Op
             _ => {
                 let prior = match node {
                     AstKind::IfStatement(i) => Some(&i.test),
+                    AstKind::SwitchStatement(s) => Some(&s.discriminant),
+                    AstKind::ForOfStatement(s) => Some(&s.right),
+                    AstKind::WhileStatement(s) => Some(&s.test),
                     AstKind::ConditionalExpression(c) => Some(&c.test),
                     AstKind::BinaryExpression(b) => Some(&b.left),
                     AstKind::LogicalExpression(l) => Some(&l.left),
@@ -327,11 +440,18 @@ pub(super) fn prior_read(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Op
             let span = match stmt {
                 Statement::ExpressionStatement(e) => check(&e.expression),
                 Statement::IfStatement(i) => check(&i.test),
-                Statement::VariableDeclaration(d) => d
-                    .declarations
-                    .iter()
-                    .take(16)
-                    .find_map(|v| check(v.init.as_ref()?)),
+                Statement::VariableDeclaration(d) => d.declarations.iter().take(16).find_map(|v| {
+                    let init = v.init.as_ref()?;
+                    if matches!(
+                        &v.id,
+                        BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+                    ) && read(sem.scoping(), init) == Some(slot)
+                    {
+                        Some([v.span.start, v.span.end])
+                    } else {
+                        check(init)
+                    }
+                }),
                 _ => None,
             };
             if span.is_some() {
@@ -340,4 +460,26 @@ pub(super) fn prior_read(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Op
         }
     }
     None
+}
+
+pub(super) fn checked_input(
+    sem: &Semantic<'_>,
+    c: &oxc_ast::ast::CallExpression<'_>,
+) -> Option<[u32; 2]> {
+    let Expression::ArrowFunctionExpression(f) = c.callee.without_parentheses() else {
+        return None;
+    };
+    if f.r#async || c.optional {
+        return None;
+    }
+    let [Statement::IfStatement(_), Statement::ReturnStatement(exit)] =
+        f.get_function_body()?.statements.as_slice()
+    else {
+        return None;
+    };
+    let Expression::Identifier(id) = exit.argument.as_ref()?.without_parentheses() else {
+        return None;
+    };
+    nonnull(sem, id)
+        .or_else(|| primitive(sem, id).and_then(|(k, span)| (k != "null").then_some(span)))
 }

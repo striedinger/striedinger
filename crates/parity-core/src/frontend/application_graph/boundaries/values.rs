@@ -8,6 +8,7 @@ pub(super) enum Data {
     Invocation(u32, Vec<Self>),
     SpreadProps,
     Reference(u32),
+    Builtin([u32; 2], u32, &'static str),
     Field(u32, String),
     Choice(Box<(Self, Self)>),
     NonNull,
@@ -16,7 +17,7 @@ pub(super) enum Data {
     Primitive,
     Array,
     Object(BTreeMap<String, Self>),
-    Guarded([u32; 2]),
+    Guarded([u32; 2], Option<u32>),
     Unknown,
 }
 
@@ -49,6 +50,11 @@ impl Data {
             return Self::Unknown;
         }
         match expr.without_parentheses() {
+            Expression::CallExpression(c)
+                if flow && let Some(span) = super::guards::checked_input(sem, c) =>
+            {
+                Self::Guarded(span, None)
+            }
             Expression::CallExpression(c) if flow && !c.optional && c.arguments.len() <= 16 => {
                 let Some(slot) = crate::frontend::emitted_jsx::read(sem.scoping(), &c.callee)
                 else {
@@ -84,14 +90,23 @@ impl Data {
                 Self::Missing
             }
             Expression::Identifier(id) => {
-                if let Some(span) = super::guards::nonnull(sem, id).or_else(|| {
+                if flow
+                    && let Some((kind, span)) = super::guards::builtin_test(sem, id)
+                    && let Some(slot) = crate::frontend::emitted_jsx::read(sem.scoping(), expr)
+                {
+                    Self::Builtin(span, slot, kind)
+                } else if let Some(span) = super::guards::nonnull(sem, id).or_else(|| {
                     if flow {
                         super::guards::prior_read(sem, id)
                     } else {
                         None
                     }
                 }) {
-                    Self::Guarded(span)
+                    Self::Guarded(
+                        span,
+                        flow.then(|| crate::frontend::emitted_jsx::read(sem.scoping(), expr))
+                            .flatten(),
+                    )
                 } else if flow {
                     crate::frontend::emitted_jsx::read(sem.scoping(), expr)
                         .map_or(Self::Unknown, Self::Reference)
@@ -141,7 +156,8 @@ impl Data {
             | Self::Reference(_)
             | Self::NonNull
             | Self::Unknown
-            | Self::Guarded(_) => None,
+            | Self::Builtin(..)
+            | Self::Guarded(..) => None,
             _ => Some(false),
         }
     }
@@ -206,7 +222,8 @@ impl Data {
             | Self::Choice(_)
             | Self::NonNull
             | Self::Unknown
-            | Self::Guarded(_) => unknown,
+            | Self::Builtin(..)
+            | Self::Guarded(..) => unknown,
             _ => fail("malformed_raw_html"),
         }
     }
@@ -283,7 +300,11 @@ impl Pattern {
                 }
             }
             (Self::Array, value) => {
-                if let Some(Data::Array) = nonnull(value)? {
+                let resolved = match value {
+                    Data::Guarded(_, Some(slot)) => nonnull(&Data::Reference(*slot))?,
+                    _ => nonnull(value)?,
+                };
+                if let Some(Data::Array) = resolved {
                     *value = Data::Array;
                 }
             }
@@ -309,7 +330,9 @@ impl Pattern {
             {
                 Ok(())
             }
-            (Self::Object(fields), Data::Guarded(span)) if fields.iter().all(|(_, p)| p.flat()) => {
+            (Self::Object(fields), Data::Guarded(span, _))
+                if fields.iter().all(|(_, p)| p.flat()) =>
+            {
                 guards.push(*span);
                 Ok(())
             }

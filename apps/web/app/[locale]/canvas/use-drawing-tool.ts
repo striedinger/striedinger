@@ -4,8 +4,8 @@ import { useState } from "react";
 import type { StrokeStyle } from "./shared-stroke";
 
 const initialColor = "#111111";
-const maximumPenSize = 80;
-const maximumEraserSize = 120;
+export const maximumPenSize = 80;
+export const maximumEraserSize = 120;
 
 type PenTuning = Readonly<
   Partial<Record<PenId, { readonly opacity: number; readonly size: number }>>
@@ -15,50 +15,86 @@ function clampSize(size: number, maximum: number) {
   return Math.min(maximum, Math.max(1, size));
 }
 
+interface DrawingToolState {
+  readonly ink: string;
+  readonly ownInks: Readonly<Partial<Record<PenId, string>>>;
+  readonly tool: Readonly<ToolState>;
+  readonly tuning: PenTuning;
+}
+
+function createDrawingToolState(): DrawingToolState {
+  return {
+    ink: initialColor,
+    ownInks: {},
+    tool: {
+      active: "pen",
+      color: initialColor,
+      eraserSize: 28,
+      opacity: PEN_BY_ID.pen.defaultOpacity,
+      size: PEN_BY_ID.pen.defaultSize,
+    },
+    tuning: {},
+  };
+}
+
+function readInk({ ink, ownInks }: DrawingToolState, id: PenId) {
+  return ownInks[id] ?? PEN_BY_ID[id].defaultColor ?? ink;
+}
+
+function selectTool(state: DrawingToolState, id: ToolId): DrawingToolState {
+  if (id === "eraser") return { ...state, tool: { ...state.tool, active: id } };
+  const preset = PEN_BY_ID[id];
+  const tuning = state.tuning[id];
+  return {
+    ...state,
+    tool: {
+      ...state.tool,
+      active: id,
+      color: readInk(state, id),
+      opacity: tuning?.opacity ?? preset.defaultOpacity,
+      size: tuning?.size ?? preset.defaultSize,
+    },
+  };
+}
+
+function rememberColor(state: DrawingToolState, color: string): DrawingToolState {
+  const pen = state.tool.active === "eraser" ? "pen" : state.tool.active;
+  return PEN_BY_ID[pen].defaultColor === undefined
+    ? { ...state, ink: color }
+    : { ...state, ownInks: { ...state.ownInks, [pen]: color } };
+}
+
+function changeTool<PatchType extends Partial<ToolState>>(
+  state: DrawingToolState,
+  patch: Readonly<PatchType>,
+): DrawingToolState {
+  const tool = { ...state.tool, ...patch };
+  const colored = patch.color === undefined ? state : rememberColor(state, patch.color);
+  if (state.tool.active === "eraser" || (patch.size === undefined && patch.opacity === undefined)) {
+    return { ...colored, tool };
+  }
+  const tuned = { opacity: tool.opacity, size: tool.size };
+  return { ...colored, tool, tuning: { ...state.tuning, [state.tool.active]: tuned } };
+}
+
 export function useDrawingTool() {
-  const [tool, setTool] = useState<ToolState>({
-    active: "pen",
-    color: initialColor,
-    eraserSize: 28,
-    opacity: PEN_BY_ID.pen.defaultOpacity,
-    size: PEN_BY_ID.pen.defaultSize,
-  });
-  const [ink, setInk] = useState(initialColor);
-  const [ownInks, setOwnInks] = useState<Readonly<Partial<Record<PenId, string>>>>({});
-  const [tuning, setTuning] = useState<PenTuning>({});
+  const [state, setState] = useState(createDrawingToolState);
+  const { tool } = state;
 
   function inkFor(id: PenId) {
-    return ownInks[id] ?? PEN_BY_ID[id].defaultColor ?? ink;
+    return readInk(state, id);
   }
 
   function select(id: ToolId) {
-    if (id === "eraser") {
-      setTool({ ...tool, active: id });
-      return;
-    }
-    const preset = PEN_BY_ID[id];
-    setTool({
-      ...tool,
-      active: id,
-      color: inkFor(id),
-      opacity: tuning[id]?.opacity ?? preset.defaultOpacity,
-      size: tuning[id]?.size ?? preset.defaultSize,
+    setState(function applySelection(current) {
+      return selectTool(current, id);
     });
   }
 
   function change(patch: Partial<ToolState>) {
-    const next = { ...tool, ...patch };
-    setTool(next);
-    if (tool.active === "eraser") return;
-    const pen = tool.active;
-    if (patch.color !== undefined) {
-      const { color } = patch;
-      if (PEN_BY_ID[pen].defaultColor === undefined) setInk(color);
-      else setOwnInks({ ...ownInks, [pen]: color });
-    }
-    if (patch.size !== undefined || patch.opacity !== undefined) {
-      setTuning({ ...tuning, [pen]: { opacity: next.opacity, size: next.size } });
-    }
+    setState(function applyChange(current) {
+      return changeTool(current, patch);
+    });
   }
 
   function resize(delta: number) {

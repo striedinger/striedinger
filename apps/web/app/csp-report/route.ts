@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { getClientIdentifierFromHeaders } from "../../lib/client-identifier";
 import { isRateLimited } from "../../lib/rate-limit";
+import { readBodyWithinLimit } from "../../lib/read-body-within-limit";
 import { readCspViolations } from "./read-csp-violations";
 
 const maximumBodyBytes = 64 * 1024;
@@ -10,10 +11,7 @@ const loggedViolationKeys = new Set<string>();
 
 export async function POST<RequestType extends NextRequest>(request: Readonly<RequestType>) {
   const contentType = request.headers.get("content-type") ?? "";
-  const declaredLength = Number(request.headers.get("content-length") ?? "0");
-  if (declaredLength > maximumBodyBytes) return new Response(null, { status: 413 });
-
-  const text = await readBodyWithinLimit(request);
+  const text = await readBodyWithinLimit(request, maximumBodyBytes);
   if (text === undefined) return new Response(null, { status: 413 });
 
   let body: unknown;
@@ -41,19 +39,4 @@ export async function POST<RequestType extends NextRequest>(request: Readonly<Re
   }
 
   return new Response(null, { status: 204 });
-}
-
-async function readBodyWithinLimit<RequestType extends NextRequest>(
-  request: Readonly<RequestType>,
-): Promise<string | undefined> {
-  if (!request.body) return "";
-  const decoder = new TextDecoder();
-  let receivedBytes = 0;
-  let text = "";
-  for await (const chunk of request.body) {
-    receivedBytes += chunk.byteLength;
-    if (receivedBytes > maximumBodyBytes) return undefined;
-    text += decoder.decode(chunk, { stream: true });
-  }
-  return text + decoder.decode();
 }

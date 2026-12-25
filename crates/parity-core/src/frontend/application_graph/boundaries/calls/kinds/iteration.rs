@@ -202,6 +202,11 @@ impl Evaluation<'_> {
             return Ok(kind);
         }
         if let Some(slot) = it.binding
+            && let Some(kind) = self.row_element(path, slot)?
+        {
+            return Ok(kind);
+        }
+        if let Some(slot) = it.binding
             && module.profile.is_some_and(|p| p.policy.closed_collections)
         {
             let target = if module.imports.contains_key(&slot) {

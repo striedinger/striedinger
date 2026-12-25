@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasOperation, SharedStroke } from "./shared-stroke";
 
 import { itemAt } from "../../../lib/values";
+import { POST } from "../../canvas-strokes.json/route";
 import { loadCanvasSnapshot } from "./load-canvas-snapshot";
 import { OperationSaver } from "./operation-saver";
 import { saveCanvasOperations } from "./save-canvas-operations";
@@ -14,13 +15,6 @@ const { isRateLimited } = vi.hoisted(function createRateLimitMock() {
 
 vi.mock("../../../lib/rate-limit", function mockRateLimit() {
   return { isRateLimited };
-});
-vi.mock("next/headers", function mockHeaders() {
-  return {
-    headers() {
-      return Promise.resolve(new Headers());
-    },
-  };
 });
 vi.mock("next/server", function mockServer() {
   return {
@@ -47,6 +41,14 @@ function createStroke(order = 1) {
   );
 }
 
+function createSaveRequest(body: string, origin = "https://striedinger.co") {
+  return new Request("https://striedinger.co/canvas-strokes.json", {
+    body,
+    headers: { host: "striedinger.co", origin },
+    method: "POST",
+  });
+}
+
 function createRedisStream() {
   const entries: Array<{ readonly id: string; readonly fields: readonly unknown[] }> = [];
   function run(command: readonly unknown[]): unknown {
@@ -63,7 +65,11 @@ function createRedisStream() {
         return [entry.id, entry.fields];
       });
   }
-  return function respond(_url: unknown, init?: { readonly body?: unknown }) {
+  return function respond(url: unknown, init?: { readonly body?: unknown }) {
+    if (url === "/canvas-strokes.json") return POST(createSaveRequest(String(init?.body)));
+    if (url !== "https://redis.example/pipeline") {
+      return Promise.reject(new TypeError("fetch failed"));
+    }
     const commands: unknown = JSON.parse(String(init?.body));
     if (!Array.isArray(commands)) throw new TypeError("Expected commands");
     return Promise.resolve(
@@ -79,8 +85,10 @@ function createRedisStream() {
 describe("shared canvas", function describeSharedCanvas() {
   beforeEach(function useRedisStream() {
     isRateLimited.mockResolvedValue(false);
-    vi.stubEnv("KV_REST_API_URL", "https://redis.example");
-    vi.stubEnv("KV_REST_API_TOKEN", "token");
+    vi.stubEnv("KV_REST_API_URL", "https://archived-redis.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "archived-token");
+    vi.stubEnv("UPSTASH_KV_REST_API_URL", "https://redis.example");
+    vi.stubEnv("UPSTASH_KV_REST_API_TOKEN", "token");
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(createRedisStream()));
   });
 
@@ -143,9 +151,27 @@ describe("shared canvas", function describeSharedCanvas() {
     expect(snapshot?.operations).not.toContainEqual({ stroke: undoneStroke, type: "add" });
   });
 
-  it("does not store strokes dated far in the future", async function dropsFutureStrokes() {
+  it("stores strokes from a fast clock with a current order", async function limitsOrder() {
     const stroke = createStroke(Date.now() + 86_400_000);
+    vi.useFakeTimers({ toFake: ["Date"] });
     await saveCanvasOperations([{ stroke, type: "add" }]);
+    const snapshot = await loadCanvasSnapshot();
+    expect(snapshot?.operations).toStrictEqual([
+      { stroke: { ...stroke, order: Date.now() }, type: "add" },
+    ]);
+  });
+
+  it("reports a failed save so the stroke is retried", async function reportsFailedSave() {
+    const operations: CanvasOperation[] = [{ stroke: createStroke(), type: "add" }];
+    await expect(saveCanvasOperations(operations)).resolves.toBe(true);
+    isRateLimited.mockResolvedValue(true);
+    await expect(saveCanvasOperations(operations)).resolves.toBe(false);
+  });
+
+  it("does not store strokes sent by other sites", async function rejectsOtherSites() {
+    const body = JSON.stringify([{ stroke: createStroke(), type: "add" }]);
+    const response = await POST(createSaveRequest(body, "https://example.com"));
+    expect(response.status).toBe(403);
     const snapshot = await loadCanvasSnapshot();
     expect(snapshot?.operations).toStrictEqual([]);
   });

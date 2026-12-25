@@ -300,7 +300,7 @@ fn policy(report: &mut Json, options: Options) {
     report["policy"]["closed_collections"] = json!(options.closed_collections);
     report["policy"]["immutable_data"] = json!(options.immutable_data);
     if options.immutable_data {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Traced literal records, dense row arrays and their individual rows, key arrays and derived dictionaries retain their own data and elements across aliases, awaits, callbacks and caches. Standard prototypes, Object.assign, Object.fromEntries, Promise.all, iteration and module imports without interception. React cache only reuses the selected producer's results. Traced lazy components receive exactly the recorded JSX props with no extra consumers or rewriting."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Traced literal records, dense row arrays and their individual rows, key and entry arrays, component lookup tables and derived dictionaries retain their own data and elements across aliases, awaits, callbacks and caches. Standard prototypes, Object.assign, Object.fromEntries, Object.entries, Object.keys, Object.getOwnPropertyNames, Promise.all, iteration and module imports without interception. React cache only reuses the selected producer's results. Traced lazy and indirectly selected components receive exactly the recorded JSX props with no extra consumers or rewriting."));
     }
     if options.closed_collections {
         report["assumptions"].as_array_mut().expect("array").push(json!("All consumers of selected exported arrays are present in the emitted graph. No external mutations, dynamic consumers, module namespace escapes or reflection beyond the indexed uses."));
@@ -353,7 +353,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v21");
+    report["semantic_model"] = json!("compiled-application-contracts-v25");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

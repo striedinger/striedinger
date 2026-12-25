@@ -1,9 +1,10 @@
 import type { Stroke } from "drawesome";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { PainterIdentity } from "./painter-identity";
 
+import { CanvasClock } from "./canvas-clock";
 import { OperationSaver } from "./operation-saver";
 import { saveCanvasOperations } from "./save-canvas-operations";
 import {
@@ -29,15 +30,15 @@ export function useSharedCanvas(identity: PainterIdentity) {
   const [saver] = useState(function createSaver() {
     return new OperationSaver({ onStatusChange: setIsSaveDelayed, save: saveCanvasOperations });
   });
-  const clockOffset = useRef(0);
-  const { getLiveSender, peers, shareOperation } = useCanvasRoom(board, identity);
+  const [clock] = useState(createCanvasClock);
+  const { getLiveSender, peers, shareOperation } = useCanvasRoom(board, clock, identity);
 
   const applySnapshot = useCallback(
     function applySnapshot(snapshot: CanvasSnapshot) {
-      clockOffset.current = snapshot.now - Date.now();
+      clock.synchronize(snapshot);
       board.apply(snapshot.operations);
     },
-    [board],
+    [board, clock],
   );
 
   function publish(operation: CanvasOperation) {
@@ -47,7 +48,7 @@ export function useSharedCanvas(identity: PainterIdentity) {
   }
 
   function readNextOrder() {
-    return board.nextOrder(Date.now() + clockOffset.current);
+    return board.nextOrder(clock.now());
   }
 
   function addStroke<StrokeType extends Stroke>(stroke: Readonly<StrokeType>) {
@@ -83,6 +84,10 @@ export function useSharedCanvas(identity: PainterIdentity) {
     redo,
     undo,
   };
+}
+
+function createCanvasClock() {
+  return new CanvasClock();
 }
 
 function createStrokeBoard() {

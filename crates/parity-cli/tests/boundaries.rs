@@ -3935,7 +3935,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v22");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v26");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -5074,4 +5074,266 @@ fn tuple_and_record_patterns_keep_only_definite_common_columns() {
             "{state}"
         );
     }
+}
+
+#[test]
+fn only_normal_dominating_validation_can_refine_a_stable_input() {
+    let dir = tree(&[(
+        "app/guards.ts",
+        r"
+        function requireNumber(x){if(typeof x!=='number'){throw 1}}
+        async function later(x){if(typeof x!=='number')throw 1}
+        function* deferred(x){if(typeof x!=='number')throw 1}
+        function returns(x){if(typeof x!=='number')return}
+        function defaulted(x=0){if(typeof x!=='number')throw 1}
+        export function set(ok,a,b,c,d,e,f,g,h,i,j,k){
+            let v=0,w=0,x=0,y=0,z=0,aa=0,bb=0,cc=0,dd=0,ee=0,ff=0;
+            requireNumber(a);
+            if(typeof b!=='number')return;
+            if(!Number.isFinite(c)||!ok)return;
+            v=a;w=b;x=c;
+            later(d);y=d;
+            deferred(e);z=e;
+            returns(f);aa=f;
+            defaulted(g);bb=g;
+            if(ok)requireNumber(h);cc=h;
+            try{requireNumber(i)}catch{}dd=i;
+            requireNumber(j);j=ok;ee=j;
+            requireNumber(...[k]);ff=k;
+            return [v,w,x,y,z,aa,bb,cc,dd,ee,ff]
+        }
+    ",
+    )]);
+    let report = run(dir.path(), &DATA_FLAGS[..3], 2);
+    let states = checks(&report, "binding_state");
+    assert_eq!(states.len(), 11);
+    for (i, s) in states.iter().enumerate() {
+        assert_eq!(
+            s["status"],
+            if i < 3 {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn throwing_input_candidate_has_separate_evidence_for_fields_and_parameters() {
+    let text = r"
+        function read({x}){return x}
+        export function write(x,row,items){
+            'use strict';
+            let v=0,w='',a=[];
+            v=x;w=row.name;a=items;
+            read(row.payload);
+            return [v,w,a]
+        }";
+    let dir = tree(&[("app/write.ts", text)]);
+    let manifest = serde_json::json!({"write.ts":{"sha256":parity_core::sha256(text.as_bytes()),"parameters":{"x":"number","row":"record","row.name":"string","row.payload":"record","items":"array"}}});
+    fs::write(dir.path().join("facts.json"), manifest.to_string()).unwrap();
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--standard-collections",
+        "--assume-parameters",
+        "facts.json",
+        "--plan-input-guards",
+    ];
+    let original = run(dir.path(), &args[..5], 2);
+    let checked = run(dir.path(), &args, 2);
+    for key in ["coverage", "project", "parameter_analysis", "status"] {
+        assert_eq!(original[key], checked[key]);
+    }
+    assert_ne!(original["state_binding"], checked["state_binding"]);
+    let plan = &checked["input_guards"];
+    assert_eq!(plan["verified"], 4, "{plan}");
+    assert_eq!(plan["remaining"], 0);
+    assert_eq!(plan["scope"], "GUARDED_CANDIDATE_ONLY");
+    assert!(!plan.to_string().contains("parameter_domain"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("app/write.ts")).unwrap(),
+        text
+    );
+}
+
+fn expect_record_checks(report: &Value, kind: &str, expected: &[usize]) {
+    let sites = checks(report, kind);
+    for (i, c) in sites.iter().enumerate() {
+        assert_eq!(
+            c["status"],
+            if expected.contains(&i) {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "site {i}: {c}"
+        );
+    }
+}
+
+#[test]
+fn record_flow_audits_every_alias_and_private_call() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0,j=0,k=0;
+        function leaf({n:value}){a=value}
+        const relay=record=>{const copy=record;leaf(copy)};
+        const payload={n:1};relay(payload);relay({n:2});
+        function enqueue(p){queueMicrotask(()=>{b=p.n})}
+        enqueue({n:1});
+        function mixed({n}){c=n} mixed({n:2});mixed({n:'s'});
+        function mutate(p){p.n='x';d=p.n}
+        const obj={n:1};mutate(obj);
+        function accessor(p){e=p.n} accessor({get n(){return 1}});
+        function leaks(p){f=p.n} const escaped={n:1};send(escaped);leaks(escaped);
+        function missing({n}){g=n} missing({other:1});
+        function defaults({n=0}){h=n} defaults({n:1});
+        function sneaky(p){arguments[0].n='x';i=p.n} sneaky({n:1});
+        function later(p){const alias=p;laterWrite(()=>{alias.n='x'});j=p.n}
+        later({n:0});
+        export function open(p){k=p.n}open({n:1});
+    ",
+    )]);
+    let r = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&r, "binding_state").len(), 11);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn record_flow_projects_only_fresh_own_data_on_all_exits() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+            export function choose(flag,x){if(flag)return {n:x};return {n:2}}
+            export const other=flag=>flag?{n:0}:{n:'x'};
+            export const get=()=>({get n(){return 1}});
+            export async function later(){return {n:1}}
+            export function partial(flag){if(flag)return {n:2}}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+            import {choose,other,get,later,partial} from './lib';
+            export function read(flag) {
+                let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0;
+                a=choose(flag,1).n;
+                const r=choose(flag,2);const copy=r;b=copy['n'];
+                c=other(flag).n;d=get().n;e=later().n;f=partial(flag).n;
+                const leak=choose(flag,1);send(leak);g=leak.n;
+                const bad=choose(flag,1);bad.n='x';h=bad.n;
+                i=choose(flag,'s').n;
+                return [a,b,c,d,e,f,g,h,i]
+            }
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&r, "binding_state").len(), 9);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+    fs::write(
+        dir.path().join("app/main.ts"),
+        "import {choose} from './lib'; let x='';x=choose(true,1).n;",
+    )
+    .unwrap();
+    let r = run(dir.path(), &["--application"], 1);
+    assert_eq!(checks(&r, "binding_state")[0]["status"], "VIOLATED");
+}
+
+#[test]
+fn record_flow_jsx_inputs_must_agree_and_remain_private() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        import {useState} from 'react';
+        function A({row}){const [x,set]=useState(0);set(row.n);return null}
+        function B({row}){const [x,set]=useState(0);set(row.n);return null}
+        function C({row}){const [x,set]=useState(0);row.n='x';set(row.n);return null}
+        export function page(){return [<A row={{n:1}}/>,<B row={{n:1}}/>,<B row={{n:'bad'}}/>,<C row={{n:1}}/>]}
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "hook_state").len(), 3);
+    expect_record_checks(&r, "hook_state", &[0]);
+    expect_record_checks(&run(dir.path(), &DATA_FLAGS[..5], 2), "hook_state", &[]);
+}
+
+#[test]
+fn record_flow_indirect_jsx_does_not_certify_the_lookup() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        function A(p){return <div {...p}/>}
+        function B(p){return <img {...p}/>}
+        function C(p){return <img {...p}/>}
+        function D(p){return <div {...p}/>}
+        function E(p){return <div {...p}/>}
+        const views={left:A,right:B}, others={extra:C}, unknown={also:D};
+        leak(unknown);
+        export const publicViews={item:E};
+        export function View({k}){const Item=k?views[k]:A;const Image=others[k];return [<Item/>,<Image>bad</Image>,<D/>,<E/>]}
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "jsx_host").len(), 5);
+    expect_record_checks(&r, "jsx_host", &[0, 1]);
+    assert_eq!(checks(&r, "jsx_component")[0]["status"], "UNSUPPORTED");
+    expect_record_checks(&run(dir.path(), &DATA_FLAGS[..5], 2), "jsx_host", &[]);
+}
+
+#[test]
+fn record_flow_arrays_require_dense_unmodified_sources() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function visit(input) {
+            let a=[],b=[],c='',d=[],e=[],f=[],g=[],h=[],i=[];
+            const pairs=[[1],[2]], entries=Object.entries(input), keys=Object.keys(input);
+            pairs.forEach(x=>{a=x});for(const pair of entries)b=pair;
+            for(const key of keys)c=key;
+            const sparse=[[1],,[2]];for(const x of sparse)d=x;
+            const mixed=[[1],{}];for(const x of mixed)e=x;
+            const changed=[[1]];changed.push(null);for(const x of changed)f=x;
+            const alias=[[1]];const other=alias;other.push(null);for(const x of alias)g=x;
+            const failed=Object.entries(input);change(failed);for(const x of failed)h=x;
+            const [first,...rest]=input;i=rest;
+            return [a,b,c,d,e,f,g,h,i]
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 9);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 8]);
+}
+
+#[test]
+fn record_flow_checks_direct_arguments_and_destructured_results() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0;
+        const make=n=>({n,size:n});
+        function read(p){a=p.n} read(make(1));
+        const {n:value}=make(1); b=value;
+        function unpack({n}){c=n}unpack(make(2));
+        d=make(3).size;
+        function exposed(p){other(p);e=p.n}exposed(make(1));
+        function partial(p){f=p.n}partial(make(1));partial({n:false});
+        const {missing,n:found}=make(2);g=found;
+    ",
+    )]);
+    let r = run(dir.path(), &["--application"], 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 3]);
 }

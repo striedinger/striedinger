@@ -9,14 +9,21 @@ type SurfaceEvent = ReactPointerEvent<HTMLElement>;
 
 interface CanvasPointersOptions {
   readonly onCancelStroke: () => void;
+  readonly onEndStroke: () => void;
   readonly onMove: (position: BoardPosition | null) => void;
   readonly onMoveView: (from: ViewAnchor, to: ViewAnchor, zoom: number) => void;
   readonly onStartStroke: (position: BoardPosition) => void;
   readonly view: CanvasView | undefined;
 }
 
+interface ActiveDrawing {
+  readonly isPen: boolean;
+  readonly pointerId: number;
+  readonly target: EventTarget;
+}
+
 interface PointerState {
-  drawingPointer: number | null;
+  drawing: ActiveDrawing | null;
   isCancellingStroke: boolean;
   isMovingView: boolean;
   readonly pointers: Map<number, ViewAnchor>;
@@ -45,13 +52,14 @@ function measurePointers(pointers: ReadonlyMap<number, ViewAnchor>) {
 
 export function useCanvasPointers({
   onCancelStroke,
+  onEndStroke,
   onMove,
   onMoveView,
   onStartStroke,
   view,
 }: CanvasPointersOptions) {
   const state = useRef<PointerState>({
-    drawingPointer: null,
+    drawing: null,
     isCancellingStroke: false,
     isMovingView: false,
     pointers: new Map(),
@@ -69,20 +77,22 @@ export function useCanvasPointers({
     event.stopPropagation();
     if (current.isMovingView) return;
     current.isMovingView = true;
-    if (current.drawingPointer === null) return;
-    const { drawingPointer } = current;
-    current.drawingPointer = null;
+    if (current.drawing === null) return;
+    const { pointerId, target } = current.drawing;
+    current.drawing = null;
     onCancelStroke();
     current.isCancellingStroke = true;
-    event.target.dispatchEvent(
-      new PointerEvent("pointercancel", { bubbles: true, pointerId: drawingPointer }),
-    );
+    target.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId }));
     current.isCancellingStroke = false;
   }
 
   function handlePointerDown<EventType extends SurfaceEvent>(event: Readonly<EventType>) {
     const { current } = state;
-    if (event.pointerType === "pen") current.sawPen = true;
+    if (event.pointerType === "pen") {
+      current.sawPen = true;
+      current.isMovingView = false;
+      current.pointers.clear();
+    }
     const anchor = readAnchor(event);
     if (event.pointerType === "mouse" && event.button !== 0) {
       if (event.button !== 1) {
@@ -96,21 +106,33 @@ export function useCanvasPointers({
       return;
     }
     if (event.pointerType === "touch") {
+      if (current.drawing?.isPen === true) {
+        event.stopPropagation();
+        return;
+      }
       current.pointers.set(event.pointerId, anchor);
       if (current.pointers.size > 1 || current.isMovingView) {
         startMovingView(event);
         return;
       }
-      if (current.sawPen) return;
+      if (current.sawPen) {
+        event.stopPropagation();
+        return;
+      }
     }
-    if (current.drawingPointer !== null) return;
-    current.drawingPointer = event.pointerId;
+    if (current.drawing !== null || event.target === event.currentTarget) return;
+    current.drawing = {
+      isPen: event.pointerType === "pen",
+      pointerId: event.pointerId,
+      target: event.target,
+    };
     const position = toBoard(anchor);
     if (position) onStartStroke(position);
   }
 
   function handlePointerMove<EventType extends SurfaceEvent>(event: Readonly<EventType>) {
     const { current } = state;
+    if (event.pointerType === "pen") current.sawPen = true;
     const anchor = readAnchor(event);
     if (current.isMovingView) {
       event.stopPropagation();
@@ -131,7 +153,10 @@ export function useCanvasPointers({
     const { current } = state;
     if (current.isCancellingStroke) return;
     current.pointers.delete(event.pointerId);
-    if (current.drawingPointer === event.pointerId) current.drawingPointer = null;
+    if (current.drawing?.pointerId === event.pointerId) {
+      current.drawing = null;
+      onEndStroke();
+    }
     if (!current.isMovingView) return;
     event.stopPropagation();
     if (current.pointers.size === 0) current.isMovingView = false;

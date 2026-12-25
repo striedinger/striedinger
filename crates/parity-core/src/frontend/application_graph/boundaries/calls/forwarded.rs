@@ -8,6 +8,8 @@ use oxc_ast::ast::{
 };
 use std::collections::BTreeSet;
 
+mod selection;
+
 type Range = [u32; 2];
 
 #[derive(Default)]
@@ -15,6 +17,7 @@ pub(super) struct Forwarded {
     pub(super) opaque: BTreeSet<String>,
     uses: BTreeMap<Range, u32>,
     escapes: BTreeSet<u32>,
+    selected: BTreeMap<u32, BTreeMap<Range, bool>>,
     untracked: BTreeSet<String>,
     inputs: BTreeMap<u32, Inputs>,
     immutable: BTreeMap<u32, Inputs>,
@@ -24,6 +27,7 @@ pub(super) struct Forwarded {
 struct Inputs {
     callers: Vec<(String, Range)>,
     blocked: bool,
+    indirect: bool,
     children: bool,
 }
 
@@ -127,6 +131,30 @@ fn spread(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<u32> {
     stable(sem.scoping(), f.id.as_ref()?)
 }
 
+impl Inputs {
+    fn selected(
+        &mut self,
+        path: &str,
+        sites: &BTreeMap<Range, bool>,
+        lazy: bool,
+        budget: &mut usize,
+    ) -> Result<(), String> {
+        if lazy || self.callers.len() + sites.len() > 128 {
+            self.blocked = true;
+            return Ok(());
+        }
+        self.indirect = true;
+        for (&span, &children) in sites {
+            *budget = budget
+                .checked_sub(1 + path.len() / 32)
+                .ok_or("JSX selection budget exceeded")?;
+            self.children |= children;
+            self.callers.push((path.to_owned(), span));
+        }
+        Ok(())
+    }
+}
+
 impl Forwarded {
     pub(super) fn immutable_callers(&self, slot: u32) -> Option<&[(String, Range)]> {
         let inputs = self.immutable.get(&slot)?;
@@ -134,7 +162,8 @@ impl Forwarded {
     }
     pub(super) fn callers(&self, slot: u32) -> Option<&[(String, Range)]> {
         let inputs = self.inputs.get(&slot)?;
-        (!inputs.blocked && !inputs.callers.is_empty()).then_some(&inputs.callers)
+        (!inputs.blocked && !inputs.indirect && !inputs.callers.is_empty())
+            .then_some(&inputs.callers)
     }
 }
 
@@ -154,6 +183,12 @@ impl Bindings {
         {
             return;
         }
+        let configs = (!self.effects.dynamic
+            && self
+                .profile
+                .is_some_and(|p| p.closed_jsx && p.policy.immutable_data))
+        .then(|| self.host_configs());
+        let mut budget = 4096usize;
         for n in sem.nodes().iter() {
             match n.kind() {
                 AstKind::ExportAllDeclaration(d) if d.exported.is_some() => {
@@ -213,7 +248,17 @@ impl Bindings {
                     {
                         continue;
                     }
-                    self.forwarded.escapes.insert(slot);
+                    if let Some(configs) = &configs
+                        && let Some(sites) = self.selections(sem, n.id(), configs, &mut budget)
+                    {
+                        self.forwarded
+                            .selected
+                            .entry(slot)
+                            .or_default()
+                            .extend(sites);
+                    } else {
+                        self.forwarded.escapes.insert(slot);
+                    }
                 }
                 _ => (),
             }
@@ -329,6 +374,15 @@ impl Sites {
                         inputs.blocked = true;
                     }
                 }
+            }
+            for (&slot, sites) in &m.forwarded.selected {
+                let Some(pair) = resolve(path, slot, budget)? else {
+                    continue;
+                };
+                let Some(inputs) = table.get_mut(&pair) else {
+                    continue;
+                };
+                inputs.selected(path, sites, lazy, budget)?;
             }
             for &slot in &m.forwarded.escapes {
                 if let Some(pair) = resolve(path, slot, budget)?

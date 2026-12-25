@@ -9,5 +9,6 @@ export const messages = defineMessages({
   "Other people here: {count}": "Other people here: {count}",
   "Not saved yet. Trying again…": "Not saved yet. Trying again…",
   Canvas: "Canvas",
+  Size: "Size",
   You: "You",
 });
