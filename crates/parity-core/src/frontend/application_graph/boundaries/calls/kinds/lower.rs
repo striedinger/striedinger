@@ -26,7 +26,7 @@ pub(super) enum Term {
     Call(u32, Vec<Self>),
     Operator(Kind, Box<(Self, Self)>),
     Guard(Range, Kind),
-    NumberTest(Range, u32),
+    BuiltinTest(Range, u32, Kind),
     Await(Box<Self>),
     WebResult(Range, Kind),
     Present(Range, u32),
@@ -427,8 +427,8 @@ impl Term {
             return Self::Guard(span, kind);
         }
         if let Some(slot) = read(sem.scoping(), e) {
-            if let Some(span) = super::super::super::guards::number_test(sem, id) {
-                return Self::NumberTest(span, slot);
+            if let Some((kind, span)) = super::super::super::guards::builtin_test(sem, id) {
+                return Self::BuiltinTest(span, slot, kind);
             }
             if let Some(span) = super::super::super::guards::nonnull(sem, id)
                 && super::super::origins::find_binding(sem, e)

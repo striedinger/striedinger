@@ -58,6 +58,7 @@ type Row = (usize, usize, Vec<usize>);
 #[derive(Default)]
 struct Tables {
     parameters: BTreeSet<Row>,
+    validated: BTreeSet<Row>,
     guarded: BTreeSet<Row>,
     setters: BTreeSet<Row>,
     proposals: BTreeSet<Row>,
@@ -293,8 +294,9 @@ impl Tables {
         Ok(())
     }
 
-    fn parameter_evidence(&mut self, report: &Json) -> Result<(), String> {
-        let Some(analysis) = report.get("parameter_analysis") else {
+    fn parameter_evidence(&mut self, report: &Json, key: &str) -> Result<(), String> {
+        let guarded = key == "input_guards";
+        let Some(analysis) = report.get(key) else {
             return Ok(());
         };
         let mut conditional = Self::default();
@@ -310,7 +312,7 @@ impl Tables {
                 let base = &report["project"]["modules"][module]["checks"][index];
                 let check = &entry["check"];
                 if base["status"] != "UNSUPPORTED"
-                    || check["span"] != base["span"]
+                    || (!guarded && check["span"] != base["span"])
                     || check["kind"] != base["kind"]
                 {
                     return Err("parameter site differs from original".into());
@@ -322,7 +324,11 @@ impl Tables {
                 }
             }
         }
-        self.parameters = conditional.cells;
+        if guarded {
+            self.validated = conditional.cells;
+        } else {
+            self.parameters = conditional.cells;
+        }
         Ok(())
     }
     fn extract(report: &Json) -> Result<Self, String> {
@@ -405,12 +411,14 @@ impl Tables {
             }
         }
         tables.guarded_evidence(report)?;
-        tables.parameter_evidence(report)?;
+        tables.parameter_evidence(report, "parameter_analysis")?;
+        tables.parameter_evidence(report, "input_guards")?;
         if tables.edges.len() > 8192
             || tables.cells.len()
                 + tables.rejected.len()
                 + tables.open.len()
                 + tables.parameters.len()
+                + tables.validated.len()
                 + tables.guarded.len()
                 + tables.inputs.len()
                 + tables.setters.len()
@@ -501,6 +509,12 @@ impl Tables {
             script.push_str("theorem preservation : ∀ s ∈ slots, ∀ x, Reached s x → s.accepts x = true := invariant slots (by decide)\n#print axioms preservation\n");
             expected.push_str("'preservation' does not depend on any axioms\n");
         }
+        if !self.validated.is_empty() {
+            let slots = Self::rows(&self.validated);
+            let _ = writeln!(script, "def validatedSlots : List Cell := [{slots}]");
+            script.push_str("theorem inputGuardPreservation : ∀ s ∈ validatedSlots, ∀ x, Reached s x → s.accepts x = true := invariant validatedSlots (by decide)\n#print axioms inputGuardPreservation\n");
+            expected.push_str("'inputGuardPreservation' does not depend on any axioms\n");
+        }
         if !self.parameters.is_empty() {
             let slots = Self::rows(&self.parameters);
             let _ = writeln!(script, "def parameterSlots : List Cell := [{slots}]");
@@ -567,6 +581,7 @@ pub(super) fn binding(report: &Json) -> Result<String, String> {
         "compiler",
         "project",
         "parameter_analysis",
+        "input_guards",
     ]
     .map(|key| &report[key]);
     let digest = sha256(&serde_json::to_vec(&binding).map_err(|e| e.to_string())?);
@@ -609,6 +624,13 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
         report["proof_artifacts"][0]["scope"] = json!(
             "Accepted kind preservation and acyclic static edges. Rank zero represents host assumptions and rank one checked ESM leaves. Source translation, dependency evaluation, table extraction and completeness remain trusted."
         );
+    }
+    if !tables.validated.is_empty() {
+        let proof = &mut report["proof_artifacts"][0];
+        let scope = proof["scope"].as_str().unwrap_or_default();
+        proof["scope"] = json!(format!(
+            "{scope} inputGuardPreservation covers accepted state tables for the rechecked input guard candidate only. Lean does not prove the edits, caller compliance or preservation of behavior."
+        ));
     }
     if !tables.parameters.is_empty() {
         let proof = &mut report["proof_artifacts"][0];

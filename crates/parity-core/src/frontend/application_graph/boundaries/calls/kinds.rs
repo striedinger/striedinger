@@ -760,11 +760,13 @@ impl Evaluation<'_> {
                 self.metadata(path, *span, inner, key, frame, depth)
             }
             Term::Reference(slot) => self.reference(path, *slot, frame, depth),
-            Term::NumberTest(span, slot) => {
-                if module.profile.is_some_and(|p| p.standard_globals)
-                    && self.record(path, *span, "global")?
+            Term::BuiltinTest(span, slot, kind) => {
+                if module.profile.is_some_and(|p| {
+                    p.standard_globals && (*kind == "number" || p.standard_collections)
+                }) && self.record(path, *span, "global")?
+                    && (*kind == "number" || self.record(path, *span, "collection")?)
                 {
-                    Ok("number")
+                    Ok(kind)
                 } else {
                     self.reference(path, *slot, frame, depth)
                 }
@@ -833,6 +835,7 @@ impl Sites {
     ) -> Result<Option<super::Data>, String> {
         use super::Data;
         let term = match data {
+            Data::Builtin(span, slot, kind) => Term::BuiltinTest(*span, *slot, kind),
             Data::Reference(s) => Term::Reference(*s),
             Data::Field(s, key) => Term::Read(*s, key.clone()),
             Data::Choice(pair) => {
@@ -840,6 +843,18 @@ impl Sites {
                 let mut branch = |v: &Data| match v {
                     Data::NonNull | Data::Primitive | Data::Object(_) => Ok(Some(Data::NonNull)),
                     Data::Array => Ok(Some(Data::Array)),
+                    Data::Guarded(span) => {
+                        let mut engine = Evaluation {
+                            sites: self,
+                            index,
+                            budget,
+                            trace,
+                            remaining: 256,
+                        };
+                        Ok(engine
+                            .record(path, *span, "guard")?
+                            .then_some(Data::NonNull))
+                    }
                     _ => self.shape(path, v, index, budget, trace),
                 };
                 return match (branch(&pair.0)?, branch(&pair.1)?) {

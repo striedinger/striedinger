@@ -3935,7 +3935,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v22");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v24");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -5074,4 +5074,87 @@ fn tuple_and_record_patterns_keep_only_definite_common_columns() {
             "{state}"
         );
     }
+}
+
+#[test]
+fn only_normal_dominating_validation_can_refine_a_stable_input() {
+    let dir = tree(&[(
+        "app/guards.ts",
+        r"
+        function requireNumber(x){if(typeof x!=='number'){throw 1}}
+        async function later(x){if(typeof x!=='number')throw 1}
+        function* deferred(x){if(typeof x!=='number')throw 1}
+        function returns(x){if(typeof x!=='number')return}
+        function defaulted(x=0){if(typeof x!=='number')throw 1}
+        export function set(ok,a,b,c,d,e,f,g,h,i,j,k){
+            let v=0,w=0,x=0,y=0,z=0,aa=0,bb=0,cc=0,dd=0,ee=0,ff=0;
+            requireNumber(a);
+            if(typeof b!=='number')return;
+            if(!Number.isFinite(c)||!ok)return;
+            v=a;w=b;x=c;
+            later(d);y=d;
+            deferred(e);z=e;
+            returns(f);aa=f;
+            defaulted(g);bb=g;
+            if(ok)requireNumber(h);cc=h;
+            try{requireNumber(i)}catch{}dd=i;
+            requireNumber(j);j=ok;ee=j;
+            requireNumber(...[k]);ff=k;
+            return [v,w,x,y,z,aa,bb,cc,dd,ee,ff]
+        }
+    ",
+    )]);
+    let report = run(dir.path(), &DATA_FLAGS[..3], 2);
+    let states = checks(&report, "binding_state");
+    assert_eq!(states.len(), 11);
+    for (i, s) in states.iter().enumerate() {
+        assert_eq!(
+            s["status"],
+            if i < 3 {
+                "MODEL_CHECKED"
+            } else {
+                "UNSUPPORTED"
+            },
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn throwing_input_candidate_has_separate_evidence_for_fields_and_parameters() {
+    let text = r"
+        function read({x}){return x}
+        export function write(x,row,items){
+            'use strict';
+            let v=0,w='',a=[];
+            v=x;w=row.name;a=items;
+            read(row.payload);
+            return [v,w,a]
+        }";
+    let dir = tree(&[("app/write.ts", text)]);
+    let manifest = serde_json::json!({"write.ts":{"sha256":parity_core::sha256(text.as_bytes()),"parameters":{"x":"number","row":"record","row.name":"string","row.payload":"record","items":"array"}}});
+    fs::write(dir.path().join("facts.json"), manifest.to_string()).unwrap();
+    let args = [
+        "--application",
+        "--standard-globals",
+        "--standard-collections",
+        "--assume-parameters",
+        "facts.json",
+        "--plan-input-guards",
+    ];
+    let original = run(dir.path(), &args[..5], 2);
+    let checked = run(dir.path(), &args, 2);
+    for key in ["coverage", "project", "parameter_analysis", "status"] {
+        assert_eq!(original[key], checked[key]);
+    }
+    assert_ne!(original["state_binding"], checked["state_binding"]);
+    let plan = &checked["input_guards"];
+    assert_eq!(plan["verified"], 4, "{plan}");
+    assert_eq!(plan["remaining"], 0);
+    assert_eq!(plan["scope"], "GUARDED_CANDIDATE_ONLY");
+    assert!(!plan.to_string().contains("parameter_domain"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("app/write.ts")).unwrap(),
+        text
+    );
 }

@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v21":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v23":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v21"
+    report["semantic_model"] = "compiled-application-contracts-v23"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1288,7 +1288,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v21"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v23"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
@@ -1568,3 +1568,68 @@ with tempfile.TemporaryDirectory() as temp:
     report["project"]["modules"]["put.js"]["checks"].append(check)
     if combined.is_valid(report):
         raise RuntimeError("conditional evidence allowed in baseline")
+    plan = "--plan-input-guards"
+    proof = Path(temp) / "validated.lean"
+    guarded = analyze_inputs(valid, plan, "--emit-lean", proof)
+    combined.validate(guarded)
+    if guarded["input_guards"]["verified"] != 1 or "inputGuardPreservation" not in proof.read_text():
+        raise RuntimeError("missing guarded state proof")
+    if not analyze_inputs(valid, plan, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("guarded state proof replay failed")
+    if analyze_inputs(valid, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("guarded state proof reused on original")
+    site = guarded["input_guards"]["modules"]["put.js"][0]["check"]
+    for obj, key, invalid in [(guarded, "semantic_model", "compiled-application-contracts-v21"),
+                              (guarded["input_guards"], "scope", "ORIGINAL"),
+                              (site, "status", "UNSUPPORTED"),
+                              (site["state"], "sources", [source])]:
+        saved = obj[key]
+        obj[key] = invalid
+        if combined.is_valid(guarded):
+            raise RuntimeError(f"invalid input guard evidence accepted for {key}")
+        obj[key] = saved
+
+    text = """export function put(x,row,items){
+        "use strict";
+        const marker='🕵';
+        let a=0,b='',c=0;
+        a=x;b=row.name;
+        for(const value of items){c=value}
+        return [marker,a,b,c]
+    }"""
+    (root / "put.ts").write_text(text)
+    valid = {"sha256": hashlib.sha256(text.encode()).hexdigest(),
+             "parameters": {"x":"number","row":"record","row.name":"string","items":"array","items[]":"number"}}
+    command = [cli, "verify", "--root", root, "--application", "--standard-globals",
+               "--standard-collections", "--assume-parameters", manifest]
+    guarded = analyze_inputs(valid, plan)
+    combined.validate(guarded)
+    if guarded["input_guards"]["verified"] != 3 or guarded["coverage"]["sites"]["unresolved"] < 3:
+        raise RuntimeError(guarded["input_guards"])
+    options = dict(guarded["compiler"]["options"],rootDir="src")
+    config = Path(temp) / "tsconfig.json"
+    config.write_text(json.dumps({"compilerOptions":options,"files":["src/put.ts"]}))
+    subprocess.run([directory.parents[1]/"node_modules/.bin/tsc", "-p", config], check=True, timeout=30)
+    data = (Path(temp)/"out/put.js").read_bytes()
+    edits = guarded["input_guards"]["edits"]["put.js"]
+    if hashlib.sha256(data).hexdigest() != edits["original_sha256"]:
+        raise RuntimeError("source digest mismatch")
+    for change in reversed(edits["changes"]):
+        start, end = change["span"]
+        data = data[:start] + change["prefix"].encode() + data[start:end] + change["suffix"].encode() + data[end:]
+    if hashlib.sha256(data).hexdigest() != edits["candidate_sha256"]:
+        raise RuntimeError("candidate digest mismatch")
+    harness = data.decode().replace("export function", "function") + """
+        let reads=0;
+        const row={get name(){ reads++; return reads===1?"Ada":false }};
+        const [,a,b,c]=put(-0,row,[1,NaN]);
+        if (!Object.is(a,-0) || b!=="Ada" || !Number.isNaN(c) || reads!==1) throw Error("lost value");
+        for(const args of [[0,row,[]],["1",row,[]],[0,{name:"A"},[1,,3]],[0,{name:"B"},[false]]]){
+          let rejected=false;
+          try { put(...args) } catch(e) { rejected=String(e).startsWith("Parity expected") }
+          if(!rejected) throw Error("bad input passed")
+        }
+        if(reads!==2) throw Error("getter repeated or evaluated out of order");
+    """
+    for engine in ("node", "bun"):
+        subprocess.run([engine, "-e", harness], check=True, timeout=10)
