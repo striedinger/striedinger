@@ -4912,9 +4912,9 @@ fn immutable_rows_require_a_common_own_field_on_every_possible_element() {
             "app/main.ts",
             r"
         import {rows} from './rows';
-        export function update(predicate){
+        export function update(){
           let a=0,b='',c=0,d=0,e=0,f=0,g=0,h=0;
-          const selected=rows.find(predicate);
+          const selected=rows.find(row=>row.w>0);
           if(selected)a=selected.w;
           for(const row of rows)b=row.id;
           rows.map(row=>{c=row.w;});
@@ -4957,6 +4957,24 @@ fn immutable_rows_require_a_common_own_field_on_every_possible_element() {
             .count(),
         1
     );
+    let exposed = tree(&[
+        ("app/rows.ts", "export const rows=[{w:1},{w:2}];"),
+        (
+            "app/main.ts",
+            r"
+            import {rows} from './rows';
+            export function update(predicate){
+                let a=0,b=0;
+                const selected=rows.find(predicate);
+                if(selected)a=selected.w;
+                rows.map(row=>{b=row.w;});
+            }
+        ",
+        ),
+    ]);
+    let r = run(exposed.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 2);
+    expect_record_checks(&r, "binding_state", &[]);
 }
 
 #[test]
