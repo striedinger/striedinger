@@ -4,8 +4,8 @@ import { useState } from "react";
 import type { StrokeStyle } from "./shared-stroke";
 
 const initialColor = "#111111";
-const maximumPenSize = 80;
-const maximumEraserSize = 120;
+export const maximumPenSize = 80;
+export const maximumEraserSize = 120;
 
 type PenTuning = Readonly<
   Partial<Record<PenId, { readonly opacity: number; readonly size: number }>>

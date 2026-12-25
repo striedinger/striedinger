@@ -9,7 +9,10 @@ interface CanvasShortcuts {
 }
 
 function isTypingOrInDialog(target: EventTarget | null) {
-  return target instanceof Element && target.closest('input, textarea, [role="dialog"]') !== null;
+  return (
+    target instanceof Element &&
+    target.closest('input:not([type="range"]), textarea, [role="dialog"]') !== null
+  );
 }
 
 export function useCanvasShortcuts({ onRedo, onResize, onSelect, onUndo }: CanvasShortcuts) {

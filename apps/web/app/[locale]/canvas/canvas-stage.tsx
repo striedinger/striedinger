@@ -182,6 +182,7 @@ export function CanvasStage({ labels, snapshotPromise }: CanvasStageProps): Reac
           canUndo={canvas.canUndo}
           inkFor={drawingTool.inkFor}
           size={measured.size}
+          sizeLabel={labels.size}
           tool={drawingTool.tool}
           onChange={drawingTool.change}
           onRedo={canvas.redo}

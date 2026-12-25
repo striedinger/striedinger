@@ -32,6 +32,7 @@ export default async function CanvasPage(): Promise<React.JSX.Element> {
     loadFailed: translate("The saved drawing could not be loaded."),
     otherPainters: translate("Other people here: {count}"),
     saveDelayed: translate("Not saved yet. Trying again…"),
+    size: translate("Size"),
     title: translate("Canvas"),
     you: translate("You"),
   };

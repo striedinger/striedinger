@@ -6,6 +6,7 @@ export interface CanvasLabels {
   readonly loadFailed: string;
   readonly otherPainters: string;
   readonly saveDelayed: string;
+  readonly size: string;
   readonly title: string;
   readonly you: string;
 }
