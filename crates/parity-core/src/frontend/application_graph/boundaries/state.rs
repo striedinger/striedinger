@@ -2,7 +2,7 @@ mod trace;
 use super::{
     Check,
     calls::dispatch::Write,
-    calls::kinds::{Query, Source},
+    calls::kinds::{Domain, Query, Source},
     framework::returned,
 };
 use crate::frontend::emitted_jsx::{read, stable};
@@ -21,6 +21,8 @@ use serde::Serialize;
 pub(super) struct State {
     #[serde(skip)]
     seed: Option<Query>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initial_payload: Option<bool>,
     #[serde(skip)]
     binding: Option<[u32; 2]>,
     #[serde(skip)]
@@ -291,6 +293,7 @@ impl State {
         let initial_empty = matches!(ty, "null" | "undefined").then_some(ty);
         Some(Self {
             seed,
+            initial_payload: None,
             binding: None,
             input: expr.map(|e| super::calls::bytes(e.span())),
             shadowed: false,
@@ -332,10 +335,31 @@ impl State {
         });
     }
 
+    pub(super) fn proposal(
+        &self,
+        mut eval: impl FnMut(&Query, &mut Vec<Source>) -> Result<&'static str, String>,
+    ) -> Result<Option<&'static str>, String> {
+        let initial = if let Some(seed) = &self.seed {
+            eval(seed, &mut vec![])?
+        } else {
+            self.invariant
+        };
+        Ok(match initial {
+            "function" | "null" | "undefined" => None,
+            "unknown" => self.transitions.iter().find_map(|t| match t.output {
+                "function" | "null" | "undefined" => None,
+                "unknown" => matches!(t.operation, "++" | "--" | "+=" | "-=" | "*=" | "/=" | "%=")
+                    .then_some("number"),
+                k => Some(k),
+            }),
+            k => Some(k),
+        })
+    }
+
     pub(super) fn refine(
         &mut self,
         mut eval: impl FnMut(&Query, &'static str, &mut Vec<Source>) -> Result<&'static str, String>,
-    ) -> Result<bool, String> {
+    ) -> Result<(), String> {
         if let Some(seed) = &self.seed {
             let ty = eval(seed, "unknown", &mut self.sources)?;
             if ty != "unknown" {
@@ -370,31 +394,139 @@ impl State {
                 };
                 if t.output == "unknown" {
                     self.sources.truncate(count);
-                    if let Some(empty) = self.initial_empty
-                        && let Some([a, b]) = query.alternatives()
-                    {
-                        let left = eval(&a, prior, &mut self.sources)?;
-                        let right = eval(&b, prior, &mut self.sources)?;
-                        let payload = if left == empty {
-                            right
-                        } else if right == empty {
-                            left
-                        } else {
-                            "unknown"
-                        };
-                        if !matches!(payload, "unknown" | "null" | "undefined")
-                            && (self.invariant == "unknown" || payload == self.invariant)
-                        {
-                            t.output = payload;
-                            t.also_empty = Some(empty);
-                        } else {
-                            self.sources.truncate(count);
-                        }
+                } else {
+                    continue;
+                }
+                t.query = Some(query);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn resolve_paths(
+        &mut self,
+        mut eval: impl FnMut(&Query, &'static str, &mut Vec<Source>) -> Result<Domain, String>,
+    ) -> Result<(), String> {
+        if let Some(seed) = &self.seed {
+            let mut sources = vec![];
+            let possible = eval(seed, "unknown", &mut sources)?;
+            if let (Some(payload), Some(empty)) = (possible.payload, possible.empty)
+                && sources.len() + self.sources.len() <= 64
+            {
+                let mut candidate = self.clone();
+                candidate.seed = None;
+                candidate.invariant = payload;
+                candidate.initial_empty = Some(empty);
+                candidate.initial_payload = Some(true);
+                for source in sources {
+                    if !candidate.sources.contains(&source) {
+                        candidate.sources.push(source);
                     }
+                }
+                candidate.nullable_writes(empty, &mut eval)?;
+                if candidate
+                    .transitions
+                    .iter()
+                    .all(|t| t.output == payload || t.output == empty)
+                {
+                    *self = candidate;
+                }
+            }
+        } else if let Some(empty) = self.initial_empty {
+            self.nullable_writes(empty, &mut eval)?;
+        }
+        Ok(())
+    }
+
+    fn nullable_writes(
+        &mut self,
+        empty: &'static str,
+        eval: &mut impl FnMut(&Query, &'static str, &mut Vec<Source>) -> Result<Domain, String>,
+    ) -> Result<(), String> {
+        if self.invariant == "unknown"
+            && let Some(payload) = self
+                .transitions
+                .iter()
+                .map(|t| t.output)
+                .find(|k| !matches!(*k, "unknown" | "null" | "undefined" | "function"))
+        {
+            self.invariant = payload;
+        }
+        let mut proposal = self.invariant;
+        if proposal == "unknown" {
+            for query in self
+                .transitions
+                .iter()
+                .filter(|t| t.operation == "update")
+                .filter_map(|t| t.query.as_ref())
+            {
+                if let Some(payload) = eval(query, empty, &mut vec![])?.payload {
+                    proposal = payload;
+                    break;
                 }
             }
         }
-        Ok(self.seed.is_none())
+        for t in &mut self.transitions {
+            let Some(query) = t.query.take() else {
+                continue;
+            };
+            let count = self.sources.len();
+            let possible = if t.operation == "update" && proposal != "unknown" {
+                let first = eval(&query, empty, &mut self.sources)?;
+                let second = eval(&query, proposal, &mut self.sources)?;
+                first.union(second)
+            } else {
+                eval(&query, "unknown", &mut self.sources)?
+            };
+            if possible.empty.is_some_and(|k| k != empty)
+                || possible
+                    .payload
+                    .is_some_and(|k| proposal != "unknown" && k != proposal)
+                || !possible.known()
+            {
+                self.sources.truncate(count);
+                continue;
+            }
+            if let Some(payload) = possible.payload {
+                proposal = payload;
+                self.invariant = payload;
+                t.output = payload;
+                t.also_empty = possible.empty;
+            } else {
+                t.output = empty;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn resolve_cache(&mut self, sources: Vec<Source>) {
+        let Some(payload) = self
+            .transitions
+            .iter()
+            .map(|t| t.output)
+            .find(|k| *k != "undefined")
+        else {
+            return;
+        };
+        if self.seed.is_none()
+            || matches!(payload, "unknown" | "null" | "function")
+            || self
+                .transitions
+                .iter()
+                .any(|t| t.operation != "=" || t.output != payload && t.output != "undefined")
+            || self.sources.len() + sources.len() > 64
+        {
+            return;
+        }
+        for source in sources {
+            if !self.sources.contains(&source) {
+                self.sources.push(source);
+            }
+        }
+        self.seed = None;
+        self.initial_empty = Some("undefined");
+        self.initial_payload = Some(true);
+        self.invariant = payload;
     }
 
     pub(super) fn link(
@@ -582,6 +714,16 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
         model.binding = Some(super::calls::bytes(value.span));
         model.symbol = stable(sem.scoping(), value);
     }
+    setter_transitions(sem, id, &mut model)?;
+    Some(model)
+}
+
+fn setter_transitions(
+    sem: &Semantic<'_>,
+    id: &oxc_ast::ast::BindingIdentifier<'_>,
+    model: &mut State,
+) -> Option<()> {
+    let nodes = sem.nodes();
     for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
         let span = nodes.kind(reference.node_id()).span();
         let mut query = None;
@@ -624,6 +766,9 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
             }
             _ => None,
         };
+        if operation == "escape" && model.initial_empty == Some("null") {
+            query = Some(Query::nullable_ref(super::calls::bytes(span)));
+        }
         model.record(span, operation, input, value, query);
         if shadowed(sem, reference.node_id()) {
             model.transitions.last_mut()?.shadowed_guard = Some(true);
@@ -640,7 +785,7 @@ fn hook_state(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<State> {
             };
         }
     }
-    Some(model)
+    Some(())
 }
 
 pub(super) fn hook(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Check {

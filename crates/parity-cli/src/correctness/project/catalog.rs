@@ -50,19 +50,28 @@ fn read(root: &Path, key: &str) -> Result<Option<String>, String> {
 }
 
 pub(super) fn link<'a>(
-    root: Option<PathBuf>,
+    root: Option<&Path>,
     project: CompiledProject<'a>,
     tree: &Snapshot,
     report: &mut Json,
 ) -> Result<CompiledProject<'a>, String> {
     let Some(root) = root else { return Ok(project) };
-    report["semantic_model"] = json!("compiled-application-contracts-v26");
+    report["semantic_model"] = json!("compiled-application-contracts-v32");
     report["policy"]["package_snapshot"] = json!(true);
     report["assumptions"].as_array_mut().expect("array").push(json!("The supplied flat, case-sensitive UTF-8 package tree and its optional workspace development manifest are the exact immutable resolution environment. Import/default conditions, module before main, .js and directory index fallback, no remapping. Node metadata uses stock Node import conditions. CommonJS uses the reviewed production namespaces. Next compiler transforms are assumed for the pinned font catalog and root layout. CSS side effects and JSON defaults use a bundler."));
     report["limitations"].as_array_mut().expect("array").push(json!("Snapshot links check requested entry paths and static names only. Dynamic imports establish the entry only. No guarantee of package provenance, loading, evaluation, returned namespace values, thenables, style processing, computed URL destinations, generated implementations or framework placement. Source barriers, startup and scalar export obligations remain independent."));
     report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Approved package bytes, Oxc module records, package and asset resolution, reviewed CommonJS surfaces and the Next compiler contract"));
     report["resource_budget"]["package_snapshot"] = json!({"paths":4096,"bytes":67_108_864,"file_bytes":4_194_304,"binding_steps":250_000,"binding_depth":24});
-    let owners = if report.get("packages").is_some() {
+    resolve(root, project, tree, report.get("packages").is_some())
+}
+
+pub(super) fn resolve<'a>(
+    root: &Path,
+    project: CompiledProject<'a>,
+    tree: &Snapshot,
+    packages: bool,
+) -> Result<CompiledProject<'a>, String> {
+    let owners = if packages {
         tree.manifests()?
     } else {
         BTreeMap::from([(
@@ -77,5 +86,5 @@ pub(super) fn link<'a>(
         .filter(|f| f.link_asset)
         .map(|f| (f.path.clone(), f.digest.clone()))
         .collect();
-    project.link_packages(&owners, &assets, |file| read(&root, file))
+    project.link_packages(&owners, &assets, |file| read(root, file))
 }

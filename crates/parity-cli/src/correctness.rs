@@ -51,6 +51,20 @@ fn aggregate(rows: &[Json], success: &'static str) -> &'static str {
     }
 }
 
+fn export_status(rows: &[Json]) -> &'static str {
+    if rows.iter().any(|r| r["status"] == "MODEL_CHECKED")
+        && rows.iter().all(|r| {
+            matches!(
+                r["status"].as_str(),
+                Some("MODEL_CHECKED" | "SOLVER_VERIFIED")
+            )
+        })
+    {
+        return "MODEL_CHECKED";
+    }
+    aggregate(rows, "SOLVER_VERIFIED")
+}
+
 struct Request<'a> {
     specs: Option<Routines>,
     baseline: Option<Routines>,
@@ -190,15 +204,24 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         finite,
         nullable,
     };
-    request.assess_exports(&functions, report);
+    request.assess_exports(&functions, report, None);
     Ok(())
 }
 
 impl Request<'_> {
-    fn assess_exports(&self, functions: &Routines, report: &mut Json) {
+    fn assess_exports(
+        &self,
+        functions: &Routines,
+        report: &mut Json,
+        data: Option<&std::collections::BTreeMap<String, u32>>,
+    ) {
         let mut entries = Vec::new();
         for name in functions.keys() {
             let start = Instant::now();
+            if let Some(&slot) = data.and_then(|d| d.get(name)) {
+                entries.push(Self::data_entry(name, slot));
+                continue;
+            }
             let mut entry = json!({"name":name,"status":"UNSUPPORTED","obligations":[]});
             if let Err(e) = self.check(name, functions, &mut entry) {
                 entry["diagnostic"] = json!(e);
@@ -206,12 +229,20 @@ impl Request<'_> {
             entry["duration_ms"] = json!(start.elapsed().as_secs_f64() * 1000.0);
             entries.push(entry);
         }
-        let success = "SOLVER_VERIFIED";
+
+        Self::finish_exports(entries, report);
+    }
+
+    fn data_entry(name: &str, slot: u32) -> Json {
+        json!({"name":name,"status":"MODEL_CHECKED","initialized_data":slot,"obligations":[]})
+    }
+
+    fn finish_exports(entries: Vec<Json>, report: &mut Json) {
         let count = |s: &str| entries.iter().filter(|row| row["status"] == s).count();
-        let verified = count(success);
+        let verified = count("SOLVER_VERIFIED") + count("MODEL_CHECKED");
         let failed = count("VIOLATED");
         report["coverage"] = json!({"total":entries.len(),"verified":verified,"violated":failed,"unresolved":entries.len()-verified-failed});
-        report["status"] = json!(aggregate(&entries, success));
+        report["status"] = json!(export_status(&entries));
         report["entries"] = Json::Array(entries);
     }
 

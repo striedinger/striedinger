@@ -7,7 +7,7 @@ parity verify --root apps/web --application --packages packages > report.json
 jq '{status, phases, coverage, blockers: .inventory.blockers}' report.json
 ```
 
-The command checks every supported runtime export for normal return, follows imports and JSX inputs, and checks selected state updates. No function name or input domain is required. The [scalar domain](correctness.md#choose-the-contract) applies to exported functions. The site checks use facts about the actual expressions passed by callers.
+The command checks supported routines for normal return, follows imports and JSX inputs, and checks selected state updates. No function name or input domain is required. The [scalar domain](correctness.md#choose-the-contract) applies to exported functions. The site checks use facts about the actual expressions passed by callers.
 
 **An incomplete result blocks approval.** The current web snapshot produces exit 1. The SVG preview starts with an imported string and can be cleared to null. The image metadata tool declares an uninitialized binding and assigns null on an error path. Both conflict with the selected empty-value policy. Neither finding alone establishes an application bug. Other obligations remain open. Inspect the individual checks to find a useful next requirement or unsupported language construct.
 
@@ -108,9 +108,54 @@ The primitive input rule handles non-nullable number, BigInt, string and boolean
 
 Read `state_guards.modules[path].sites[].requires` as a conjunction of conditions on the **original program**. Every time that exact expression supplies a value to its write, the value's runtime kind must belong to `admitted`. For a direct assignment or a React data argument this means the existing primitive kind. For BigInt addition it means BigInt. For [Number addition](https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator), numbers, booleans, null and undefined all produce a Number on normal completion. A string can cause concatenation. The synthesized numeric guard uses a stricter number-only check to avoid silently admitting coercions. These are sufficient conditions. Proving callers satisfy them is a separate obligation.
 
+### Recheck state and destructuring together
+
+Run the ordinary application check first. To explore a change, add `--plan-state-guards` and then `--guard-destructuring`. The latter option uses the resolved JavaScript parameter pattern. It works without TypeScript hints.
+
+```sh
+parity verify --root src --application --plan-state-guards --guard-destructuring > plan.json
+jq '{status, original: .coverage.sites, candidate: .state_guards.coverage,
+     guardedArguments: .state_guards.arguments, conflicts: .state_guards.conflicts}' plan.json
+```
+
+For `function show({ title }) { return title }` called as `show(input)`, the generated candidate evaluates `input` once. A small arrow function throws if the value compares loosely equal to null and returns the identical value otherwise. The checker verifies that each inserted test dominates the corresponding destructuring in the new emitted code. It also checks later reads which depend on that test. The argument object can still lack `title`. Getters, default expressions, rest copies and the body can still throw.
+
+- The rule targets [object binding initialization](https://tc39.es/ecma262/#sec-destructuring-binding-patterns-runtime-semantics-bindinginitialization) for flat object parameters. Nested patterns, iterable requirements, missing arguments, spreads and outer defaults remain outside this edit. If another parameter cannot be checked, the planner skips the entire call. Existing violations stay visible.
+- The guard can throw before later arguments run, change the exception or turn an async rejection into a synchronous throw. It also rejects the browser's legacy `document.all`. Review each edit before using it. No source is changed.
+- `state_guards.coverage` counts the **entire guarded boundary inventory**. The original `coverage.sites`, verdict, startup checks and scalar results remain separate. The checker matches check kinds and adjusted byte ranges, re-resolves the package snapshot, preserves established verdicts and rejects new violations. It does not check behavioral equivalence or repeat a whole application execution.
+- `sites` and `writes` count guarded state sites and state edits. `arguments` counts argument edits. A call may need more than one. For `mode: "destructure"`, `site` points to the original call, `input` and `write` to the original argument, and `candidate_input` to the wrapper. All ranges are half-open UTF-8 byte offsets. Reconstruct by applying edits in descending input order and checking both file digests.
+- The planner processes edits in source order. Overlaps exclude the conflicting site and all co-dependent shared edits. Inspect `conflicts[file]` for excluded site ranges. The plan is deterministic and may skip other possible combinations. The limit is 4,096 proposed edits across both kinds and 64 KiB per edited module.
+- The Lean artifact binds the plan digest. Its state theorems cover the extracted cells. Rust checks the argument edits and the correspondence between the two inventories. A partial certificate can coexist with unresolved checks and violations.
+
+### Track a nullable value across cache hits
+
+```ts
+const cache = new Map<string, Intl.DateTimeFormat>();
+export function format(locale: string) {
+  let item = cache.get(locale);
+  if (!item) {
+    item = new Intl.DateTimeFormat(locale);
+    cache.set(locale, item);
+  }
+  return item;
+}
+```
+
+Use `--standard-globals --standard-collections`. An empty private [Map](https://tc39.es/ecma262/#sec-map.prototype.get) or WeakMap starts without entries. Each admitted store takes its value from the same tracked binding. A lookup can therefore yield the payload or `undefined` across repeated invocations. This argument requires a fresh, unexported, unaliased cache with at most 64 references, standard methods, an unused result from every store, and compatible writes to the binding. Exposing the cache, using a different writer or seeding it from an iterable blocks the rule.
+
+A conditional initializer such as `let item = ready ? 1 : null` can establish the same two-way domain. Look for `initial_payload: true`, `initial_empty` and `invariant`. A trace can start from either admitted kind. The generated Lean table checks both starting states. The cache argument and the lowering to that table are trusted Rust analysis. The invariant says nothing about which entry a lookup returns, cache consistency, or the validity of a locale.
+
+### Check browser-supplied writes
+
+With `--react-events --browser-globals`, the model can follow selected synchronous inline `currentTarget` reads on standard HTML controls, media and scrolling elements. It can also follow `const [node, setNode] = useState(null)` with `<div ref={setNode} />`. The ref transition records `dom_element` and `also_empty: "null"`. This assumes genuine unmodified DOM interfaces and exclusive React dispatch, including when the element is detached. The check covers the outer kind on normal completion. It does not establish that a DOM node is mounted or that a later event read succeeds. Custom elements, spread configurations, async handlers, nested callbacks capturing the event and escaping event parameters block this rule.
+
+With `--browser-globals --standard-collections`, a private entry selected by `entries.at(index)` in an inline [IntersectionObserver](https://w3c.github.io/IntersectionObserver/#intersection-observer-entry) callback can supply a Boolean `isIntersecting`. This requires an untouched sequence and genuine Web IDL entries. A missing entry may still cause an exception.
+
 ### Infer a state contract from a TypeScript project
 
 Use this when the original report says `unmodeled_initializer`, `unmodeled_state_or_binding` or `unestablished_payload`. These cases include a loop counter starting at an input, a hook starting at a prop and a nullable selection with an unknown setter argument.
+
+For an unannotated `let` without an initializer, the helper can propose a kind from direct assignments to the same compiler symbol. Conflicting or unknown right-hand sides block this fallback. Missing package declarations can reduce the suggestions. All suggestions require reanalysis.
 
 Run the helper from the repository root on a **trusted local project** with dependencies installed. It uses the workspace TypeScript 7 checker and reads the project's actual `tsconfig.json` and declaration files. The separate native verifier continues to use isolated compiler output. Keep the generated files outside the input tree.
 
@@ -207,6 +252,36 @@ Run `parity verify --root app --application` on a directory containing this modu
 - [Local flow](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/heap.rs) follows constant aliases and direct calls to private helpers. It checks both sides of the call for writes and escapes, including captured references. An unknown consumer, a mutated alias or an exposed helper can block an inference. The analysis limits a private helper to 16 calls and 16 parameters, an alias walk to 64 references and a projection chain to depth 24. Larger cases can remain open.
 - For JSX, `--closed-jsx` with [immutable data](#follow-a-literal-key-through-a-lazy-component) can follow fields of a literal record prop from each caller. It can also check forwarded host content when a private table or conditional selects the component. It checks every possible caller configuration, including children on void elements. A dynamic key could still select a missing or inherited value, so inspect the separate `jsx_component` obligation. Exports, opaque consumers and unsafe props can block the host result.
 - The observation covers normal completion. A successful field check says nothing about whether a call throws, terminates or produces the desired value. Lean checks the extracted state transitions. Oxc binding resolution, the call graph, alias analysis and field classification remain trusted. See ECMAScript [property access](https://tc39.es/ecma262/#sec-property-accessors), [binding initialization](https://tc39.es/ecma262/#sec-runtime-semantics-bindinginitialization) and [CopyDataProperties](https://tc39.es/ecma262/#sec-copydataproperties).
+
+### Check state across callers and callbacks
+
+The unit of verification is one indexed mutable binding or React state slot. Every normally completing initialization and write must stay within a single payload kind and, where the seed permits it, one distinct empty kind. The compiler uses binding identities and emitted byte ranges. An annotation never supplies a missing runtime fact.
+
+```ts
+function advance(start: number) {
+  let cursor = start;
+  let next = cursor + 1;
+  cursor = next;
+  next += 1;
+  return cursor;
+}
+
+export function read() {
+  return advance(0);
+}
+```
+
+Save this as `app/read.ts` inside a Git worktree. Run `parity verify --root app --application` and find the two `binding_state` checks in `project.modules["read.js"].checks`. The private call supplies a number to `start`. To justify the read of `cursor`, the compiler must validate the initializer of `next` and both later writes together. Add another caller that passes an external input to `advance` and the argument proof fails. Leaving the TypeScript annotation in place does not restore it.
+
+Follow the evidence from a check in this order.
+
+1. Read `state.invariant`, `initial_empty` and `initial_payload`. A helper can return either a payload or one empty value through different normal exits. A mixed seed is published only when the compiler can account for its writes. A lazy initializer that returns a record on one path and an unknown external result on another stays unresolved.
+2. Follow `state.sources` by module and byte span. A private recursive helper can use the kind established at entry for later calls that pass the argument back. All call sites, including the recursive edges, must agree. An escaped helper loses this evidence. Under `--browser-globals`, a direct [animation frame callback](https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#animation-frames) receives a numeric timestamp. Replacing or shadowing the scheduler blocks this rule.
+3. Inspect every `state.transitions` entry, including `dispatch` paths into other modules. For example, a slot seeded with `null` can receive `setValue(prev => prev ?? {})`. The compiler can propose a record from the empty case. It checks both previous kinds before accepting the updater. A result that may preserve either alternative records the payload in `output` and the empty kind in `also_empty`. A third kind, an unsupported fallthrough or a missing producer can block the entire slot.
+4. With `--closed-jsx`, the caller inventory includes supported arrow components, plain prop reads through nonescaping parameters and destructuring defaults. An explicit `undefined` selects the default. An absent ordinary key also needs the standard prototype guarantee of `--immutable-data`. An unknown supplied value cannot be replaced with the default. Under the same immutable data policy, a finite key set can flow from a dense literal string array through iteration, a private helper and an imported function into a local literal table. The compiler requires every selected key to be an own field of the same known kind. Missing keys, inherited properties, conflicting rows and writes to the table block this inference.
+5. To check the result independently, append `--emit-lean state.lean` and rerun with `--check-lean state.lean`. Use identical flags and sources. The kernel checks `preservation` for each accepted abstract cell and `interleavedPreservation` for an arbitrary finite table of those cells and any finite sequence of single-slot writes from their extracted sets. Both allowed initial kinds are represented. The proof accepts repeated writes and arbitrary ordering. It establishes no correlations between slots, timing, termination, or application-specific correctness. The Rust compiler remains trusted for source translation, caller closure, write coverage and the mapping into those sets. An artifact can coexist with unresolved checks and violations.
+
+The additional normal-result rules use the existing policies. The standard globals contract must hold for [Intl constructors](https://tc39.es/ecma402/#sec-intl.segmenter) including availability if a feature test selects one, and for private fresh Promise chains. A retry loop with no test and no possible exit by break can contribute explicit return values even when it might diverge. Under immutable data and standard prototypes, an unescaped private [regular expression](https://tc39.es/ecma262/#sec-regexpbuiltinexec) can yield a match array or null. An arbitrary user-defined `exec` method has no such guarantee. Numeric access to a dense homogeneous literal array includes the possibility of `undefined` even when the index has kind number.
 
 ### Follow rows and normal returns
 
@@ -332,6 +407,54 @@ To prioritize work on a large graph, run `python3 crates/parity-cli/benchmarks/s
 - `multiple_blockers` counts modules that require at least two fixes. `cycles_or_dependents` lists modules the worklist cannot order even if all local and link issues are resolved.
 - The ranking is a planning estimate. It cannot change the verdict or discharge a proof obligation. Recheck the program after each fix because the graph and obligations can change.
 
+### Read a client module with mixed exports
+
+Consider an emitted module with a client directive, a table, a scalar helper and a component.
+
+```tsx
+"use client";
+
+export const sizes = ["small", "large"];
+export function enabled(hidden) {
+  return !hidden;
+}
+export function Label() {
+  return <span>Size</span>;
+}
+```
+
+Use `--application --framework-startup --require-initialization` with the [host contract](#separate-host-initialization-from-application-code) below. No guard plan is needed. TypeScript emits a named import from `react/jsx-runtime`. Parity follows Oxc symbols, including renamed imports. Every `jsx` or `jsxs` reference must be a direct, non-optional call with two or three ordinary arguments. An imported `Fragment` must occupy the tag argument of such a call. Namespace access, escaping factories, spreads in the argument list and mixed client/server directives prevent certification. A single literal `"use client"` in the directive prologue can accompany `"use strict"`. The model concerns the emitted client module. It does not model the server-component transform, transport or hydration.
+
+After checking the whole static initialization graph and module links, Parity checks each export independently. Unused framework imports no longer prevent the scalar pass. The bindings stay in scope. A scalar helper that calls an opaque import or reads an unknown constant stays unresolved. Normal scalar linking runs first where possible. The isolated pass retains only established local scalar constants and helpers. The standalone comparison API keeps its usual strict ESM requirements.
+
+| Export    | Result            | What the result covers                                                                            |
+| --------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| `sizes`   | `MODEL_CHECKED`   | The non-callable export initializes normally. No guarantee about the elements or later mutations. |
+| `enabled` | `SOLVER_VERIFIED` | Normal return over the reported scalar domain.                                                    |
+| `Label`   | `UNSUPPORTED`     | The JSX site can pass its content check while component execution remains open.                   |
+
+In this example the **file remains unresolved**. A file made up entirely of checked entries gets `MODEL_CHECKED` if any entry uses the data rule. For large data modules the compiler can use its existing Oxc inventory directly. Every runtime export must match a local binding and have a checked non-callable result. Re-exports, missing bindings and a single unclassified export prevent the shortcut. Explicit `--spec` and `--finite` checks always use the ordinary obligations. A function stored in a record is outside the initialization guarantee.
+
+```sh
+jq '.files[] | select(.path == "view.tsx") | .entries[] |
+    {name,status,initialized_data,diagnostic}' report.json
+jq '.project.modules["view.js"].initialization' report.json
+```
+
+The byte offset in `initialized_data` points to the binding in emitted JavaScript. Match it to `initialization.data_exports[name]` and require `closure == "MODEL_CHECKED"`. Startup details may describe a successful local plan whose dependencies are still open. The Lean initialization theorem checks the extracted dependency order. Rust checks the directives, export inventory, intrinsic preconditions, callback bodies, value classification and binding correspondence.
+
+### Check eager computations
+
+The [startup evaluator](../../parity-core/src/frontend/application_graph/boundaries/calls/startup.rs) tracks initialized symbols, bounded strings, Numbers, plain records and dense arrays. It evaluates arguments in order, checks eager callbacks even when their results are discarded, and gives each helper call a fresh binding frame. Missing arguments supply undefined. Unsupported patterns, default parameters, recursive calls, mutation and unknown coercions block the plan. The evaluator can follow a sequence of simple declarations and a final return. It leaves deferred function bodies alone.
+
+- `--standard-globals` covers selected numeric Math operations, fresh Date construction from two to seven Numbers, finite integral or short decimal BigInt construction and a callable cleanup function for a new FinalizationRegistry. This checks normal completion. It establishes no numeric equality, time-zone independence or cleanup schedule.
+- With `--standard-collections`, a plan can follow bounded dense spreads, slicing, splitting, joins, selected typed arrays, Object enumeration and synchronous `map`, `filter` and `flatMap` callbacks. For example, a Map built from a mapped string split requires a dense pair on each modeled callback exit. Object.fromEntries requires text pairs. Both [Map construction](https://tc39.es/ecma262/#sec-map-iterable) and [array mapping](https://tc39.es/ecma262/#sec-array.prototype.map) rely on the reported standard iteration, species and prototype assumptions. An array bound is an upper limit. A pair requires an exact two-element construction.
+- `--browser-globals` with standard globals also permits literal supported TextDecoder labels with plain Boolean `fatal` and `ignoreBOM` options. Unknown labels and accessors stay unresolved.
+- With `--immutable-data`, the worklist can retry a blocked importer once, after every static provider has closed. It transfers stable primitive, record and dense-array facts and restricted summaries of directly exported functions. A summary must work for opaque arguments or for a checked single plain-record argument. It cannot depend on unknown captured values. A cycle cannot bootstrap its own facts.
+- `--closed-jsx` allows host content checks to follow literal spreads and both arms of a conditional. A local const used this way may only escape through object spreads. Unknown keys, getters, mutation, raw HTML or possible children on a void element block this rule.
+
+`eager_calls` pairs a call span with its local declaration span. `imported_calls` adds the provider path between those spans. Each `imported_data` triple gives the local binding offset, provider path and provider binding offset used to seed a retry. Counters describe abstract evaluation work, so a mapped callback can account for one analysis across many runtime elements. Each evidence list has a 64-entry limit. Summary construction has a separate 8,192-node budget and at most 128 hoisted bindings per module.
+
 ### Separate host initialization from application code
 
 First run the default profile. It treats a framework import like every other external dependency for startup, even when its interface passes a site check. Inspect `initialization.blocked_request` and look up that index in the module's `requests` array.
@@ -344,7 +467,7 @@ jq '.project.modules | to_entries[] | select(.value.initialization.host_requests
     {module: .key, imports: [.value as $m | $m.initialization.host_requests[] | $m.requests[.].specifier]}' host.json
 ```
 
-- `--framework-startup` requires React 19.3.1 in root dependencies. The host must initialize the selected client exports before the application and have no dependencies back into it. The checker uses the same named interfaces as the site checks, including the canonical JSX runtime. It validates React DOM and Next pins separately. External side-effect imports, unknown names and arbitrary package imports still block closure. This option alone gives no credit for calling a framework function.
+- `--framework-startup` requires React 19.3.1 in root dependencies. The host must initialize the selected client exports before the application and have no dependencies back into it. The checker uses the same named interfaces as the site checks, including the canonical JSX runtime. It validates React DOM and Next pins separately. Under this contract a workspace can consume the same pinned React client interface at startup if it declares a required React peer of `19.3.1`, `^19.3.1` or `^19.0.0`, has no direct or optional React dependency or peer metadata and has no conflicting development version. The host must actually supply that runtime. This rule gives no extra credit for hook calls. External side-effect imports, unknown names and arbitrary package imports still block closure. This option alone gives no credit for calling a framework function.
 - `--framework-startup --deferred-loaders` additionally assumes recognized `lazy` and `dynamic` registrations just allocate wrappers and return normally without invoking the supplied function during startup. Each entry in `initialization.deferred` gives the call range, linked target module and function range. This requires the same loader resolution as a passing loader site. Leave this switch off for hosts that may preload, reenter the application or perform observable work at registration. Dependency pins alone cannot establish deferral.
 
 The static graph still includes every local provider. In the certificate, rank zero represents the assumed initialized host. When dependencies are supplied, rank one represents checked ESM leaves and local ranks start at two. Otherwise local ranks start at one. `proof_artifacts[0].host_edges` counts edges to that terminal and is included in `edges`. No Lean theorem verifies the host implementation. Each assumption becomes part of the artifact binding.
@@ -588,7 +711,7 @@ Under that assumption, both normal returns produce a number. Changing **both** e
 
 - **Definitions and calls.** The compiler records stable symbols, links named bindings through ESM exports, substitutes the actual arguments of direct synchronous calls and joins all modeled normal exits. Omitted arguments are undefined. Branches can return or throw. The checker includes returns from loops, switch arms and try/catch blocks. It conservatively considers loop and switch fallthrough possible. Implicit function fallthrough, generators, finally clauses and unknown or conflicting return kinds block the summary.
 - **Guards and awaiting.** A strict literal comparison, agreeing Boolean alternatives or a strict `typeof` guard on a stable parameter or constant can establish a string, number, Boolean or BigInt on the selected branch or after an early exit. Under `--standard-globals`, a positive test by the unshadowed `Number.isFinite`, `Number.isInteger`, `Number.isSafeInteger` or `Number.isNaN` also establishes a number. A direct awaited helper can supply a primitive when every modeled normal exit agrees. A bare async call cannot supply its fulfilled value. Unconstrained objects and arrays remain open across await because [thenable assimilation](https://tc39.es/ecma262/#sec-await) can replace them. There is no guarantee about scheduling, rejection or progress. The same expression analysis runs inside supported setter callbacks, with evidence in the state slot's `sources`. Directly invoked private function declarations, constant arrows and anonymous function expressions can also supply a parameter kind inside the body if every reference is a supported call and all inputs agree. An export, escape, reassignment or spread prevents this inference.
-- **State dependencies.** Zero-argument synchronous inline initializers with consistent normal exits and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. These rounds use earlier facts. [Joint induction](#prove-a-state-kind-from-its-producers) can also establish cycles with independent seeds. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
+- **State dependencies.** Zero-argument synchronous inline initializers with consistent normal exits and recognized named lazy initializers can establish a hook seed. A checked nonempty state invariant may supply another check. Up to three rounds publish newly established invariants before the final checks. These rounds use earlier facts. [Joint induction](#prove-a-state-kind-from-its-producers) can also establish cycles with dependent seeds. A non-null binding may justify flat object destructuring. It cannot prove field contents or iteration safety.
 - **Host assumptions.** The existing standard-prototype contract covers selected operations on established primitive receivers, such as string trimming. The separate `--standard-globals` contract assumes the [recognized unshadowed bindings and members](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lower.rs) have their standard meaning, including [Math](https://tc39.es/ecma262/#sec-math-object), [Number](https://tc39.es/ecma262/#sec-number-objects), BigInt, Date, Array and Object operations. Do not enable it in a host that intercepts or replaces these operations. The checker uses the normal result kind only. For example, this says nothing about when a BigInt conversion throws, whether a number is finite or whether two calls to `Date.now` agree.
 - **Limits and evidence.** A linked query has 256 evaluation steps and 24 levels. Summaries allow 16 parameters, 16 exits, 128 statements and 16 levels of blocks. Private parameter inference examines up to 16 call sites. `state.sources` and the optional check-level `sources` list up to 64 distinct consulted origins with emitted module and byte range, classified as `binding`, `return`, `argument`, `state`, `guard`, `async_return`, `global`, `collection`, `browser`, `allocation` or `field`, plus `prop` for closed JSX inputs. These lists aid review. They are not replayable proofs. A missing required fact leaves the site unresolved. Exhausting the shared project budget aborts analysis.
 
@@ -616,7 +739,7 @@ Run `parity verify --root <project> --application --standard-globals --standard-
 
 Exporting `read` or adding a caller with an unknown receiver removes the private-call evidence. Removing both annotations leaves the same runtime argument. Missing arguments and explicit `undefined` select a parameter default. Passing `null` skips it. Unknown inputs stay unknown.
 
-**Mutual dependencies.** For `let a = 0, b = 1` followed by `a = b` and `b = a`, each initializer independently establishes a number. Parity first publishes checked facts for up to three rounds. It can then try the remaining nonempty, independently seeded invariants together. Each round rechecks every write and linked setter against the same provisional facts. A failed slot leaves the group and all survivors are rechecked. Only a whole passing group is published. If eight rounds run out the provisional group is discarded. An unknown initializer cannot bootstrap its own proof. Each `state` source points back to a consulted declaration, so a pair of references can form a cycle. The Rust analysis is trusted for that induction and for the completeness of the write inventory. Lean checks closure of the resulting kind tables.
+**Mutual dependencies.** For `let a = 0, b = 1` followed by `a = b` and `b = a`, each initializer independently establishes a number. Parity first publishes checked facts for up to three rounds. It can then try nonempty invariants together. Initializers, prior outputs and arithmetic operators may suggest a candidate. Each round checks the initializer, every write and linked setter against the same provisional facts. A candidate must reproduce its own nonempty kind and cannot admit a second initial kind. A failed slot leaves the group and all survivors are rechecked. Only a whole passing group is published. If eight rounds run out the provisional group is discarded. An unknown initializer cannot bootstrap its own proof. Each `state` source points back to a consulted declaration, so a pair of references can form a cycle. The Rust analysis is trusted for that induction and for the completeness of the write inventory. Lean checks closure of the resulting kind tables.
 
 **Values and effects.** An [async function](https://tc39.es/ecma262/#sec-async-function-definitions) or dynamic import produces a promise on normal return even when the body has no usable return summary. A promise tells you nothing about rejection, termination or the fulfilled value. Under `--standard-globals`, Parity recognizes one direct `then`, `catch` or `finally` call on a fresh async call or import. The host must preserve the standard promise methods, constructor and species. A saved promise, a user thenable and a generator do not qualify for this rule. Function literals stored in mutable bindings and stable resolve or reject arguments from standard inline Promise executors have kind `function`. These stored functions do not supply ordinary value facts to React, which can invoke functions as lazy initializers or updaters.
 

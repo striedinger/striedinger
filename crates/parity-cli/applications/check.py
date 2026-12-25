@@ -43,6 +43,7 @@ from property_cases import check_properties
 from closed_binding_cases import check_closed_bindings
 from record_flow import check_record_flow
 from record_projections import check_projections
+from nullable_state import check_nullable
 from guarded_cases import check_guarded_calls
 from esm_cases import check_esm_links
 from loading_cases import check_loading
@@ -1873,6 +1874,7 @@ def check_runtime(cli, folder):
     check_closed_bindings(cli, folder, emission)
     check_record_flow(cli, folder)
     check_projections(cli)
+    check_nullable(cli)
     check_guarded_calls(cli, folder, emission)
     check_esm_links(cli, folder, emission)
     check_initialization(cli, folder, emission)

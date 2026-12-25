@@ -174,6 +174,11 @@ pub(super) fn boundaries(
 }
 
 fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
+    summarize_sites(result, report);
+    report["project"] = json!(result);
+}
+
+pub(super) fn summarize_sites(result: &CompiledProject<'_>, report: &mut Json) {
     let mut totals = Counts::default();
     let mut by_kind = BTreeMap::<&str, Counts>::new();
     let mut reasons = BTreeMap::<&str, usize>::new();
@@ -202,7 +207,6 @@ fn summarize(result: &CompiledProject<'_>, report: &mut Json) {
             .collect::<BTreeMap<_, _>>()
     );
     report["inventory"] = json!({"modules":result.modules().len(),"without_obligations":no_sites,"calls":calls,"jsx_factories":factories,"blockers":reasons});
-    report["project"] = json!(result);
 }
 
 #[derive(Clone, Copy)]
@@ -251,7 +255,7 @@ fn startup_policy(report: &mut Json, startup: StartupPolicy) {
     report["policy"]["framework_startup"] = json!(startup != StartupPolicy::Closed);
     report["policy"]["deferred_loaders"] = json!(startup == StartupPolicy::DeferredLoaders);
     if startup != StartupPolicy::Closed {
-        report["assumptions"].as_array_mut().expect("array").push(json!("The enumerated external client interfaces, including the JSX runtime, are already initialized before application startup. They have no back edges into the project. The host supplies the exact listed exports."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("The enumerated external client interfaces, including the JSX runtime, are already initialized before application startup. They have no back edges into the project. The host supplies the exact listed exports. Compatible required workspace React peers use the same root runtime. The client directive marks an emitted ESM boundary. No server execution, transport or source transformation is modeled."));
     }
     if startup == StartupPolicy::DeferredLoaders {
         report["assumptions"].as_array_mut().expect("array").push(json!("Validated React lazy and Next dynamic registrations return normally and only allocate wrappers during startup. The host defers the loader body and all callbacks, without preloading, reentry or other observable effects during registration."));
@@ -317,10 +321,10 @@ fn policy(report: &mut Json, options: Options) {
         report["assumptions"].as_array_mut().expect("array").push(json!("For state input inference and forwarded host props, every invocation of the identified component comes from the enumerated JSX sites (including resolved lazy wrappers only under immutable data). React supplies precisely the recorded props. No external, namespace, dynamic or indirect consumers, prop injection, cloning or modification before spread."));
     }
     if browser_globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, Performance, TextEncoder, TextDecoder, Crypto.getRandomValues, Blob.prototype.slice (including its receiver check via unmodified Function.prototype.call), AudioContext, OffscreenCanvas and URL operations have their standard Web IDL results. On fulfillment createImageBitmap, navigator.mediaDevices.getUserMedia and getDisplayMedia supply standard ImageBitmap and MediaStream instances without thenable overrides. On fulfillment navigator.mediaDevices.enumerateDevices() supplies a fresh ordinary Web IDL sequence array with no overrides. No replacement, interception, named property override or Node timer handles."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Unshadowed browser globals and selected Window, IntersectionObserver, Performance, TextEncoder, TextDecoder, Crypto.getRandomValues, Blob.prototype.slice (including its receiver check via unmodified Function.prototype.call), AudioContext, OffscreenCanvas and URL operations have their standard Web IDL results. On fulfillment createImageBitmap, navigator.mediaDevices.getUserMedia and getDisplayMedia supply standard ImageBitmap and MediaStream instances without thenable overrides. On fulfillment navigator.mediaDevices.enumerateDevices() supplies a fresh ordinary Web IDL sequence array with no overrides. IntersectionObserver callbacks receive genuine entry sequences with standard isIntersecting getters. No replacement, interception, named property override or Node timer handles."));
     }
     if standard_collections {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration, prototypes and species, with no inherited indexed properties. Fresh DataViews are non-thenable and retain standard numeric getters and byte metadata. String iteration and the size, length and byte metadata of recognized Maps, Sets, typed arrays and ArrayBuffers use standard built-ins. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Recognized arrays retain standard methods, constructors, iteration, prototypes and species, with no inherited indexed properties. Fresh DataViews are non-thenable and retain standard numeric getters and byte metadata. String iteration and the size, length and byte metadata of recognized Maps, Sets, typed arrays and ArrayBuffers use standard built-ins. Private Maps and WeakMaps use standard get, set, has, delete and clear where defined. No own overrides, proxies or exotic result constructors. This holds across callbacks and captured aliases."));
     }
     report["assumptions"].as_array_mut().expect("array").push(json!("The target implements the parsed ECMAScript grammar including accepted RegExp literals. Module evaluation has sufficient implementation resources. Class instance initialization and method bodies are deferred until construction or invocation."));
     report["resource_budget"]["startup_nodes"] = json!(8192);
@@ -331,7 +335,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["heap_fields"] = json!(64);
     report["policy"]["standard_globals"] = json!(globals);
     if globals {
-        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members are standard, unmodified and free of interception, including standard array iteration, Map.prototype.set, BigInt conversion of integral literals, the Error constructor, Date.prototype.getTime and Set.prototype.add. Fresh intrinsic promises retain standard then, catch, finally, constructor and species without instrumentation or overrides. Function.prototype.call, Uint8Array.prototype.values and Promise.prototype.then are unchanged and enforce their receiver brands. Standard Promise resolution applies throughout suspension and fulfillment, with no inherited then on fresh ordinary records or arrays. No assumption about numeric accuracy beyond the normal result kind."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("State and initialization analysis assume unshadowed ECMAScript global functions, constructors and their recognized static members and Intl constructors are standard, unmodified and free of interception, including standard array iteration, Map.prototype.set, BigInt conversion of integral literals, the Error constructor, Date.prototype.getTime and Set.prototype.add. Startup assumes standard Math, Object enumeration, FinalizationRegistry, string operations and typed array construction, with no custom protocols, prototype pollution or interception. Fresh intrinsic promises retain standard then, catch, finally, constructor and species without instrumentation or overrides. Function.prototype.call, Uint8Array.prototype.values and Promise.prototype.then are unchanged and enforce their receiver brands. Standard Promise resolution applies throughout suspension and fulfillment, with no inherited then on fresh ordinary records or arrays. No assumption about numeric accuracy beyond the normal result kind."));
     }
     report["resource_budget"]["value_steps"] = json!(256);
     report["resource_budget"]["value_depth"] = json!(24);
@@ -341,7 +345,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["joint_state_rounds"] = json!(8);
     report["policy"]["react_events"] = json!(events);
     if events {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Only React consumes the modeled JSX descriptors and dispatches registered handlers. No props inspection, extraction, cloning, overrides or manual invocation. input, select and textarea receive genuine synchronous HTML events with an unmodified currentTarget and standard Web IDL getters."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Only React consumes the modeled JSX descriptors and dispatches registered handlers. No props inspection, extraction, cloning, overrides or manual invocation. input, select and textarea receive genuine synchronous HTML events with an unmodified currentTarget and standard Web IDL getters. With browser globals, scroll and media handlers receive genuine host events. Direct host refs receive the genuine element or null. The recognized host tags use their standard DOM interfaces without custom elements or namespace changes."));
     }
     report["resource_budget"]["state_expression_depth"] = json!(10);
     report["resource_budget"]["state_expression_nodes"] = json!(128);
@@ -353,9 +357,9 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v25");
+    report["semantic_model"] = json!("compiled-application-contracts-v31");
     report["scope"] = json!(
-        "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
+        "Conjunction of emitted export contracts (normal return for routines, normal initialization only for non-callable data under framework startup with required initialization and no explicit postconditions), local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
     report["policy"]["framework"] = json!({"root_dependencies":{"react":"19.3.1","react-dom":"19.3.1","next":"16.5.0"},"surface":"selected client React, React DOM and Next navigation exports and default Next dynamic, link, form and image exports","jsx_runtime":"react/jsx-runtime"});
     report["policy"]["state"] = json!(
@@ -409,7 +413,7 @@ pub(super) fn combine(project: &CompiledProject<'_>, report: &mut Json) {
         .into_iter()
         .find(|&s| results.values().any(|r| r == s));
     report["status"] = json!(blocked.unwrap_or_else(|| {
-        if exports == "SOLVER_VERIFIED"
+        if (exports == "SOLVER_VERIFIED" || exports == "MODEL_CHECKED")
             && [sites.as_str(), Some(state)]
                 .iter()
                 .all(|s| matches!(s, Some("MODEL_CHECKED" | "NOT_APPLICABLE")))

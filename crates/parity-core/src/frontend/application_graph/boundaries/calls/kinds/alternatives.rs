@@ -1,0 +1,178 @@
+use super::{Evaluation, Frame, Index, Kind, Query, Sites, Source, Term, UNKNOWN};
+
+#[derive(Default, Clone, Copy)]
+pub(in crate::frontend::application_graph::boundaries) struct Domain {
+    pub(in crate::frontend::application_graph::boundaries) payload: Option<Kind>,
+    pub(in crate::frontend::application_graph::boundaries) empty: Option<Kind>,
+}
+
+impl Domain {
+    fn single(kind: Kind) -> Self {
+        match kind {
+            UNKNOWN | "function" => Self::default(),
+            "null" | "undefined" => Self {
+                empty: Some(kind),
+                payload: None,
+            },
+            _ => Self {
+                payload: Some(kind),
+                empty: None,
+            },
+        }
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn known(self) -> bool {
+        self.payload.is_some() || self.empty.is_some()
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn union(self, other: Self) -> Self {
+        let conflict = |a: Option<Kind>, b: Option<Kind>| a.is_some() && b.is_some() && a != b;
+        if !self.known()
+            || !other.known()
+            || conflict(self.payload, other.payload)
+            || conflict(self.empty, other.empty)
+        {
+            return Self::default();
+        }
+        Self {
+            payload: self.payload.or(other.payload),
+            empty: self.empty.or(other.empty),
+        }
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn results(
+        &mut self,
+        path: &str,
+        term: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Domain, String> {
+        if depth >= 24 || self.remaining == 0 {
+            return Ok(Domain::default());
+        }
+        self.remaining -= 1;
+        *self.budget = self
+            .budget
+            .checked_sub(1)
+            .ok_or("state alternatives budget exceeded")?;
+        match term {
+            Term::Method(m)
+                if m.name == "exec"
+                    && self.sites.modules[path]
+                        .defs
+                        .patterns
+                        .exec
+                        .contains(&m.span)
+                    && self.record(path, m.span, "immutable_data")?
+                    && self.record(path, m.span, "global")? =>
+            {
+                Ok(Domain {
+                    payload: Some("array"),
+                    empty: Some("null"),
+                })
+            }
+            Term::Index(span, slot, index)
+                if self.eval(path, index, frame, depth + 1)? == "number"
+                    && let Some(kind) = self.row_element(path, *slot)?
+                    && !matches!(kind, "null" | "undefined" | "function" | UNKNOWN)
+                    && self.record(path, *span, "collection")? =>
+            {
+                Ok(Domain {
+                    payload: Some(kind),
+                    empty: Some("undefined"),
+                })
+            }
+            Term::Operator(op @ ("join" | "&&" | "||"), pair) => {
+                let first = self.results(path, &pair.0, frame, depth + 1)?;
+                if !first.known() {
+                    return Ok(first);
+                }
+                if *op == "&&" && first.payload.is_none() {
+                    return Ok(first);
+                }
+                let right = self.results(path, &pair.1, frame, depth + 1)?;
+                if *op == "||" {
+                    return Ok(first
+                        .payload
+                        .map_or(right, |k| Domain::single(k).union(right)));
+                }
+                Ok(first.union(right))
+            }
+            Term::Exits(span, exits) if self.record(path, *span, "return")? => {
+                self.paths(path, exits, frame, depth)
+            }
+            Term::Call(slot, _) | Term::Action(slot) | Term::Initializer(slot) => {
+                if let Some((owner, id)) =
+                    self.sites.locate(path, *slot, self.index, self.budget)?
+                {
+                    let m = &self.sites.modules[owner];
+                    if let Some(summary) = m.defs.functions.get(&id)
+                        && !summary.asynchronous
+                        && self.record(owner, m.functions[&id].0, "return")?
+                    {
+                        let child = self.call_frame(path, summary, term, frame, depth)?;
+                        return self.paths(owner, &summary.exits, &child, depth);
+                    }
+                }
+                Ok(Domain::single(self.eval(path, term, frame, depth + 1)?))
+            }
+            Term::Reference(slot)
+                if let Some((span, inner)) = self.sites.modules[path].defs.constants.get(slot)
+                    && self.record(path, *span, "binding")? =>
+            {
+                self.results(path, inner, frame, depth + 1)
+            }
+            _ => Ok(Domain::single(self.eval(path, term, frame, depth + 1)?)),
+        }
+    }
+
+    fn paths(
+        &mut self,
+        path: &str,
+        exits: &[Term],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Domain, String> {
+        let mut out = None;
+        for exit in exits {
+            let next = self.results(path, exit, frame, depth + 1)?;
+            let joined = out.map_or(next, |current: Domain| current.union(next));
+            if !joined.known() {
+                return Ok(joined);
+            }
+            out = Some(joined);
+        }
+        Ok(out.unwrap_or_default())
+    }
+}
+
+impl Sites {
+    pub(in super::super) fn alternatives(
+        &self,
+        path: &str,
+        query: &Query,
+        prior: Kind,
+        index: &Index,
+        budget: &mut usize,
+        trace: &mut Vec<Source>,
+    ) -> Result<Domain, String> {
+        if !matches!(query.op, "store" | "=" | "??" | "&&" | "||") {
+            return Ok(Domain::default());
+        }
+        let mut engine = Evaluation {
+            sites: self,
+            index,
+            budget,
+            trace,
+            remaining: 256,
+        };
+        let frame = Frame {
+            previous: query.previous.map(|s| (s, prior)),
+            action_input: Some(prior),
+            ..Frame::default()
+        };
+        engine.results(path, &query.term, &frame, 0)
+    }
+}

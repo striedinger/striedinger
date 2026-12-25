@@ -96,11 +96,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let options = combined.then(|| compiled::options(&mut rest));
     let domains = parameters::read(combined, &mut rest, &tree)?;
     let input_plan = domains.is_some() && take_flag(&mut rest, "--plan-input-guards");
-    let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
-    if guard_plan && domains.is_some() {
-        return Err("plan state guards separately from parameter assumptions".into());
-    }
-    let hints = guards::hint_path(guard_plan, &mut rest)?;
+    let guards = guards::options(combined, domains.is_some(), &mut rest)?;
     let certificate = certificate::options(combined, &mut rest);
     let trace = compiled::trace_option(combined, &mut rest)?;
     let reducers = parse_reducers(combined, &mut rest)?;
@@ -141,15 +137,15 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         if input_plan {
             input_guards::plan(&tree, &emitted, report, options, runtime, &project)?;
         }
-        let project = catalog::link(catalog, project, &tree, report)?;
+        let project = catalog::link(catalog.as_deref(), project, &tree, report)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);
         if combined {
             compiled::reducers(&tree, &emitted, &reducers, request.flags.intrinsics, report);
             compiled::combine(&project, report);
             compiled::transitions(&project, trace, report)?;
-            if guard_plan {
-                let suggestions = guards::suggestions(&tree, &emitted, &project, hints)?;
+            if let Some((hints, patterns)) = guards {
+                let suggestions = guards::suggestions(&tree, &emitted, &project, hints, patterns)?;
                 drop(project);
                 guards::plan(
                     &tree,
@@ -157,6 +153,7 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
                     report,
                     options.ok_or("missing application policy")?,
                     &suggestions,
+                    catalog.as_deref(),
                     runtime,
                 )?;
             }
@@ -187,6 +184,10 @@ fn assess(
         .iter()
         .flat_map(|map| map.keys().cloned())
         .collect::<std::collections::BTreeSet<_>>();
+    let data_allowed = report["policy"]["require_initialization"] == true
+        && request.specs.is_none()
+        && request.baseline.is_none()
+        && !request.finite;
     let start = Instant::now();
     let mut files = vec![];
     for (key, file) in &tree.files {
@@ -208,6 +209,15 @@ fn assess(
             let functions = if let Some(js) = emitted {
                 if let Some(output) = js.files.get(key) {
                     row["emitted"] = json!({"path":key,"sha256":output.digest});
+                    if data_allowed && let Some(values) = app.only_initialized_data(key) {
+                        let entries = values
+                            .iter()
+                            .map(|(name, &slot)| Request::data_entry(name, slot))
+                            .collect();
+                        Request::finish_exports(entries, &mut row);
+                        files.push(row);
+                        continue;
+                    }
                     app.contract_exports(key)
                 } else {
                     Err("no executable compiler output".into())
@@ -222,7 +232,12 @@ fn assess(
                             unused.remove(&format!("{prefix}_{name}"));
                         }
                     }
-                    request.assess_exports(&functions, &mut row);
+                    let data = if data_allowed {
+                        app.initialized_data(key)
+                    } else {
+                        None
+                    };
+                    request.assess_exports(&functions, &mut row, data);
                 }
                 Err(e) => row["diagnostic"] = json!(e),
             }
@@ -233,10 +248,10 @@ fn assess(
         return Err("no source files in worktree".into());
     }
     let count = |status: &str| files.iter().filter(|r| r["status"] == status).count();
-    let verified = count("SOLVER_VERIFIED");
+    let verified = count("SOLVER_VERIFIED") + count("MODEL_CHECKED");
     let violated = count("VIOLATED");
     report["coverage"] = json!({"unit":"files","total":files.len(),"verified":verified,"violated":violated,"unresolved":files.len()-verified-violated});
-    report["status"] = json!(aggregate(&files, "SOLVER_VERIFIED"));
+    report["status"] = json!(super::export_status(&files));
     report["files"] = Json::Array(files);
     if !unused.is_empty() {
         report["unused_specifications"] = json!(unused);

@@ -260,7 +260,8 @@ impl<'a> Flow<'a> {
             if let AstKind::VariableDeclarator(d) = node.kind() {
                 defs.allocation(sem, d, exports, globals, self);
             } else if let AstKind::BindingIdentifier(id) = node.kind()
-                && defs.props.contains_key(&id.span.start)
+                && (defs.props.contains_key(&id.span.start)
+                    || defs.prop_objects.contains_key(&id.span.start))
                 && let Some(keys) = self.reads(sem, id, exports)
             {
                 defs.borrowed.insert(id.span.start, keys);
