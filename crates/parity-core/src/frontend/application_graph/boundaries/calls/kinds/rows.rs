@@ -11,9 +11,10 @@ pub(super) struct Rows {
     arrays: BTreeMap<u32, (Range, BTreeMap<String, Kind>)>,
     selected: BTreeMap<u32, (Range, u32)>,
     tuples: BTreeSet<u32>,
+    pub(super) keys: BTreeMap<u32, BTreeSet<String>>,
     elements: BTreeMap<u32, (Range, Kind)>,
-    written: BTreeSet<u32>,
-    escaped: BTreeSet<u32>,
+    pub(super) written: BTreeSet<u32>,
+    pub(super) escaped: BTreeSet<u32>,
 }
 
 fn row(sem: &Semantic<'_>, e: &Expression<'_>) -> Option<BTreeMap<String, Kind>> {
@@ -55,6 +56,25 @@ impl Rows {
     fn collect(&mut self, sem: &Semantic<'_>, slot: u32, e: &Expression<'_>) -> Option<()> {
         match e.without_parentheses() {
             Expression::ArrayExpression(a) if (1..=128).contains(&a.elements.len()) => {
+                if a.elements.len() <= 64
+                    && let Some(keys) = a
+                        .elements
+                        .iter()
+                        .map(|v| {
+                            let Expression::StringLiteral(l) =
+                                v.as_expression()?.without_parentheses()
+                            else {
+                                return None;
+                            };
+                            Some(l.value.as_str().filter(|s| s.len() <= 128)?.to_owned())
+                        })
+                        .collect::<Option<_>>()
+                {
+                    self.keys.insert(slot, keys);
+                }
+                if let Some(kind) = super::super::dispatch::closed::literal_element(sem, e) {
+                    self.elements.insert(slot, (bytes(a.span), kind));
+                }
                 if let Some(kind) = a.elements.first()?.as_expression().and_then(literal_kind)
                     && a.elements
                         .iter()
@@ -127,7 +147,11 @@ impl Rows {
         let span = sem.nodes().kind(node).span();
         let mutated = match sem.nodes().parent_kind(node) {
             AstKind::AssignmentExpression(a) => a.left.span() == span,
-            AstKind::UpdateExpression(_)
+            AstKind::ForOfStatement(f) => f.left.span() == span,
+            AstKind::ForInStatement(f) => f.left.span() == span,
+            AstKind::AssignmentTargetWithDefault(_)
+            | AstKind::AssignmentTargetRest(_)
+            | AstKind::UpdateExpression(_)
             | AstKind::ArrayAssignmentTarget(_)
             | AstKind::AssignmentTargetPropertyProperty(_) => true,
             AstKind::UnaryExpression(u) => u.operator.as_str() == "delete",

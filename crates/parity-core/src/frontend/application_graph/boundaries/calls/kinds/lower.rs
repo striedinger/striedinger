@@ -12,6 +12,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 #[derive(Clone)]
 pub(super) enum Term {
     Value(Kind),
+    Text(String),
     FreshArray,
     Host(Range),
     FreshRecord(Range, Box<super::props::Config>),
@@ -20,6 +21,8 @@ pub(super) enum Term {
     Unpack(Range, Box<Self>),
     Reference(u32),
     Read(u32, String),
+    LastIndex(Range, u32),
+    Index(Range, u32, Box<Self>),
     Column(Range, u32, String, bool),
     Initializer(u32),
     Action(u32),
@@ -167,22 +170,6 @@ impl Query {
             op: "=",
             term: Term::Exits(bytes(expr.span()), exits),
         })
-    }
-
-    pub(in crate::frontend::application_graph::boundaries) fn alternatives(
-        &self,
-    ) -> Option<[Self; 2]> {
-        if !matches!(self.op, "store" | "=" | "??" | "&&" | "||") {
-            return None;
-        }
-        let Term::Operator("join", pair) = &self.term else {
-            return None;
-        };
-        Some([&pair.0, &pair.1].map(|term| Self {
-            previous: self.previous,
-            op: self.op,
-            term: term.clone(),
-        }))
     }
 
     pub(in crate::frontend::application_graph::boundaries) fn nullable_ref(span: Range) -> Self {
@@ -451,6 +438,12 @@ impl Term {
     }
 
     fn direct(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Option<Self> {
+        if let Expression::StringLiteral(literal) = e.without_parentheses()
+            && let Some(text) = literal.value.as_str()
+            && text.len() <= 128
+        {
+            return Some(Self::Text(text.to_owned()));
+        }
         if matches!(e.without_parentheses(), Expression::ArrayExpression(_)) {
             return Some(Self::FreshArray);
         }
@@ -512,17 +505,13 @@ impl Term {
             }
             Expression::CallExpression(c) if !c.optional => super::operations::typed(sem, e, None)
                 .unwrap_or_else(|| Self::call(sem, c, depth, left)),
-            Expression::ConditionalExpression(c) => {
-                Self::Operator("join", Box::new((sub(&c.consequent), sub(&c.alternate))))
+            Expression::ConditionalExpression(c) => super::intrinsics::feature(sem, c)
+                .unwrap_or_else(|| {
+                    Self::Operator("join", Box::new((sub(&c.consequent), sub(&c.alternate))))
+                }),
+            Expression::LogicalExpression(l) => {
+                Self::Operator(l.operator.as_str(), Box::new((sub(&l.left), sub(&l.right))))
             }
-            Expression::LogicalExpression(l) => Self::Operator(
-                if l.operator.as_str() == "??" {
-                    "??"
-                } else {
-                    "join"
-                },
-                Box::new((sub(&l.left), sub(&l.right))),
-            ),
             Expression::BinaryExpression(b) => {
                 Self::Operator(b.operator.as_str(), Box::new((sub(&b.left), sub(&b.right))))
             }
@@ -539,6 +528,8 @@ impl Term {
                     && let Some(k) = super::heap::key(&m.expression)
                 {
                     Self::Read(slot, k)
+                } else if let Some(slot) = read(sem.scoping(), &m.object) {
+                    Self::Index(bytes(m.span), slot, Box::new(sub(&m.expression)))
                 } else if let Some(key) = super::heap::key(&m.expression)
                     && matches!(
                         m.object.without_parentheses(),
@@ -573,7 +564,11 @@ impl Term {
                 } else if let Some(slot) = read(sem.scoping(), &m.object)
                     && m.property.name.len() <= 256
                 {
-                    Self::Read(slot, m.property.name.to_string())
+                    if m.property.name == "lastIndex" {
+                        Self::LastIndex(bytes(m.span), slot)
+                    } else {
+                        Self::Read(slot, m.property.name.to_string())
+                    }
                 } else if m.property.name.len() <= 256
                     && matches!(
                         m.object.without_parentheses(),
@@ -692,6 +687,11 @@ pub(super) fn block(
                     _ => return None,
                 };
                 block(sem, std::slice::from_ref(body), exits, depth + 1, budget)?;
+                if matches!(stmt,Statement::ForStatement(f) if f.test.is_none())
+                    && no_break(body, depth + 1, budget)
+                {
+                    return Some(true);
+                }
             }
             Statement::BreakStatement(_) | Statement::ContinueStatement(_) => return Some(false),
             Statement::VariableDeclaration(_)
@@ -702,4 +702,34 @@ pub(super) fn block(
         }
     }
     Some(false)
+}
+
+fn no_break(s: &Statement<'_>, depth: u8, budget: &mut usize) -> bool {
+    if depth >= 16 || *budget == 0 {
+        return false;
+    }
+    *budget -= 1;
+    match s {
+        Statement::BlockStatement(b) => b.body.iter().all(|item| no_break(item, depth + 1, budget)),
+        Statement::IfStatement(i) => {
+            no_break(&i.consequent, depth + 1, budget)
+                && i.alternate
+                    .as_ref()
+                    .is_none_or(|item| no_break(item, depth + 1, budget))
+        }
+        Statement::ForStatement(_)
+        | Statement::ForOfStatement(_)
+        | Statement::ForInStatement(_)
+        | Statement::WhileStatement(_)
+        | Statement::DoWhileStatement(_)
+        | Statement::SwitchStatement(_)
+        | Statement::VariableDeclaration(_)
+        | Statement::ExpressionStatement(_)
+        | Statement::FunctionDeclaration(_)
+        | Statement::ContinueStatement(_)
+        | Statement::EmptyStatement(_)
+        | Statement::ReturnStatement(_)
+        | Statement::ThrowStatement(_) => true,
+        _ => false,
+    }
 }

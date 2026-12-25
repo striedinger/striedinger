@@ -958,12 +958,13 @@ fn optional_state_retains_its_own_empty_value_and_exactly_one_payload_kind() {
             const [,h]=useState(0);h(null);
             const [,j]=useState(null);j(1);j(prev=>prev+1);
             const [,k]=useState();k(undefined);k(opaque());
+            const [,l]=useState(null);l(1);l(prev=>prev && 'wrong');
         }
         ",
         1,
     );
     let hooks = checks(&r, "hook_state");
-    assert_eq!(hooks.len(), 10);
+    assert_eq!(hooks.len(), 11);
     for (i, (empty, kind)) in [
         ("undefined", "record"),
         ("null", "array"),
@@ -979,7 +980,11 @@ fn optional_state_retains_its_own_empty_value_and_exactly_one_payload_kind() {
     for i in [3, 4, 7] {
         assert_eq!(hooks[i]["status"], "VIOLATED");
     }
-    for i in [5, 6, 8, 9] {
+    assert_eq!(hooks[8]["status"], "MODEL_CHECKED");
+    assert_eq!(hooks[8]["state"]["initial_empty"], "null");
+    assert_eq!(hooks[8]["state"]["invariant"], "number");
+    assert_eq!(hooks[8]["state"]["transitions"][1]["output"], "number");
+    for i in [5, 6, 9, 10] {
         assert_eq!(hooks[i]["status"], "UNSUPPORTED");
     }
 }
@@ -1795,7 +1800,7 @@ fn application_proof_is_bound_to_policy_and_source_without_upgrading_status() {
     let proof = &r["proof_artifacts"][0];
     assert_eq!(proof["edges"], 1);
     assert_eq!(proof["state_sites"], 1);
-    assert_eq!(proof["theorems"], 2);
+    assert_eq!(proof["theorems"], 3);
     assert_eq!(proof["axioms"], serde_json::json!([]));
     let replay = run(dir.path(), &args, 2);
     assert_eq!(r["proof_artifacts"], replay["proof_artifacts"]);
@@ -3935,7 +3940,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v30");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v32");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -6000,4 +6005,233 @@ fn framework_peer_requires_a_compatible_workspace_manifest() {
         .unwrap();
         assert_eq!(closure(), "UNSUPPORTED");
     }
+}
+
+#[test]
+fn state_paths_preserve_both_seeds_and_every_updater_exit() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/source.ts",
+            r"
+        export function choose(flag) { if (flag) return null; return {n: 0} }
+        export function label(flag) { if (flag) return undefined; return 'label' }
+        export function other(flag) { if (flag) return 1; return 'bad' }
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {useState} from 'react';
+        import {choose,label,other} from './source';
+        export function Panel(flag){
+            const [a,setA]=useState(()=>choose(flag));
+            setA(prev=>{if (!prev) return prev; return {n:1}});
+            const [b,setB]=useState(null);
+            setB({});setB(prev=>prev && {...prev});
+            const [c,setC]=useState('');setC(label(flag) ?? '');
+            const [d,setD]=useState(null);setD({});setD(prev=>flag ? prev : undefined);
+            const [e,setE]=useState('');setE(other(flag) ?? '');
+            const [f,setF]=useState(null);setF({});setF(prev=>flag ? prev : flag);
+            const [g,setG]=useState(null);setG({});setG(prev=>{if(flag)return prev});
+            const [h,setH]=useState(null);setH({});setH(prev=>{if(!prev)return 1;return {}});
+            const [i,setI]=useState(null);setI({});unknown(setI);
+        }",
+        ),
+    ]);
+    let report = run(dir.path(), DATA_FLAGS, 2);
+    let sites = checks(&report, "hook_state");
+    assert_eq!(sites.len(), 9);
+    expect_record_checks(&report, "hook_state", &[0, 1, 2]);
+    assert_eq!(sites[0]["state"]["initial_payload"], true);
+    assert_eq!(sites[0]["state"]["transitions"][0]["also_empty"], "null");
+    assert_eq!(sites[1]["state"]["transitions"][1]["also_empty"], "null");
+}
+
+#[test]
+fn state_paths_validate_mutual_seeds_and_retract_failed_hypotheses() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function step(input){
+            let head=0;
+            let tail=head+1;
+            head=tail; tail+=1;
+            let first=0;
+            let second=first+1;
+            first=second; second+=1; second=input;
+            let third=0;third=first;
+            let uncontrolled=input;uncontrolled+=1;
+            let reverse=0;let missing=reverse+1;reverse=missing;missing+=input;
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    let sites = checks(&r, "binding_state");
+    assert_eq!(sites.len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+    for check in &sites[0..2] {
+        assert!(
+            check["state"]["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["rule"] == "state")
+        );
+    }
+}
+
+#[test]
+fn state_paths_require_closed_callbacks_and_matching_recursive_arguments() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+            let a=0,b=0,c=0,d=0,e=0,f=0;
+            function tick(time){a=time;requestAnimationFrame(tick)}
+            requestAnimationFrame(tick);
+            function leaked(time){b=time} store(leaked); requestAnimationFrame(leaked);
+            function mix(time){c=time} requestAnimationFrame(mix);mix('bad');
+            function fake(requestAnimationFrame){function send(time){d=time}requestAnimationFrame(send)}
+            function recur(n){e=n;if(n>0)recur(n-1)}
+            recur(1);
+            function broken(n){f=n;if(n>0)broken('bad')}
+            broken(1);
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), HOST_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0, 4]);
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[4]);
+}
+
+#[test]
+fn state_paths_join_jsx_props_defaults_and_all_callers() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/view.tsx",
+            r"
+        import {useState} from 'react';
+        export function View({page=1}){ const [p,set]=useState(page);set(1);return null }
+        export function Read(props){ const [p,set]=useState(props.count);set(1); return null }
+        export function Mixed({page=1}){ const [p,set]=useState(page);set(1); return null }
+        export function Escaped(props){ edit(props);const [p,set]=useState(props.count);set(1); return null }
+        ",
+        ),
+        (
+            "app/main.tsx",
+            r"
+        import {View,Read,Mixed,Escaped} from './view';
+        export function App(x){return [<View/>,<View page={2}/>,<Read count={1}/>,<Mixed/>,<Mixed page={x}/>,<Escaped count={1}/>]}
+        ",
+        ),
+    ]);
+    let report = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&report, "hook_state").len(), 4);
+    expect_record_checks(&report, "hook_state", &[0, 1]);
+    expect_record_checks(&run(dir.path(), &DATA_FLAGS[..3], 2), "hook_state", &[]);
+}
+
+#[test]
+fn state_paths_preserve_only_proven_intrinsic_sources() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function run(text,key){
+            const re=/x/g;let match=re.exec(text);match=re.exec(text);
+            let position=0;position=re.lastIndex;
+            const copy=/x/g;other(copy);let bad=copy.exec(text);bad=copy.exec(text);
+            const edited=/x/g;edited.exec=other;let custom=edited.exec(text);custom=edited.exec(text);
+            const receiver=/x/g;receiver.lastIndex=other;receiver.lastIndex();let escaped=receiver.exec(text);escaped=receiver.exec(text);
+            let segmenter;segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter():null;
+            const values=[1,2];let amount=0;amount=values[Number(key)]??0;
+            let unchecked=0;unchecked=values[key]??0;
+            const mixed=[1,'x'];let conflict=0;conflict=mixed[Number(key)]??0;
+            const changed=[1];changed[0]='s';let mutation=0;mutation=changed[Number(key)]??0;
+        }
+        function shadow(Intl){let s;s=typeof Intl.Segmenter==='function'?new Intl.Segmenter():null;}
+        function draw(){for(;;){if(ready())return 'yes'}}
+        function broken(){for(;;){if(ready())return 'yes';if(stop())break}}
+        let a='';a=draw();let b='';b=broken();
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 13);
+    expect_record_checks(&r, "binding_state", &[0, 1, 5, 6, 11]);
+    expect_record_checks(
+        &run(dir.path(), &["--application"], 2),
+        "binding_state",
+        &[11],
+    );
+}
+
+#[test]
+fn state_paths_follow_finite_callback_keys_through_imports() {
+    let dir = tree(&[
+        (
+            "app/data.ts",
+            r"
+        export const keys=['small','large'];
+        export const missing=['small','absent'];
+        export const inherited=['small','toString'];
+        const rows={small:[1],large:[1,2]};
+        const mixed={small:[1],large:42};
+        export function load(k){return rows[k]}
+        export function conflict(k){return mixed[k]}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {keys,missing,inherited,load,conflict} from './data';
+        let a=load('small'),b=[],c=[],d=[],e=[];
+        function choose(k){a=load(k)}
+        keys.map(k=>choose(k));
+        missing.map(k=>{b=load(k)});
+        inherited.map(k=>{c=load(k)});
+        keys.map(k=>{d=conflict(k)});
+        export function open(k){e=load(k)}
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+    expect_record_checks(&run(dir.path(), &DATA_FLAGS[..3], 2), "binding_state", &[]);
+}
+
+#[test]
+fn state_paths_reject_invalid_induction_and_escaped_receivers() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+        import {useState} from 'react';
+        let queue=Promise.resolve(); queue=queue.then(run);queue=queue.catch(report);
+        let publicQueue=Promise.resolve();save(publicQueue);publicQueue=publicQueue.then(run);
+        let altered=Promise.resolve();altered.then=other;altered=altered.then(run);
+        let leaked=Promise.resolve();send(leaked=leaked.then(run));
+        const changed={ready:0};
+        changed.ready='wrong';
+        function read(k){return changed[k]}
+        let count=0;count=read('ready');
+        export function View(flag){
+            const [a,setA]=useState(null);setA(prev=>prev??{});
+            const [b,setB]=useState(null);setB(prev=>prev===null?{}:'changed');
+            const [c,setC]=useState(flag?null:1);setC(prev=>prev??1);setC(flag);
+        }
+        ",
+        ),
+    ]);
+    let report = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&report, "binding_state").len(), 5);
+    expect_record_checks(&report, "binding_state", &[0]);
+    expect_record_checks(&report, "hook_state", &[0]);
+    let sites = checks(&report, "hook_state");
+    assert_eq!(sites[2]["state"]["invariant"], "unknown");
+    assert_eq!(sites[2]["state"]["transitions"][0]["output"], "unknown");
 }

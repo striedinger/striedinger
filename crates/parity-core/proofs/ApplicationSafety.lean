@@ -43,6 +43,31 @@ theorem invariant (cells : List Cell) (ok : checked Cell.valid cells = true) :
   | start => exact initial
   | update _ m => exact accepted writes _ m
 
+inductive Interleaved {n : Nat} (table : Fin n → Cell) : (Fin n → Nat) → Prop where
+  | start : Interleaved table (fun i => (table i).initial)
+  | write {before : Fin n → Nat} (i : Fin n) (y : Nat) :
+      Interleaved table before → y ∈ (table i).writes →
+      Interleaved table (fun j => if j = i then y else before j)
+
+theorem productInvariant (cells : List Cell)
+    (single : ∀ s ∈ cells, ∀ x, Reached s x → s.accepts x = true)
+    {n : Nat} (table : Fin n → Cell) (listed : ∀ i, table i ∈ cells)
+    (after : Fin n → Nat) (run : Interleaved table after) :
+    ∀ i, (table i).accepts (after i) = true := by
+  have reachable : ∀ i, Reached (table i) (after i) := by
+    induction run with
+    | start => exact fun i => .start
+    | write i y _ member ih =>
+      intro j
+      dsimp only
+      split
+      next equal =>
+        subst j
+        exact .update (ih i) member
+      next =>
+        exact ih j
+  exact fun i => single _ (listed i) _ (reachable i)
+
 abbrev Edge := Nat × Nat
 
 def descends (e : Edge) : Bool := decide (e.2 < e.1)

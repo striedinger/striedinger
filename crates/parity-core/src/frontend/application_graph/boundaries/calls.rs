@@ -409,6 +409,7 @@ impl Bindings {
                         }
                         Some(Expression::ArrowFunctionExpression(f)) => {
                             self.function(sem, slot, f.span, &f.params);
+                            self.prop_parameters(sem, slot, &f.params);
                             if !f.r#async {
                                 self.summary(
                                     sem,
@@ -779,13 +780,15 @@ impl Sites {
         state.refine(|query, prior, trace| {
             self.evaluate_kind(path, query, prior, index, budget, trace)
         })?;
-        if check.kind == "binding_state" {
-            let cache = state
+        state.resolve_paths(|query, prior, trace| {
+            self.alternatives(path, query, prior, index, budget, trace)
+        })?;
+        if check.kind == "binding_state"
+            && let Some(cache) = state
                 .symbol
-                .and_then(|slot| self.modules[path].cache_sources(path, slot));
-            state.resolve_seed(cache, |q, trace| {
-                self.evaluate_kind(path, q, "unknown", index, budget, trace)
-            })?;
+                .and_then(|slot| self.modules[path].cache_sources(path, slot))
+        {
+            state.resolve_cache(cache);
         }
         *check = if check.kind == "hook_state" {
             let prior = if state.initial_empty.is_some() {
