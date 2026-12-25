@@ -958,12 +958,13 @@ fn optional_state_retains_its_own_empty_value_and_exactly_one_payload_kind() {
             const [,h]=useState(0);h(null);
             const [,j]=useState(null);j(1);j(prev=>prev+1);
             const [,k]=useState();k(undefined);k(opaque());
+            const [,l]=useState(null);l(1);l(prev=>prev && 'wrong');
         }
         ",
         1,
     );
     let hooks = checks(&r, "hook_state");
-    assert_eq!(hooks.len(), 10);
+    assert_eq!(hooks.len(), 11);
     for (i, (empty, kind)) in [
         ("undefined", "record"),
         ("null", "array"),
@@ -979,7 +980,11 @@ fn optional_state_retains_its_own_empty_value_and_exactly_one_payload_kind() {
     for i in [3, 4, 7] {
         assert_eq!(hooks[i]["status"], "VIOLATED");
     }
-    for i in [5, 6, 8, 9] {
+    assert_eq!(hooks[8]["status"], "MODEL_CHECKED");
+    assert_eq!(hooks[8]["state"]["initial_empty"], "null");
+    assert_eq!(hooks[8]["state"]["invariant"], "number");
+    assert_eq!(hooks[8]["state"]["transitions"][1]["output"], "number");
+    for i in [5, 6, 9, 10] {
         assert_eq!(hooks[i]["status"], "UNSUPPORTED");
     }
 }
