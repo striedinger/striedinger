@@ -8,6 +8,12 @@ use std::collections::BTreeSet;
 pub(super) struct Plans {
     rules: BTreeMap<u32, (Range, Rule)>,
     exposed: BTreeSet<u32>,
+    props: BTreeMap<Range, Projection>,
+}
+
+struct Projection {
+    function: u32,
+    arguments: [u32; 2],
 }
 
 enum Rule {
@@ -15,6 +21,7 @@ enum Rule {
     Lookup,
     Merge,
     Project,
+    Apply(Projection),
     Forward(u32, Vec<usize>),
     Cache(u32),
     Await(u32),
@@ -36,6 +43,7 @@ enum Fact {
     Project(usize, usize),
     AsyncLookup,
     Translator,
+    Projected,
     Loader(bool),
     Record(bool),
     Keys(bool),
@@ -119,6 +127,7 @@ impl Evaluation<'_> {
             Rule::Identity => Fact::Identity,
             Rule::Merge => Fact::Merge,
             Rule::Project => Fact::Project(0, 1),
+            Rule::Apply(p) if self.projected(path, p, key, next)? => Fact::Projected,
             Rule::Lookup => Fact::Lookup,
             Rule::Record(keys, identity, spreads) => {
                 if let Some(f) = identity
@@ -187,28 +196,20 @@ impl Evaluation<'_> {
         })
     }
 
-    fn projection(
+    fn projected(
         &mut self,
         path: &str,
-        term: &Term,
+        call: &Projection,
         key: &str,
         depth: u8,
     ) -> Result<bool, String> {
-        match term {
-            Term::Reference(s) => self.dictionary(path, *s, key, depth),
-            Term::Call(slot, args) if args.len() == 2 => {
-                let Fact::Project(i, j) = self.fact(path, *slot, key, depth)? else {
-                    return Ok(false);
-                };
-                let (Term::Reference(keys), Term::Reference(translate)) = (&args[i], &args[j])
-                else {
-                    return Ok(false);
-                };
-                Ok(self.fact(path, *keys, key, depth)? == Fact::Keys(true)
-                    && self.fact(path, *translate, key, depth)? == Fact::Translator)
-            }
-            _ => Ok(false),
-        }
+        let Fact::Project(keys, lookup) = self.fact(path, call.function, key, depth)? else {
+            return Ok(false);
+        };
+        Ok(
+            self.fact(path, call.arguments[keys], key, depth)? == Fact::Keys(true)
+                && self.fact(path, call.arguments[lookup], key, depth)? == Fact::Translator,
+        )
     }
 
     pub(super) fn dictionary(
@@ -226,7 +227,10 @@ impl Evaluation<'_> {
             return Ok(false);
         }
         let Some((component, prop)) = m.defs.props.get(&id) else {
-            return Ok(false);
+            return Ok(matches!(
+                m.defs.dictionaries.rules.get(&id),
+                Some((_, Rule::Apply(_)))
+            ) && self.fact(path, id, key, depth)? == Fact::Projected);
         };
         let Some(callers) = m.forwarded.immutable_callers(*component) else {
             return Ok(false);
@@ -245,8 +249,18 @@ impl Evaluation<'_> {
                 .barriers
                 .contains("noncanonical_jsx_runtime")
                 || !self.record(caller, *span, "immutable_data")?
-                || !self.projection(caller, term, key, depth + 1)?
             {
+                return Ok(false);
+            }
+            let plans = &self.sites.modules[caller].defs.dictionaries;
+            let proven = if let Some(projection) = plans.props.get(span) {
+                self.projected(caller, projection, key, depth + 1)?
+            } else if let Term::Reference(s) = term {
+                self.dictionary(caller, *s, key, depth + 1)?
+            } else {
+                false
+            };
+            if !proven {
                 return Ok(false);
             }
         }

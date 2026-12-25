@@ -4685,6 +4685,20 @@ fn immutable_projection_checks_the_intersection_of_all_loader_exits() {
     };
     assert_eq!(checked(&DATA_FLAGS[..5]), 0);
     assert_eq!(checked(DATA_FLAGS), 1);
+    for source in [
+        DICTIONARY.replace(
+            "import {names} from './keys';",
+            "const names=['ok','absent'];",
+        ),
+        DICTIONARY.replace(
+            "return <Lazy captions={select(label,names)}/>;",
+            "const result=select(label,names);return <Lazy captions={result}/>;",
+        ),
+    ] {
+        assert_ne!(source, DICTIONARY);
+        fs::write(dir.path().join("app/page.tsx"), source).unwrap();
+        assert_eq!(checked(DATA_FLAGS), 1);
+    }
     for (from, to) in [
         ("value(k)", "value('different')"),
         ("return table[key]", "return table.missing"),

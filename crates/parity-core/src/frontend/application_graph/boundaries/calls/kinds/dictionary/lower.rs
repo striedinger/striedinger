@@ -1,6 +1,6 @@
 use super::super::super::{framework, imported};
 use super::super::{bytes, operations::unbound, read, stable};
-use super::{Plans, Rule};
+use super::{Plans, Projection, Rule};
 use oxc_ast::{
     AstKind,
     ast::{
@@ -298,6 +298,20 @@ impl Lower<'_, '_> {
         }
         self.project(c, &params)
     }
+    fn projection(&self, e: &Expression<'_>) -> Option<Projection> {
+        let c = call(e)?;
+        let [a, b] = c.arguments.as_slice() else {
+            return None;
+        };
+        Some(Projection {
+            function: self.slot(&c.callee)?,
+            arguments: [
+                self.slot(a.as_expression()?)?,
+                self.slot(b.as_expression()?)?,
+            ],
+        })
+    }
+
     fn constant(&self, e: &Expression<'_>, react: bool) -> Option<Rule> {
         match e.without_parentheses() {
             Expression::ArrayExpression(a) if a.elements.len() <= 4096 => {
@@ -323,6 +337,9 @@ impl Lower<'_, '_> {
                 if react && imported(self.0, &c.callee) == Some(("react", "cache")) {
                     return Some(Rule::Cache(self.slot(only(c)?)?));
                 }
+                if let Some(p) = self.projection(e) {
+                    return Some(Rule::Apply(p));
+                }
                 record(self.0, only(c)?, Some(self.slot(&c.callee)?))
             }
             other => record(self.0, other, None),
@@ -330,6 +347,12 @@ impl Lower<'_, '_> {
     }
 }
 impl Plans {
+    pub(in super::super) fn prop(&mut self, sem: &Semantic<'_>, e: &Expression<'_>) {
+        if let Some(projection) = Lower(sem).projection(e) {
+            self.props.insert(bytes(e.span()), projection);
+        }
+    }
+
     fn member(&mut self, sem: &Semantic<'_>, id: oxc_semantic::NodeId, object: &Expression<'_>) {
         let nodes = sem.nodes();
         let span = nodes.kind(id).span();

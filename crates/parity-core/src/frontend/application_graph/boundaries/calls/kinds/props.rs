@@ -55,6 +55,11 @@ impl Bindings {
         let Some(values) = fields(obj).filter(|m| m.len() == obj.properties.len()) else {
             return;
         };
+        if self.profile.is_some_and(|p| p.policy.immutable_data) {
+            for expr in values.values() {
+                self.defs.dictionaries.prop(sem, expr);
+            }
+        }
         let terms = values
             .into_iter()
             .map(|(key, v)| (key.to_owned(), (bytes(v.span()), Term::lower(sem, v))))
