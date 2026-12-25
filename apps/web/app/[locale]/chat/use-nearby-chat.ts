@@ -10,6 +10,7 @@ import type {
 } from "./types";
 
 import { consumeResult } from "../../../lib/consume-result";
+import { MessageRateLimiter } from "../../../lib/message-rate-limiter";
 import { attributeReceivedMessage, createRelayedMessage } from "./message-attribution";
 import {
   createMessageKey,
@@ -17,7 +18,6 @@ import {
   encryptMessage,
   importMessageKey,
 } from "./message-crypto";
-import { MessageRateLimiter } from "./message-rate-limiter";
 import { choosePeerAlias, createAnonymousAlias } from "./peer-alias";
 import { RecentMessageIds } from "./recent-message-ids";
 import { decodePairingBundle, encodePairingBundle, waitForIceGathering } from "./signaling";

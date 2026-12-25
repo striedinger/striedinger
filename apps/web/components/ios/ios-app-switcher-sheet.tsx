@@ -12,6 +12,7 @@ import { HouseFillIcon } from "@workspace/icons/house-fill-icon";
 import { MusicNoteIcon } from "@workspace/icons/music-note-icon";
 import { NoteTextIcon } from "@workspace/icons/note-text-icon";
 import { NumberGridIcon } from "@workspace/icons/number-grid-icon";
+import { PencilIcon } from "@workspace/icons/pencil-icon";
 import { PodcastIcon } from "@workspace/icons/podcast-icon";
 import { SquareGridIcon } from "@workspace/icons/square-grid-icon";
 import { TramIcon } from "@workspace/icons/tram-icon";
@@ -77,6 +78,13 @@ const apps: readonly SwitcherDestination[] = [
     icon: <AirdropIcon />,
     label: null,
     name: "Drop",
+  },
+  {
+    background: "bg-linear-to-b from-[#ff7eb6] to-[#d6336c]",
+    href: "/canvas",
+    icon: <PencilIcon />,
+    label: null,
+    name: "Canvas",
   },
   {
     background: "bg-linear-to-b from-[#8a8aff] to-[#4f46e5]",
