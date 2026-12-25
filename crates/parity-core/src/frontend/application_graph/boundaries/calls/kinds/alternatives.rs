@@ -7,7 +7,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Domain {
 }
 
 impl Domain {
-    fn single(kind: Kind) -> Self {
+    pub(super) fn single(kind: Kind) -> Self {
         match kind {
             UNKNOWN | "function" => Self::default(),
             "null" | "undefined" => Self {
@@ -58,6 +58,7 @@ impl Evaluation<'_> {
             .checked_sub(1)
             .ok_or("state alternatives budget exceeded")?;
         match term {
+            Term::Await(inner) => self.settle(path, inner, frame, depth + 1),
             Term::Method(m)
                 if m.name == "exec"
                     && self.sites.modules[path]
@@ -75,7 +76,7 @@ impl Evaluation<'_> {
             }
             Term::Index(span, slot, index)
                 if self.eval(path, index, frame, depth + 1)? == "number"
-                    && let Some(kind) = self.row_element(path, *slot)?
+                    && let Some(kind) = self.index_element(path, *slot, frame, depth)?
                     && !matches!(kind, "null" | "undefined" | "function" | UNKNOWN)
                     && self.record(path, *span, "collection")? =>
             {
@@ -104,17 +105,18 @@ impl Evaluation<'_> {
                 self.paths(path, exits, frame, depth)
             }
             Term::Call(slot, _) | Term::Action(slot) | Term::Initializer(slot) => {
-                if let Some((owner, id)) =
-                    self.sites.locate(path, *slot, self.index, self.budget)?
-                {
+                if let Some((owner, id)) = self.called(path, *slot, frame, depth)? {
                     let m = &self.sites.modules[owner];
                     if let Some(summary) = m.defs.functions.get(&id)
                         && !summary.asynchronous
                         && self.record(owner, m.functions[&id].0, "return")?
                     {
-                        let child = self.call_frame(path, summary, term, frame, depth)?;
+                        let child = Self::call_frame(path, summary, term, frame);
                         return self.paths(owner, &summary.exits, &child, depth);
                     }
+                }
+                if !matches!(term, Term::Call(..)) {
+                    return self.results(path, &Term::Reference(*slot), frame, depth + 1);
                 }
                 Ok(Domain::single(self.eval(path, term, frame, depth + 1)?))
             }

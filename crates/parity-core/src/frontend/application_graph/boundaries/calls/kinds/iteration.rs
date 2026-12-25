@@ -154,6 +154,7 @@ impl Bindings {
         {
             return None;
         }
+        self.defs.flow.traversals.insert(bytes(m.span));
         for (param, role) in params.items.iter().zip([Role::Value, Role::Index]) {
             if param.initializer.is_none()
                 && let BindingPattern::BindingIdentifier(id) = &param.pattern
@@ -234,6 +235,12 @@ impl Evaluation<'_> {
         {
             return Ok("string");
         }
-        Ok(UNKNOWN)
+        self.trace_value(
+            path,
+            &it.receiver,
+            &[super::origins::Part::Each],
+            frame,
+            depth + 1,
+        )
     }
 }

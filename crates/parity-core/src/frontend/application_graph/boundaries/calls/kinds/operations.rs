@@ -387,7 +387,7 @@ impl Evaluation<'_> {
         {
             return Ok(ty);
         }
-        Ok(UNKNOWN)
+        self.factory_method(path, method, frame, depth)
     }
 }
 

@@ -143,6 +143,7 @@ impl Rows {
         node: oxc_semantic::NodeId,
         object: &Expression<'_>,
         member: Option<&str>,
+        traversals: &BTreeSet<Range>,
     ) {
         let span = sem.nodes().kind(node).span();
         let mutated = match sem.nodes().parent_kind(node) {
@@ -153,12 +154,14 @@ impl Rows {
             | AstKind::AssignmentTargetRest(_)
             | AstKind::UpdateExpression(_)
             | AstKind::ArrayAssignmentTarget(_)
-            | AstKind::AssignmentTargetPropertyProperty(_) => true,
+            | AstKind::AssignmentTargetPropertyProperty(_)
+            | AstKind::TaggedTemplateExpression(_)
+            | AstKind::ParenthesizedExpression(_) => true,
             AstKind::UnaryExpression(u) => u.operator.as_str() == "delete",
             AstKind::CallExpression(c) => {
                 c.callee.span() == span
                     && !member.is_some_and(|name| {
-                        super::super::dispatch::closed::iterates(name)
+                        traversals.contains(&bytes(span))
                             || matches!(
                                 name,
                                 "at" | "entries" | "slice" | "includes" | "join" | "indexOf"
@@ -193,6 +196,28 @@ impl Bindings {
                         AstKind::ForOfStatement(s) => s.right.span() == id.span,
                         _ => false,
                     };
+                    if direct
+                        && let Some(sym) = id
+                            .reference_id
+                            .get()
+                            .and_then(|r| sem.scoping().get_reference(r).symbol_id())
+                    {
+                        let member = sem.nodes().parent_node(node.id());
+                        if matches!(sem.nodes().parent_kind(member.id()),AstKind::CallExpression(c) if c.callee.span()==member.kind().span())
+                            || matches!(
+                                sem.nodes().parent_kind(member.id()),
+                                AstKind::TaggedTemplateExpression(_)
+                                    | AstKind::ParenthesizedExpression(_)
+                            )
+                        {
+                            self.defs
+                                .flow
+                                .receivers
+                                .entry(sem.scoping().symbol_span(sym).start)
+                                .or_default()
+                                .insert(bytes(member.kind().span()));
+                        }
+                    }
                     if !direct
                         && let Some(sym) = id
                             .reference_id
@@ -203,9 +228,17 @@ impl Bindings {
                     }
                 }
                 AstKind::StaticMemberExpression(m) => {
-                    rows.write(sem, node.id(), &m.object, Some(m.property.name.as_str()));
+                    rows.write(
+                        sem,
+                        node.id(),
+                        &m.object,
+                        Some(m.property.name.as_str()),
+                        &self.defs.flow.traversals,
+                    );
                 }
-                AstKind::ComputedMemberExpression(m) => rows.write(sem, node.id(), &m.object, None),
+                AstKind::ComputedMemberExpression(m) => {
+                    rows.write(sem, node.id(), &m.object, None, &self.defs.flow.traversals);
+                }
                 _ => (),
             }
         }
@@ -300,5 +333,34 @@ impl Evaluation<'_> {
             return Ok(Some(*kind));
         }
         Ok(None)
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn index_element(
+        &mut self,
+        path: &str,
+        slot: u32,
+        frame: &super::Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Kind>, String> {
+        if let Some(kind) = self.row_element(path, slot)? {
+            return Ok(Some(kind));
+        }
+        let m = &self.sites.modules[path];
+        if !m
+            .profile
+            .is_some_and(|p| p.standard_collections && p.standard_globals)
+        {
+            return Ok(None);
+        }
+        if let Some((span, element)) = m.defs.flow.typed.get(&slot)
+            && self.record(path, *span, "global")?
+        {
+            return Ok(Some(*element));
+        }
+        let element =
+            self.follow_binding(path, slot, &[super::origins::Part::Each], frame, depth + 1)?;
+        Ok((element != super::UNKNOWN).then_some(element))
     }
 }
