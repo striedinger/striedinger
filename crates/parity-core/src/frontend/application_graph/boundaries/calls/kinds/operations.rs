@@ -266,7 +266,7 @@ impl Evaluation<'_> {
         }
         match term {
             Term::Value("number" | "bigint") => Ok(true),
-            Term::Operator("join" | "??" | "+", pair) => {
+            Term::Operator("join" | "&&" | "||" | "??" | "+", pair) => {
                 Ok(self.numeric(path, &pair.0, depth + 1)?
                     && self.numeric(path, &pair.1, depth + 1)?)
             }
@@ -355,6 +355,7 @@ impl Evaluation<'_> {
                 .is_some_and(|p| p.standard_globals)
             && match &method.receiver {
                 Term::Promise(_) => true,
+                Term::Reference(_) => self.sites.modules[path].defs.chains.contains(&method.span),
                 Term::Call(slot, _) => self
                     .sites
                     .locate(path, *slot, self.index, self.budget)?
@@ -387,5 +388,27 @@ impl Evaluation<'_> {
             return Ok(ty);
         }
         Ok(UNKNOWN)
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn random_result(
+        &mut self,
+        path: &str,
+        span: super::Range,
+        output: Kind,
+    ) -> Result<Kind, String> {
+        Ok(
+            if self.sites.modules[path]
+                .profile
+                .is_some_and(|p| p.browser_globals && p.standard_globals)
+                && self.record(path, span, "global")?
+                && self.record(path, span, "browser")?
+            {
+                output
+            } else {
+                UNKNOWN
+            },
+        )
     }
 }

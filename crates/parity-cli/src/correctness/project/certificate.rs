@@ -516,6 +516,8 @@ impl Tables {
             let _ = writeln!(script, "def slots : List Cell := [{cells}]");
             script.push_str("theorem preservation : ∀ s ∈ slots, ∀ x, Reached s x → s.accepts x = true := invariant slots (by decide)\n#print axioms preservation\n");
             expected.push_str("'preservation' does not depend on any axioms\n");
+            script.push_str("theorem interleavedPreservation {n : Nat} (table : Fin n → Cell) (listed : ∀ i, table i ∈ slots) (after : Fin n → Nat) (run : Interleaved table after) : ∀ i, (table i).accepts (after i) = true := productInvariant slots preservation table listed after run\n#print axioms interleavedPreservation\n");
+            expected.push_str("'interleavedPreservation' does not depend on any axioms\n");
         }
         if !self.validated.is_empty() {
             let slots = Self::rows(&self.validated);

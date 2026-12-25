@@ -357,7 +357,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v29");
+    report["semantic_model"] = json!("compiled-application-contracts-v31");
     report["scope"] = json!(
         "Conjunction of emitted export contracts (normal return for routines, normal initialization only for non-callable data under framework startup with required initialization and no explicit postconditions), local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

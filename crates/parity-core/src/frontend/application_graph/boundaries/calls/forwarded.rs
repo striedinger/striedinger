@@ -351,6 +351,8 @@ impl Sites {
                 .forwarded
                 .uses
                 .values()
+                .chain(m.defs.prop_objects.values())
+                .chain(m.defs.default_components())
                 .chain(m.defs.props.values().map(|(s, _)| s))
             {
                 table.entry((path, slot)).or_default();

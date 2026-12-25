@@ -1,0 +1,202 @@
+use super::{
+    AstKind, BindingPattern, Bindings, Expression, GetSpan, Kind, Range, Semantic, Term,
+    VariableDeclarationKind, bytes, operations, stable,
+};
+use oxc_ast::ast::{ConditionalExpression, VariableDeclarator};
+
+fn intl(sem: &Semantic<'_>, e: &Expression<'_>) -> Option<Kind> {
+    let Expression::StaticMemberExpression(m) = e.without_parentheses() else {
+        return None;
+    };
+    if m.optional || operations::unbound(sem, &m.object) != Some("Intl") {
+        return None;
+    }
+    match m.property.name.as_str() {
+        "Segmenter" => Some("intl_segmenter"),
+        "DateTimeFormat" => Some("intl_date_time_format"),
+        "ListFormat" => Some("intl_list_format"),
+        _ => None,
+    }
+}
+
+pub(super) fn feature(sem: &Semantic<'_>, c: &ConditionalExpression<'_>) -> Option<Term> {
+    let Expression::BinaryExpression(b) = c.test.without_parentheses() else {
+        return None;
+    };
+    let Expression::UnaryExpression(u) = b.left.without_parentheses() else {
+        return None;
+    };
+    if u.operator.as_str() != "typeof"
+        || !matches!(b.right.without_parentheses(),Expression::StringLiteral(s) if s.value=="function")
+    {
+        return None;
+    }
+    let outcome = match b.operator.as_str() {
+        "===" => &c.consequent,
+        "!==" => &c.alternate,
+        _ => return None,
+    };
+    let Expression::NewExpression(n) = outcome.without_parentheses() else {
+        return None;
+    };
+    let kind = intl(sem, &u.argument)?;
+    (intl(sem, &n.callee)? == kind).then(|| Term::Global(bytes(c.span), kind))
+}
+
+#[derive(Default)]
+pub(super) struct Patterns {
+    pub(super) exec: std::collections::BTreeSet<Range>,
+    pub(super) indices: std::collections::BTreeSet<Range>,
+}
+
+impl Bindings {
+    pub(super) fn pattern(&mut self, sem: &Semantic<'_>, d: &VariableDeclarator<'_>) -> Option<()> {
+        if !self.profile.is_some_and(|p| p.policy.immutable_data) {
+            return None;
+        }
+        let source = d.init.as_ref()?.without_parentheses();
+        match source {
+            Expression::RegExpLiteral(_) => (),
+            Expression::NewExpression(n)
+                if operations::unbound(sem, &n.callee) == Some("RegExp") => {}
+            _ => return None,
+        }
+        let BindingPattern::BindingIdentifier(id) = &d.id else {
+            return None;
+        };
+        let nodes = sem.nodes();
+        let slot = stable(sem.scoping(), id)?;
+        if self.effects.exports.contains(&slot)
+            || !matches!(nodes.parent_kind(d.node_id.get()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)
+        {
+            return None;
+        }
+        let mut calls = vec![];
+        let mut indices = vec![];
+        let mut assigned = false;
+        for (i, r) in sem
+            .scoping()
+            .get_resolved_references(id.symbol_id.get()?)
+            .enumerate()
+        {
+            if i >= 64 {
+                return None;
+            }
+            let AstKind::StaticMemberExpression(m) = nodes.parent_kind(r.node_id()) else {
+                return None;
+            };
+            if m.optional || m.object.span() != nodes.kind(r.node_id()).span() {
+                return None;
+            }
+            let usage = nodes.parent_kind(m.node_id.get());
+            match m.property.name.as_str() {
+                "exec"
+                    if let AstKind::CallExpression(c) = usage
+                        && c.callee.span() == m.span
+                        && !c.optional =>
+                {
+                    calls.push(bytes(c.span));
+                }
+                "global" | "unicode" | "sticky" | "flags" | "source" => (),
+                "lastIndex" => {
+                    if matches!(usage,AstKind::AssignmentExpression(a) if a.left.span()==m.span) {
+                        assigned = true;
+                    } else if matches!(usage,AstKind::AssignmentExpression(a) if a.right.span()==m.span)
+                    {
+                        indices.push(bytes(m.span));
+                    } else if matches!(usage, AstKind::CallExpression(c) if c.callee.span()!=m.span)
+                    {
+                        assigned = true;
+                    } else {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+        }
+        self.defs.patterns.exec.extend(calls);
+        if !assigned {
+            self.defs.patterns.indices.extend(indices);
+        }
+        Some(())
+    }
+}
+
+impl Bindings {
+    pub(super) fn chain(&mut self, sem: &Semantic<'_>, d: &VariableDeclarator<'_>) -> Option<()> {
+        if !self.profile.is_some_and(|p| p.standard_globals) {
+            return None;
+        }
+        let BindingPattern::BindingIdentifier(id) = &d.id else {
+            return None;
+        };
+        let nodes = sem.nodes();
+        if !matches!(nodes.parent_kind(d.node_id.get()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Let)
+        {
+            return None;
+        }
+        let Expression::CallExpression(seed) = d.init.as_ref()?.without_parentheses() else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(factory) = seed.callee.without_parentheses() else {
+            return None;
+        };
+        let symbol = id.symbol_id.get()?;
+        if seed.optional
+            || factory.optional
+            || !seed.arguments.is_empty()
+            || factory.property.name != "resolve"
+            || operations::unbound(sem, &factory.object) != Some("Promise")
+            || self.effects.exports.contains(&id.span.start)
+            || !sem.scoping().symbol_redeclarations(symbol).is_empty()
+        {
+            return None;
+        }
+        let mut links = vec![];
+        for (i, r) in sem.scoping().get_resolved_references(symbol).enumerate() {
+            if i >= 128 {
+                return None;
+            }
+            let span = nodes.kind(r.node_id()).span();
+            if r.is_write() {
+                let AstKind::AssignmentExpression(a) = nodes.parent_kind(r.node_id()) else {
+                    return None;
+                };
+                let Expression::CallExpression(c) = a.right.without_parentheses() else {
+                    return None;
+                };
+                let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+                    return None;
+                };
+                if a.left.span() != span
+                    || a.operator.as_str() != "="
+                    || !matches!(
+                        nodes.parent_kind(a.node_id.get()),
+                        AstKind::ExpressionStatement(_)
+                    )
+                    || super::read(sem.scoping(), &m.object) != Some(id.span.start)
+                {
+                    return None;
+                }
+            } else {
+                let AstKind::StaticMemberExpression(m) = nodes.parent_kind(r.node_id()) else {
+                    return None;
+                };
+                let AstKind::CallExpression(call) = nodes.parent_kind(m.node_id.get()) else {
+                    return None;
+                };
+                if call.optional
+                    || m.optional
+                    || call.callee.span() != m.span
+                    || m.object.span() != span
+                    || !matches!(m.property.name.as_str(), "then" | "catch" | "finally")
+                {
+                    return None;
+                }
+                links.push(bytes(call.span));
+            }
+        }
+        self.defs.chains.extend(links);
+        Some(())
+    }
+}

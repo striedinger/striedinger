@@ -82,13 +82,33 @@ impl Evaluation<'_> {
         }
         self.remaining -= 1;
         let defs = &self.sites.modules[owner].defs;
+        if let Some(&component) = defs.prop_objects.get(&id)
+            && defs
+                .borrowed
+                .get(&id)
+                .is_some_and(|keys| keys.contains(key))
+            && super::super::props::ordinary(key)
+        {
+            let start = self.trace.len();
+            let kind = self.prop(owner, component, key, None, depth + 1)?;
+            if kind != UNKNOWN {
+                return Ok(kind);
+            }
+            self.trace.truncate(start);
+        }
         if let Some((component, prop)) = defs.props.get(&id)
             && let Some(keys) = defs.borrowed.get(&id)
             && self.sites.modules[owner]
                 .profile
                 .is_some_and(|p| p.policy.immutable_data)
         {
-            return self.prop(owner, *component, prop, Some((key, keys)), depth + 1);
+            return self.prop(
+                owner,
+                *component,
+                prop,
+                Some(super::super::props::Read::Field(key, keys)),
+                depth + 1,
+            );
         }
         if let Some(origins) = defs.arguments.get(&id) {
             let mut joined = None;
@@ -190,7 +210,7 @@ impl Evaluation<'_> {
                 }
                 self.eval(path, value, frame, depth + 1)
             }
-            Term::Operator("join", pair) => {
+            Term::Operator("join" | "&&" | "||", pair) => {
                 let left = self.project_result(path, &pair.0, key, reads, frame, depth + 1)?;
                 Ok(
                     if left != UNKNOWN

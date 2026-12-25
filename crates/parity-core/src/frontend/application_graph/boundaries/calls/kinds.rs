@@ -10,11 +10,14 @@ use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use serde::Serialize;
 
+mod alternatives;
 mod cache;
 mod dictionary;
 mod heap;
 mod host;
+mod intrinsics;
 mod iteration;
+mod keys;
 mod lower;
 mod operations;
 mod parameters;
@@ -22,6 +25,7 @@ mod props;
 mod rows;
 use lower::Term;
 
+pub(in crate::frontend::application_graph::boundaries) use alternatives::Domain;
 pub(in crate::frontend::application_graph::boundaries) use lower::Query;
 type Kind = &'static str;
 type Range = [u32; 2];
@@ -30,6 +34,8 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     rows: rows::Rows,
+    patterns: intrinsics::Patterns,
+    chains: std::collections::BTreeSet<Range>,
     hosts: host::Hosts,
     caches: BTreeMap<u32, Vec<Range>>,
     dictionaries: dictionary::Plans,
@@ -45,6 +51,8 @@ pub(super) struct Definitions {
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
     established: BTreeMap<u32, (Range, Kind)>,
+    pub(super) prop_objects: BTreeMap<u32, u32>,
+    prop_defaults: BTreeMap<u32, (u32, String, Range, Term)>,
     pub(super) props: BTreeMap<u32, (u32, String)>,
     configs: BTreeMap<Range, props::Config>,
     inputs: BTreeMap<u32, Vec<(Range, Term)>>,
@@ -121,6 +129,8 @@ impl Bindings {
                     self.iteration_callback(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
+                    self.pattern(sem, d);
+                    self.chain(sem, d);
                     self.cache(sem, d);
                     self.variable(sem, d, &exports, &mut flow);
                 }
@@ -240,8 +250,9 @@ impl Bindings {
         }
         let mut calls = vec![];
         let mut sends = vec![];
+        let mut frames = vec![];
         for r in sem.scoping().get_resolved_references(symbol) {
-            if calls.len() + sends.len() >= 16 {
+            if calls.len() + sends.len() + frames.len() >= 16 {
                 return;
             }
             let reference = bytes(sem.nodes().kind(r.node_id()).span());
@@ -252,6 +263,16 @@ impl Bindings {
             let AstKind::CallExpression(c) = sem.nodes().parent_kind(r.node_id()) else {
                 return;
             };
+            if !c.optional
+                && c.arguments.len() == 1
+                && bytes(c.arguments[0].span()) == reference
+                && c.arguments[0].as_expression().is_some()
+                && self.profile.is_some_and(|p| p.browser_globals)
+                && operations::unbound(sem, &c.callee) == Some("requestAnimationFrame")
+            {
+                frames.push(bytes(c.span));
+                continue;
+            }
             if c.optional
                 || c.callee.span() != sem.nodes().kind(r.node_id()).span()
                 || c.arguments.len() > 16
@@ -261,16 +282,18 @@ impl Bindings {
             }
             calls.push(c);
         }
-        if calls.is_empty() && sends.is_empty() {
+        if calls.is_empty() && sends.is_empty() && frames.is_empty() {
             return;
         }
+        let [start, end] = self.functions[&id.span.start].0;
+        calls.sort_by_key(|c| (start..end).contains(&c.span.start));
         for (i, param) in params.items.iter().enumerate() {
-            if i > 0 && !sends.is_empty() {
+            if i > 0 && (!sends.is_empty() || !frames.is_empty()) {
                 continue;
             }
-            let [start, end] = self.functions[&id.span.start].0;
             if param.initializer.is_none()
                 && sends.is_empty()
+                && frames.is_empty()
                 && self.effects.arguments.range(start..end).next().is_none()
             {
                 flow.parameter(&param.pattern, &calls, i);
@@ -290,6 +313,7 @@ impl Bindings {
                         arg.map_or(Term::Value("undefined"), |e| Term::lower(sem, e)),
                     )
                 })
+                .chain(frames.iter().map(|&s| (s, Term::Browser(s, "number"))))
                 .chain(sends.iter().map(|&s| (s, Term::Incoming(s))))
                 .collect();
             self.defs.inputs.insert(slot, facts);
@@ -369,6 +393,7 @@ struct Frame<'a> {
     args: Vec<Kind>,
     previous: Option<(u32, Kind)>,
     action_input: Option<Kind>,
+    keys: BTreeMap<u32, keys::Names>,
 }
 
 struct Evaluation<'a> {
@@ -477,6 +502,15 @@ impl Evaluation<'_> {
                 UNKNOWN
             });
         }
+        if let Some((component, key, span, fallback)) = defs.prop_defaults.get(&id) {
+            return self.prop(
+                owner,
+                *component,
+                key,
+                Some(props::Read::Default(*span, fallback)),
+                depth,
+            );
+        }
         if let Some((component, key)) = defs.props.get(&id) {
             return self.prop(owner, *component, key, None, depth);
         }
@@ -486,7 +520,11 @@ impl Evaluation<'_> {
                 if !self.record(owner, *span, "argument")? {
                     return Ok(UNKNOWN);
                 }
-                let ty = self.eval(owner, term, &Frame::default(), depth + 1)?;
+                let hypothesis = Frame {
+                    previous: result.map(|kind| (id, kind)),
+                    ..Frame::default()
+                };
+                let ty = self.eval(owner, term, &hypothesis, depth + 1)?;
                 let ty = self.argument(owner, id, ty, &Frame::default(), depth)?;
                 if ty == UNKNOWN || result.is_some_and(|k| k != ty) {
                     return Ok(UNKNOWN);
@@ -547,10 +585,6 @@ impl Evaluation<'_> {
         depth: u8,
         awaited: bool,
     ) -> Result<Kind, String> {
-        let args = match term {
-            Term::Call(_, args) => args.as_slice(),
-            _ => &[],
-        };
         let target = self
             .sites
             .locate(path, slot, self.index, self.budget)?
@@ -588,6 +622,23 @@ impl Evaluation<'_> {
         )? {
             return Ok(UNKNOWN);
         }
+        let child = self.call_frame(path, summary, term, frame, depth)?;
+        let ty = self.join(provider, &summary.exits, &child, depth)?;
+        self.completed(provider, span, summary, ty, awaited)
+    }
+
+    fn call_frame<'a>(
+        &mut self,
+        path: &str,
+        summary: &'a Summary,
+        term: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Frame<'a>, String> {
+        let args = match term {
+            Term::Call(_, args) => args.as_slice(),
+            _ => &[],
+        };
         let mut child = Frame {
             params: &summary.params,
             ..Frame::default()
@@ -595,10 +646,35 @@ impl Evaluation<'_> {
         if matches!(term, Term::Action(_)) {
             child.args.push(frame.action_input.unwrap_or(UNKNOWN));
         }
-        for arg in args.iter().take(summary.params.len()) {
-            child.args.push(self.eval(path, arg, frame, depth + 1)?);
+        for (arg, slot) in args.iter().zip(&summary.params) {
+            let kind = self.eval(path, arg, frame, depth + 1)?;
+            child.args.push(kind);
+            if kind == "string"
+                && let Some(slot) = slot
+                && self.sites.modules[path]
+                    .profile
+                    .is_some_and(|p| p.policy.immutable_data)
+                && summary.exits.iter().any(Term::indexes)
+            {
+                let start = self.trace.len();
+                if let Some(keys) = self.names(path, arg, frame, depth + 1)? {
+                    child.keys.insert(*slot, keys);
+                } else {
+                    self.trace.truncate(start);
+                }
+            }
         }
-        let ty = self.join(provider, &summary.exits, &child, depth)?;
+        Ok(child)
+    }
+
+    fn completed(
+        &mut self,
+        provider: &str,
+        span: Range,
+        summary: &Summary,
+        ty: Kind,
+        awaited: bool,
+    ) -> Result<Kind, String> {
         if awaited
             && ty == "record"
             && self.sites.modules[provider]
@@ -672,10 +748,25 @@ impl Evaluation<'_> {
         if op == "??" && !matches!(left, UNKNOWN | "null" | "undefined") {
             return Ok(left);
         }
+        if op == "??" && left == UNKNOWN {
+            let start = self.trace.len();
+            let possible = self.results(path, &pair.0, frame, depth + 1)?;
+            if possible.payload.is_some() && possible.empty.is_some() {
+                let right = self.eval(path, &pair.1, frame, depth + 1)?;
+                return Ok(if possible.payload == Some(right) {
+                    right
+                } else {
+                    UNKNOWN
+                });
+            }
+            self.trace.truncate(start);
+        }
         let right = self.eval(path, &pair.1, frame, depth + 1)?;
         Ok(match op {
             "??" if matches!(left, "null" | "undefined") => right,
-            "join" if left == right => left,
+            "join" | "&&" | "||" if left == right => left,
+            "&&" if matches!(left, "null" | "undefined") => left,
+            "||" if matches!(left, "null" | "undefined") => right,
             "+" if matches!(left, "number" | "bigint")
                 && right == UNKNOWN
                 && self.numeric(path, &pair.1, depth + 1)? =>
@@ -762,6 +853,7 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::Value(k) => Ok(k),
+            Term::Text(_) => Ok("string"),
             Term::Host(span) => self.host_read(path, *span),
             Term::FreshArray => Ok("array"),
             Term::FreshRecord(..) => Ok("record"),
@@ -784,7 +876,15 @@ impl Evaluation<'_> {
                 self.join(path, exits, frame, depth)
             }
             Term::Unpack(..) | Term::Exits(..) => Ok(UNKNOWN),
+            Term::LastIndex(span, _)
+                if module.defs.patterns.indices.contains(span)
+                    && self.record(path, *span, "immutable_data")? =>
+            {
+                Ok("number")
+            }
             Term::Read(slot, key) => self.project(path, *slot, key, frame, depth),
+            Term::LastIndex(_, slot) => self.project(path, *slot, "lastIndex", frame, depth),
+            Term::Index(span, slot, key) => self.lookup(path, *span, *slot, key, frame, depth),
             Term::Column(span, slot, key, tuple) => Ok(self
                 .row_column(path, *span, *slot, key, *tuple)?
                 .unwrap_or(UNKNOWN)),
@@ -817,18 +917,7 @@ impl Evaluation<'_> {
             Term::Await(inner) => self.await_result(path, inner, frame, depth),
             Term::Operator(op, pair) => self.operator(path, op, pair, frame, depth),
             Term::Method(m) => self.method(path, m, frame, depth),
-            Term::Random(span, output) => {
-                if module
-                    .profile
-                    .is_some_and(|p| p.browser_globals && p.standard_globals)
-                    && self.record(path, *span, "global")?
-                    && self.record(path, *span, "browser")?
-                {
-                    Ok(output)
-                } else {
-                    Ok(UNKNOWN)
-                }
-            }
+            Term::Random(span, output) => self.random_result(path, *span, output),
             Term::Browser(span, output) => {
                 if module.profile.is_some_and(|p| p.browser_globals)
                     && self.record(path, *span, "browser")?
@@ -959,24 +1048,33 @@ impl Sites {
 
     fn induct(&mut self, index: &Index, budget: &mut usize) -> Result<(), String> {
         let mut candidates = vec![];
-        for (path, m) in &mut self.modules {
+        for (path, m) in &self.modules {
             for (i, check) in m.extra.iter().enumerate() {
-                if check.reason != "unresolved_transition" {
+                if check.status != "UNSUPPORTED" || check.reason == "unsupported_state_protocol" {
                     continue;
                 }
                 let (Some(state), Some(span)) = (&check.state, check.span) else {
                     continue;
                 };
                 let Some(slot) = state.symbol else { continue };
-                if state.initial_empty.is_some()
-                    || matches!(state.invariant, UNKNOWN | "function")
-                    || m.defs.established.contains_key(&slot)
-                {
+                if state.initial_empty.is_some() || m.defs.established.contains_key(&slot) {
                     continue;
                 }
-                m.defs.established.insert(slot, (span, state.invariant));
-                candidates.push((path.clone(), i, slot));
+                let proposal = state.proposal(|query, trace| {
+                    self.evaluate_kind(path, query, UNKNOWN, index, budget, trace)
+                })?;
+                if let Some(kind) = proposal {
+                    candidates.push((path.clone(), i, slot, (span, kind)));
+                }
             }
+        }
+        for (path, _, slot, entry) in &candidates {
+            self.modules
+                .get_mut(path)
+                .ok_or("state module missing")?
+                .defs
+                .established
+                .insert(*slot, *entry);
         }
         for _ in 0..8 {
             if candidates.is_empty() {
@@ -984,17 +1082,22 @@ impl Sites {
             }
             let mut proven = vec![];
             let mut failed = vec![];
-            for (path, i, slot) in candidates {
+            for (path, i, slot, entry) in candidates {
                 let mut check = self.modules[&path].extra[i].clone();
                 self.resolve_state(&path, &mut check, index, budget)?;
-                if check.status == "MODEL_CHECKED" {
-                    proven.push((path, i, slot, check));
+                if check.status == "MODEL_CHECKED"
+                    && check
+                        .state
+                        .as_ref()
+                        .is_some_and(|s| s.invariant == entry.1 && s.initial_empty.is_none())
+                {
+                    proven.push((path, i, slot, entry, check));
                 } else {
                     failed.push((path, slot));
                 }
             }
             if failed.is_empty() {
-                for (path, i, _, check) in proven {
+                for (path, i, _, _, check) in proven {
                     self.modules
                         .get_mut(&path)
                         .ok_or("state module missing")?
@@ -1012,10 +1115,10 @@ impl Sites {
             }
             candidates = proven
                 .into_iter()
-                .map(|(path, i, slot, _)| (path, i, slot))
+                .map(|(path, i, slot, entry, _)| (path, i, slot, entry))
                 .collect();
         }
-        for (path, _, slot) in candidates {
+        for (path, _, slot, _) in candidates {
             self.modules
                 .get_mut(&path)
                 .ok_or("state module missing")?
