@@ -15,6 +15,7 @@ const publicPaths = [
   "/",
   "/chat",
   "/drop",
+  "/canvas",
   "/og",
   "/ip",
   "/javascript",
