@@ -135,6 +135,38 @@ For example, suppose a counter starts at `start` and changes via `count += amoun
 - `state_guards.hints_sha256` binds the exact hint bytes through the plan digest. `sites[].proposed` names the proposed payload. A requirement with `initial` refers to the original initializer result. A requirement with `result_of` covers a completed write, including writes that need no additional edit once the seed is checked. An `initializer` edit uses the declaration or hook site for `write`. The historical `writes` counter counts edits, including initializers. All offsets are half-open UTF-8 byte ranges in emitted JavaScript.
 - The Lean theorem `sourceUnderProposals` checks that each distinct proposed row belongs to the open table with an unknown payload. It fills the proposed initial kind or retains the known empty seed, checks all known outputs, and proves preservation for any finite sequence of actions satisfying the remaining conditions. A row can represent several sites. The trusted extractor binds the ranges and rows. No theorem establishes that actual callers supply the assumed values or that guards preserve application behavior.
 
+### Which checks depend on function inputs?
+
+A counter updated with `count += amount` can concatenate strings even when TypeScript calls `amount` a number. Parity first checks the ordinary program. The optional second pass answers what would change if specific input contracts held on every invocation. It never removes a violation, edits the source, changes the exit status or adds to primary coverage.
+
+```bash
+out=$(mktemp -d)
+node crates/parity-cli/src/app/emission/state-hints.mts apps/web --parameters > "$out/inputs.json"
+parity verify --root apps/web --application --packages packages \
+  --standard-globals --standard-collections \
+  --assume-parameters "$out/inputs.json" --emit-lean "$out/inputs.lean" > "$out/result.json"
+jq '{baseline:.coverage.sites,conditional:(.parameter_analysis | {verified,violated})}' "$out/result.json"
+jq '.parameter_analysis.modules | to_entries[] | .key as $file |
+    .value[] | {file:$file,index,kind:.check.kind,status:.check.status,
+      inputs:[(.check.sources[]?,.check.state.sources[]?) | select(.rule=="parameter_domain")]}' "$out/result.json"
+```
+
+Use the same policy and input file with `--check-lean` to replay. Run `--plan-state-guards` separately. The supplemental results cover original emitted JavaScript only.
+
+- The helper uses the TypeScript compiler to **propose** contracts. Review the file and remove entries you cannot establish. It skips explicit nullish unions, unknowns, callables and conflicting same-name proposals where visible to the checker. Compiler settings, structural types, stale declarations and missing dependencies can all give misleading proposals. No validation runs at the application boundary.
+- The file is an object keyed by snapshot source path, such as `lib/counter.ts`. Each entry contains `sha256` of the source bytes and a `parameters` object, for example `{"amount":"number","item":"record","item.id":"string","values":"array","values[]":"number"}`. Use UTF-8 JSON up to 8 MiB and at most 4,096 contracts per file. Invalid kinds, wrong source digests, unrelated source paths and guard hint files fail closed.
+- Each name applies to **every matching stable formal binding in that emitted module**, including destructured bindings, callbacks and internal calls, after defaults. The array suffix requires dense homogeneous elements throughout iteration. A field contract requires a record root and the specified kind on every read across aliases, mutations and suspension. Only one field level is supported. A record is a non-null, non-callable, non-array data object. Arrays and branded objects must have their genuine standard behavior. Scalar kinds are string, number, boolean and bigint. Other kinds are array, record, map, set, promise, blob and typed_array.
+- The whole manifest is one assumption. Evidence lists the named inputs used directly, with the emitted binding's byte span. Derived facts can depend on other states and callers. A single evidence list is insufficient to reconstruct all preconditions. An impossible contract can make the result vacuous. Verify actual callers or enforce and audit the boundary before relying on it.
+- In `parameter_analysis.modules[file]`, `index` selects the original unsupported entry in `project.modules[file].checks`. Each supplemental `check` is a conditional success or incompatibility. Lean's `parameterPreservation` checks the resulting accepted state tables by induction. The proof binds the manifest digest and supplemental results. Translation, completeness, runtime compliance and destructuring remain outside this theorem.
+
+### Follow rows and normal returns
+
+With `--immutable-data` and its prerequisites, Parity intersects the own data fields of every row of a dense literal array. A field must be present with the same known kind on every row. This works through resolved imports, supported inline iteration callbacks, synchronous `for...of`, destructuring and direct `find`, `findLast` or `at` selection. The model considers up to 128 rows and 64 fields per row. Holes, spreads, accessors, missing keys and mixed kinds can block a result. Keep the array **and its rows** immutable through every alias. Direct write detection is incomplete.
+
+For example, `const hit = rows.find(matches); if (hit) setWidth(hit.width)` can establish a number write when every row has a numeric width. It cannot establish a hit exists. A missing hit may still throw on an unguarded read. See the ECMAScript rules for [find](https://tc39.es/ecma262/#sec-array.prototype.find), [array entries](https://tc39.es/ecma262/#sec-array.prototype.entries) and [destructuring](https://tc39.es/ecma262/#sec-destructuring-binding-patterns).
+
+Rest bindings provide arrays. Standard array entries supply numeric indices. A helper can establish a common return kind across a switch with a default and a single direct return or throw in each arm, or a try statement with a simple non-overriding finally block. Awaited direct returns of fresh ordinary data records require standard globals and exclude own or inherited thenable behavior. None of these rules establishes termination or freedom from exceptions.
+
 ### Inspect assignment guards
 
 Model v15 can check a nullable assignment or a structured value on normal completion. `requires[].result_of` names the original write range. For every allowed previous kind, its result must belong to `admitted`. This is a condition you must establish for the original. The candidate can be stricter. For example, a guard for a number variable initialized to `undefined` rejects another `undefined` even though the abstract domain allows that reset. For a nullable number `+=`, the analyzer checks the number and empty cases separately.

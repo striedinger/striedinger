@@ -590,6 +590,16 @@ fn analyze<'a>(
         modules: BTreeMap::new(),
     };
     sources(&mut result, files)?;
+    analyze_sites(result, files, application, links)
+}
+
+fn analyze_sites<'a>(
+    mut result: CompiledProject<'a>,
+    files: &Files<'a>,
+    application: Option<framework::Profile>,
+    links: ApplicationLinks<'_>,
+) -> Result<CompiledProject<'a>, String> {
+    let runtime = links.runtime;
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(256 * 1024 * 1024)
@@ -619,7 +629,15 @@ fn analyze<'a>(
                         {
                             module.barriers.insert("noncanonical_jsx_runtime");
                         }
-                        sites.add(path, sem, record, application.map(|_| profile(path)))
+                        sites.add(
+                            path,
+                            sem,
+                            record,
+                            application.map(|_| profile(path)),
+                            links
+                                .parameter_domains
+                                .and_then(|domains| domains.get(files[path].path)),
+                        )
                     },
                 )?;
                 let mut budget = 1_000_000;

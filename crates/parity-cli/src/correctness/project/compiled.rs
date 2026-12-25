@@ -38,12 +38,26 @@ pub(super) fn analyze<'a>(
     report: &mut Json,
     options: Option<Options>,
     runtime: parity_core::ApplicationLinks<'_>,
+    domains: Option<&(String, super::parameters::Domains)>,
 ) -> Result<CompiledProject<'a>, String> {
     let packages = report.get("packages").is_some();
     if packages {
         report["assumptions"].as_array_mut().expect("array").push(json!("Package directories supplied explicitly. Workspace imports follow self references and workspace:* dependencies through exact or wildcard exports. No implicit path remapping inside a package."));
     }
     let result = inspect(tree, emitted, packages, options, runtime)?;
+    if let Some((digest, inputs)) = domains {
+        let analysis = inspect(
+            tree,
+            emitted,
+            packages,
+            options,
+            parity_core::ApplicationLinks {
+                parameter_domains: Some(inputs),
+                ..runtime
+            },
+        )?;
+        super::parameters::compare(&result, &analysis, report, digest, inputs.len())?;
+    }
     report["policy"]["config_sha256"] = json!(tree.files.get("tsconfig.json").map(|f| &f.digest));
     Ok(result)
 }
@@ -153,6 +167,7 @@ pub(super) fn boundaries(
         report,
         None,
         parity_core::ApplicationLinks::default(),
+        None,
     )?;
     summarize(&result, report);
     Ok(())
@@ -243,7 +258,27 @@ fn startup_policy(report: &mut Json, startup: StartupPolicy) {
     }
 }
 
-pub(super) fn policy(report: &mut Json, options: Options) {
+pub(super) fn configure(
+    report: &mut Json,
+    options: Option<Options>,
+    runtime: parity_core::ApplicationLinks<'_>,
+) {
+    use super::dependency;
+    if let Some(o) = options {
+        policy(report, o);
+        if !runtime.interfaces.is_empty() {
+            dependency::interface_policy(report);
+        }
+        if !runtime.runtime.dependencies.is_empty() {
+            dependency::policy(report);
+        }
+        if runtime.runtime.react.is_some() {
+            dependency::runtime_policy(report);
+        }
+    }
+}
+
+fn policy(report: &mut Json, options: Options) {
     let ApplicationOptions {
         react_events: events,
         standard_globals: globals,
@@ -265,7 +300,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["policy"]["closed_collections"] = json!(options.closed_collections);
     report["policy"]["immutable_data"] = json!(options.immutable_data);
     if options.immutable_data {
-        report["assumptions"].as_array_mut().expect("array").push(json!("Traced literal records, key arrays and derived dictionaries retain their own data and elements across aliases, awaits, callbacks and caches. Standard prototypes, Object.assign, Object.fromEntries, Promise.all, iteration and module imports without interception. React cache only reuses the selected producer's results. Traced lazy components receive exactly the recorded JSX props with no extra consumers or rewriting."));
+        report["assumptions"].as_array_mut().expect("array").push(json!("Traced literal records, dense row arrays and their individual rows, key arrays and derived dictionaries retain their own data and elements across aliases, awaits, callbacks and caches. Standard prototypes, Object.assign, Object.fromEntries, Promise.all, iteration and module imports without interception. React cache only reuses the selected producer's results. Traced lazy components receive exactly the recorded JSX props with no extra consumers or rewriting."));
     }
     if options.closed_collections {
         report["assumptions"].as_array_mut().expect("array").push(json!("All consumers of selected exported arrays are present in the emitted graph. No external mutations, dynamic consumers, module namespace escapes or reflection beyond the indexed uses."));
@@ -318,7 +353,7 @@ pub(super) fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v19");
+    report["semantic_model"] = json!("compiled-application-contracts-v21");
     report["scope"] = json!(
         "Conjunction of emitted export contracts, local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

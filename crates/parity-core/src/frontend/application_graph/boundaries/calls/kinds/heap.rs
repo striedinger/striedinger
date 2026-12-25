@@ -288,11 +288,25 @@ impl Evaluation<'_> {
             (path, slot)
         };
         let defs = &self.sites.modules[owner].defs;
+        if !key.is_empty()
+            && key != "[]"
+            && !key.contains('.')
+            && defs.parameters.contains_key(&id)
+            && frame.previous.is_none_or(|(s, _)| s != id)
+        {
+            let ty = self.parameter(owner, id, key)?;
+            if ty != UNKNOWN {
+                return Ok(ty);
+            }
+        }
         if self.sites.modules[owner]
             .profile
             .is_some_and(|p| p.policy.immutable_data)
         {
             let start = self.trace.len();
+            if let Some(kind) = self.row_field(owner, id, key)? {
+                return Ok(kind);
+            }
             if self.dictionary(owner, id, key, depth)? {
                 return Ok("string");
             }

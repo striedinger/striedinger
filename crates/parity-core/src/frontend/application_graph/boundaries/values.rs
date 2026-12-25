@@ -8,6 +8,8 @@ pub(super) enum Data {
     Invocation(u32, Vec<Self>),
     SpreadProps,
     Reference(u32),
+    Field(u32, String),
+    Choice(Box<(Self, Self)>),
     NonNull,
     Missing,
     Null,
@@ -59,6 +61,18 @@ impl Data {
                     .collect::<Option<Vec<_>>>();
                 args.map_or(Self::Unknown, |args| Self::Invocation(slot, args))
             }
+            Expression::StaticMemberExpression(m)
+                if flow && !m.optional && m.property.name.len() <= 256 =>
+            {
+                crate::frontend::emitted_jsx::read(sem.scoping(), &m.object)
+                    .map_or(Self::Unknown, |s| {
+                        Self::Field(s, m.property.name.to_string())
+                    })
+            }
+            Expression::ConditionalExpression(c) if flow => Self::Choice(Box::new((
+                Self::input(sem, &c.consequent, depth + 1, true),
+                Self::input(sem, &c.alternate, depth + 1, true),
+            ))),
             Expression::NullLiteral(_) => Self::Null,
             Expression::Identifier(id)
                 if id.name == "undefined"
@@ -122,6 +136,8 @@ impl Data {
         match self {
             Self::Missing | Self::Null => Some(true),
             Self::Invocation(..)
+            | Self::Field(..)
+            | Self::Choice(_)
             | Self::Reference(_)
             | Self::NonNull
             | Self::Unknown
@@ -186,6 +202,8 @@ impl Data {
             }
             Self::Invocation(..)
             | Self::Reference(_)
+            | Self::Field(..)
+            | Self::Choice(_)
             | Self::NonNull
             | Self::Unknown
             | Self::Guarded(_) => unknown,
@@ -260,8 +278,8 @@ impl Pattern {
                 }
             }
             (Self::Object(fields), value) if fields.iter().all(|(_, p)| p.flat()) => {
-                if let Some(shape) = nonnull(value)? {
-                    *value = shape;
+                if nonnull(value)?.is_some() {
+                    *value = Data::NonNull;
                 }
             }
             (Self::Array, value) => {
