@@ -13,7 +13,10 @@ interface ScreenPoint {
   readonly y: number;
 }
 
-type VehicleFinder = (point: ScreenPoint) => MapSelection | null;
+interface VehicleFinder {
+  readonly findAt: (point: ScreenPoint) => MapSelection | null;
+  readonly locate: (vehicle: MapSelection) => LocalPoint | null;
+}
 
 export interface FoundVehicle {
   readonly selection: MapSelection;
@@ -37,7 +40,15 @@ export function findVehicleAt<MapType extends MapLibreMap>(
   map: Readonly<MapType>,
   point: ScreenPoint,
 ): MapSelection | null {
-  return finders.get(map)?.(point) ?? null;
+  return finders.get(map)?.findAt(point) ?? null;
+}
+
+export function locateVehicle<MapType extends MapLibreMap>(
+  map: Readonly<MapType>,
+  vehicle: MapSelection,
+): [number, number] | null {
+  const point = finders.get(map)?.locate(vehicle);
+  return point ? toCoordinate(point) : null;
 }
 
 function distanceToSegment(point: ScreenPoint, start: ScreenPoint, end: ScreenPoint): number {

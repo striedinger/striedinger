@@ -53,8 +53,8 @@ const consists: Readonly<Record<string, { readonly cars: number; readonly meters
   Z: { cars: 8, meters: 147 },
 };
 const widthStops = [
-  [9, 3],
-  [11, 4.5],
+  [9, 2.2],
+  [11, 3.6],
   [13, 6],
   [14, 8],
   [15, 10],

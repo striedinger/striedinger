@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findStations } from "./station-search";
+import { findNearbyStations, findStations } from "./station-search";
 import { searchablePlaces } from "./subway-map-data";
 
 describe("station search", () => {
@@ -16,6 +16,11 @@ describe("station search", () => {
   ])("finds %s", (query, name) => {
     const names = findStations(searchablePlaces, query).map((station) => station.name);
     expect(names).toContain(name);
+  });
+
+  it("lists the closest stations first", () => {
+    const [closest] = findNearbyStations(searchablePlaces, [-73.9903, 40.7347]);
+    expect(closest?.name).toBe("14 St-Union Sq");
   });
 
   it("finds nothing for unknown places", () => {

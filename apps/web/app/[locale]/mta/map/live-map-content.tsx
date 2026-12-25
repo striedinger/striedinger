@@ -8,9 +8,10 @@ import type { LiveTrain, LiveTrainSnapshot } from "./types";
 
 import { decodeSnapshot } from "../../../../lib/mta/snapshot-text";
 import { MapOverlay } from "./map-overlay";
-import { trackGeometry } from "./subway-map-data";
+import { stationById, trackGeometry } from "./subway-map-data";
 import { findTrain, locateTrain } from "./train-positions";
 import { useLiveTrainLayer } from "./use-live-train-layer";
+import { useMapHighlight } from "./use-map-highlight";
 
 type LiveMapContentProps = Omit<ComponentProps<typeof MapOverlay>, "snapshot" | "onSelectTrain"> & {
   readonly latestSnapshot: LiveTrainSnapshot | null;
@@ -42,10 +43,14 @@ export function LiveMapContent<Props extends LiveMapContentProps>({
     isDark,
   );
 
+  const station = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
+  const train = selection?.kind === "train" ? findTrain(snapshot, selection.id) : undefined;
+  useMapHighlight(map, station, train);
+
   function selectTrain(trainId: string) {
     onSelect({ kind: "train", id: trainId });
-    const train = findTrain(snapshot, trainId);
-    const position = train ? locateTrain(train, Date.now() / 1_000, trackGeometry) : null;
+    const nextTrain = findTrain(snapshot, trainId);
+    const position = nextTrain ? locateTrain(nextTrain, Date.now() / 1_000, trackGeometry) : null;
     if (position) onFocusCoordinate(position.coordinate);
   }
 

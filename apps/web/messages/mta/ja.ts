@@ -101,4 +101,6 @@ export const messages = defineMessages({
   "Center on map": "地図の中心に表示",
   "Show more": "さらに表示",
   "Show less": "表示を減らす",
+  Follow: "追跡",
+  "Nearby stations": "近くの駅",
 });

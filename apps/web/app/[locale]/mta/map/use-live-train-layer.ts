@@ -222,11 +222,7 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         if (framesSinceMapPaint > 1 && time - lastPaintTime >= frameMilliseconds) paintTrains(time);
       }
 
-      addRailwayLayer();
-      activeMap.on("styledata", addRailwayLayer);
-      activeMap.on("styledata", updateTrackStyle);
-      activeMap.on("render", paintWithMap);
-      const unregisterVehicleFinder = registerVehicleFinder(activeMap, function findVehicle(point) {
+      function findVehicle(point: { readonly x: number; readonly y: number }) {
         const time = performance.now();
         const scale = getTrainScale(activeMap.getZoom());
         const train = findNearestTrain(activeMap, collectVisibleTrains(time), scale, point);
@@ -246,6 +242,40 @@ export function useLiveTrainLayer<MapType extends MapLibreMap>(
         for (const vehicle of [bus, ferry])
           if (vehicle && (!nearest || vehicle.pixels < nearest.pixels)) nearest = vehicle;
         return nearest?.selection ?? null;
+      }
+
+      function locateSelected({ kind, id }: MapSelection) {
+        const progress = Math.min(1, (performance.now() - lastStepTime) / stepIntervalMilliseconds);
+        if (kind === "ferry") {
+          const ferry = currentFerries.get(id);
+          const start = previousFerries.get(id)?.position ?? ferry?.position;
+          if (!ferry || !start) return null;
+          return [
+            start[0] + (ferry.position[0] - start[0]) * progress,
+            start[1] + (ferry.position[1] - start[1]) * progress,
+          ] as const;
+        }
+        if (kind === "bus") {
+          const bus = currentBuses.get(id);
+          const previous = previousBuses.get(id);
+          if (!bus) return null;
+          const start = previous?.path === bus.path ? previous.distance : bus.distance;
+          return sampleLocalPath(bus.path, start + (bus.distance - start) * progress);
+        }
+        const train = currentTrains.get(id);
+        const previous = previousTrains.get(id);
+        if (!train) return null;
+        const start = previous?.path === train.path ? previous.distance : train.distance;
+        return samplePathPoint(train.path, start + (train.distance - start) * progress);
+      }
+
+      addRailwayLayer();
+      activeMap.on("styledata", addRailwayLayer);
+      activeMap.on("styledata", updateTrackStyle);
+      activeMap.on("render", paintWithMap);
+      const unregisterVehicleFinder = registerVehicleFinder(activeMap, {
+        findAt: findVehicle,
+        locate: locateSelected,
       });
       frameId = requestAnimationFrame(renderFrame);
       return function stopAnimating() {

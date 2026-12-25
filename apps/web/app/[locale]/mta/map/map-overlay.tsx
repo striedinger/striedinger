@@ -11,6 +11,7 @@ import type { LiveFerryState } from "./use-live-ferries";
 
 import { BusDetails } from "./bus-details";
 import { FerryDetails } from "./ferry-details";
+import { FollowButton } from "./follow-button";
 import { LiveStatus } from "./live-status";
 import { MapControls } from "./map-controls";
 import { PlacePanel } from "./place-panel";
@@ -32,6 +33,8 @@ interface MapOverlayProps {
   readonly isStale: boolean;
   readonly isDark: boolean;
   readonly locationState: "idle" | "loading" | "active" | "error";
+  readonly isFollowing: boolean;
+  readonly onFollow: () => void;
   readonly onLocate: () => void;
   readonly onToggleBuses: () => void;
   readonly onToggleFerries: () => void;
@@ -53,6 +56,8 @@ export function MapOverlay<Props extends MapOverlayProps>({
   isStale,
   isDark,
   locationState,
+  isFollowing,
+  onFollow,
   onLocate,
   onToggleBuses,
   onToggleFerries,
@@ -79,6 +84,8 @@ export function MapOverlay<Props extends MapOverlayProps>({
       return selectedRoute === null || candidate.route === selectedRoute;
     }).length ?? 0;
 
+  const vehicle = train ?? bus ?? ferry;
+
   function closePanel() {
     onSelect(null);
   }
@@ -99,6 +106,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
               isStale={isStale}
             />
           ) : null}
+          {vehicle && !isFollowing ? <FollowButton labels={labels} onFollow={onFollow} /> : null}
         </div>
         <MapControls
           labels={labels}
@@ -121,7 +129,11 @@ export function MapOverlay<Props extends MapOverlayProps>({
           © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA · NYC Ferry · NYC DOT · NWS
         </Text>
       ) : (
-        <PlacePanel key={`${selection.kind}:${selection.id}`} labels={labels} onClose={closePanel}>
+        <PlacePanel
+          contentKey={`${selection.kind}:${selection.id}`}
+          labels={labels}
+          onClose={closePanel}
+        >
           {station ? (
             <StationDetails
               labels={labels}

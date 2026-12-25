@@ -104,4 +104,6 @@ export const messages = defineMessages({
   "Center on map": "Centrer sur la carte",
   "Show more": "Afficher plus",
   "Show less": "Afficher moins",
+  Follow: "Suivre",
+  "Nearby stations": "Stations à proximité",
 });

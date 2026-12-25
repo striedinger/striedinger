@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { LiveTrainSnapshot } from "./types";
 
 import { decodeSnapshot } from "../../../../lib/mta/snapshot-text";
+import { createTrainGapFiller } from "./train-gaps";
 
 export interface LiveTrainState {
   readonly latestSnapshot: LiveTrainSnapshot | null;
@@ -36,6 +37,8 @@ export function useLiveTrains(): LiveTrainState {
 
   useEffect(function followTrains() {
     const controller = new AbortController();
+    const gapFiller = createTrainGapFiller();
+    let newestTime = 0;
     let timeoutId: number | undefined;
     let isLoading = false;
     let lastSuccessTime = Date.now();
@@ -47,15 +50,17 @@ export function useLiveTrains(): LiveTrainState {
       setState(function showRefreshing(previous) {
         return { ...previous, isRefreshing: true };
       });
-      const snapshot = await fetchSnapshot(controller.signal);
+      const loadedSnapshot = await fetchSnapshot(controller.signal);
       isLoading = false;
       if (controller.signal.aborted) return;
-      if (snapshot) lastSuccessTime = Date.now();
+      if (loadedSnapshot) lastSuccessTime = Date.now();
+      const isNewer = loadedSnapshot !== null && loadedSnapshot.updatedAt >= newestTime;
+      const snapshot = isNewer ? gapFiller.fill(loadedSnapshot) : null;
+      newestTime = snapshot?.updatedAt ?? newestTime;
       const isStale = Date.now() - lastSuccessTime > oldestDataMilliseconds;
       setState(function keepNewestSnapshot({ latestSnapshot }) {
-        const isNewer = snapshot !== null && snapshot.updatedAt >= (latestSnapshot?.updatedAt ?? 0);
         return {
-          latestSnapshot: isNewer ? snapshot : latestSnapshot,
+          latestSnapshot: snapshot ?? latestSnapshot,
           isRefreshing: false,
           isStale,
         };

@@ -262,6 +262,7 @@ export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSp
       tracks: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "ferry-routes": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       stations: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      highlight: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "user-location": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
@@ -376,6 +377,37 @@ export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSp
             [17, 3],
           ]),
           "line-dasharray": [3, 2.5],
+        },
+      },
+      {
+        id: "journey-glow",
+        type: "line",
+        source: "highlight",
+        filter: ["==", ["get", "kind"], "leg"],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-opacity": scheme === "dark" ? 0.5 : 0.34,
+          "line-blur": 2,
+          "line-width": zoomRamp([
+            [9, 9],
+            [13, 16],
+            [16, 26],
+            [18, 40],
+          ]),
+          "line-offset": [
+            "interpolate",
+            ["exponential", 1.5],
+            ["zoom"],
+            9,
+            ["*", ["get", "offset"], 1.2],
+            13,
+            ["*", ["get", "offset"], 3],
+            16,
+            ["*", ["get", "offset"], 6],
+            17,
+            ["*", ["get", "offset"], 3],
+          ],
         },
       },
       {
@@ -512,6 +544,22 @@ export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSp
         },
       },
       {
+        id: "selected-station",
+        type: "circle",
+        source: "highlight",
+        filter: ["==", ["get", "kind"], "station"],
+        paint: {
+          "circle-color": ["get", "color"],
+          "circle-opacity": 0.2,
+          "circle-stroke-color": ["get", "color"],
+          "circle-stroke-width": 2.5,
+          "circle-radius": zoomRamp([
+            [10, 9],
+            [16, 17],
+          ]),
+        },
+      },
+      {
         id: "subway-stations",
         type: "circle",
         source: "stations",
@@ -529,6 +577,24 @@ export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSp
           ]),
           "circle-opacity": ["case", ["boolean", ["get", "muted"], false], 0.3, 1],
           "circle-stroke-opacity": ["case", ["boolean", ["get", "muted"], false], 0.3, 1],
+        },
+      },
+      {
+        id: "journey-stops",
+        type: "circle",
+        source: "highlight",
+        filter: ["==", ["get", "kind"], "stop"],
+        paint: {
+          "circle-color": palette.station,
+          "circle-stroke-color": ["get", "color"],
+          "circle-stroke-width": zoomRamp([
+            [10, 1.5],
+            [16, 3],
+          ]),
+          "circle-radius": zoomRamp([
+            [10, 2.5],
+            [16, 6.5],
+          ]),
         },
       },
       {

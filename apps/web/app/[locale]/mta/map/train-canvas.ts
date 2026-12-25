@@ -223,7 +223,7 @@ export function createTrainCanvas<MapType extends MapLibreMap>(
 
   function resizeCanvas(): number {
     const { clientWidth: width, clientHeight: height } = map.getCanvas();
-    const ratio = Math.min(window.devicePixelRatio, highestPixelRatio);
+    const ratio = Math.min(map.getPixelRatio(), highestPixelRatio);
     const pixelWidth = Math.round(width * ratio);
     const pixelHeight = Math.round(height * ratio);
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

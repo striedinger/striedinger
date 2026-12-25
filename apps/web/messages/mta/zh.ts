@@ -99,4 +99,6 @@ export const messages = defineMessages({
   "Center on map": "在地图上居中",
   "Show more": "显示更多",
   "Show less": "显示更少",
+  Follow: "跟随",
+  "Nearby stations": "附近车站",
 });

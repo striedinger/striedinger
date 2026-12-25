@@ -23,6 +23,7 @@ interface MapSearchBarProps {
   readonly selectedName: string | null;
   readonly onSelectStation: (station: MapStation) => void;
   readonly onClear: () => void;
+  readonly readNearbyStations: () => readonly MapStation[];
 }
 
 function keepInputFocus<EventType extends React.PointerEvent>(event: Readonly<EventType>) {
@@ -35,15 +36,19 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
   selectedName,
   onSelectStation,
   onClear,
+  readNearbyStations,
 }: Readonly<Props>): React.JSX.Element {
   const listboxId = useId();
   const appSwitcher = useIosAppSwitcher();
   const [query, setQuery] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [nearbyStations, setNearbyStations] = useState<readonly MapStation[]>([]);
   const displayedValue = isEditing ? query : (selectedName ?? query);
-  const suggestions = isEditing ? findStations(stations, query) : [];
-  const isExpanded = isEditing && query.trim().length > 0;
+  const hasQuery = query.trim().length > 0;
+  const matches = hasQuery ? findStations(stations, query) : nearbyStations;
+  const suggestions = isEditing ? matches : [];
+  const isExpanded = isEditing && (hasQuery || nearbyStations.length > 0);
 
   function chooseStation(station: MapStation) {
     setIsEditing(false);
@@ -83,8 +88,8 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
   return (
     <div
       className={cn(
-        "pointer-events-auto w-full overflow-hidden bg-ios-grouped-cell shadow-ios-raised sm:w-98",
-        isExpanded ? "rounded-ios-xl" : "rounded-full",
+        "pointer-events-auto relative z-10 w-full bg-ios-grouped-cell shadow-ios-raised sm:w-98",
+        isExpanded ? "rounded-t-ios-xl" : "rounded-full",
       )}
     >
       <div className="flex h-12 items-center gap-1 pr-1.5 pl-1.5">
@@ -134,6 +139,7 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
           }}
           onFocus={function startEditing() {
             setQuery(selectedName ?? query);
+            setNearbyStations(readNearbyStations());
             setIsEditing(true);
           }}
           onBlur={function stopEditing() {
@@ -164,8 +170,13 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
           id={listboxId}
           role="grid"
           aria-label={labels.searchPlaceholder}
-          className="max-h-[60dvh] overflow-y-auto border-t border-ios-separator pb-2"
+          className="absolute inset-x-0 top-full max-h-[60dvh] overflow-y-auto rounded-b-ios-xl border-t border-ios-separator bg-ios-grouped-cell pb-2 shadow-ios-raised"
         >
+          {hasQuery ? null : (
+            <Text className="px-4 pt-3 pb-1 text-ios-footnote font-semibold text-ios-secondary-label">
+              {labels.nearbyStations}
+            </Text>
+          )}
           <table className="block">
             <tbody className="block">
               {suggestions.map(function renderSuggestion(station, index) {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type * as React from "react";
 
 import { connection } from "next/server";
+import { preconnect } from "react-dom";
 
 import type { SubwayMapLabels } from "./types";
 
@@ -107,6 +108,8 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
     trainGone: translate("This train is no longer reporting its position."),
     nearbyArrivals: translate("Nearby arrivals"),
     centerOnMap: translate("Center on map"),
+    follow: translate("Follow"),
+    nearbyStations: translate("Nearby stations"),
     showMore: translate("Show more"),
     showLess: translate("Show less"),
     northbound: translate("Northbound"),
@@ -123,6 +126,8 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
     locale,
     path: "/mta/map",
   });
+
+  preconnect("https://tiles.openfreemap.org", { crossOrigin: "anonymous" });
 
   return (
     <>

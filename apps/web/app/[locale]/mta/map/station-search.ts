@@ -3,6 +3,7 @@ import type { MapStation } from "./types";
 import { getComplexStationIds, stationById } from "./subway-map-data";
 
 const maximumSuggestions = 8;
+const maximumNearbyStations = 5;
 const fullWords = new Map([
   ["av", "avenue"],
   ["avs", "avenues"],
@@ -95,4 +96,22 @@ export function findStations(stations: readonly MapStation[], query: string): Ma
       return [station];
     })
     .slice(0, maximumSuggestions);
+}
+
+export function findNearbyStations(
+  stations: readonly MapStation[],
+  [longitude, latitude]: readonly [number, number],
+): MapStation[] {
+  const longitudeScale = Math.cos((latitude * Math.PI) / 180);
+  function measure(station: MapStation) {
+    return Math.hypot(
+      (station.longitude - longitude) * longitudeScale,
+      station.latitude - latitude,
+    );
+  }
+  return stations
+    .toSorted(function byDistance(first, second) {
+      return measure(first) - measure(second);
+    })
+    .slice(0, maximumNearbyStations);
 }

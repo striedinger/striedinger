@@ -8,6 +8,7 @@ import { getBusTiles } from "../../../../lib/mta/bus-tiles";
 import { decodePolyline } from "../../../../lib/mta/polyline";
 import { isRecord } from "../../../../lib/values";
 import { smallestBusZoom } from "./bus-placement";
+import { isFollowEvent } from "./use-vehicle-follow";
 
 export interface LiveBusState {
   readonly buses: readonly LiveBus[];
@@ -149,7 +150,8 @@ export function useLiveBuses<MapType extends MapLibreMap>(
         void loadBuses();
       }
 
-      function handleMove() {
+      function handleMove<EventType extends object>(event: Readonly<EventType>) {
+        if (isFollowEvent(event)) return;
         window.clearTimeout(timeoutId);
         timeoutId = window.setTimeout(startLoading, settleMilliseconds);
       }

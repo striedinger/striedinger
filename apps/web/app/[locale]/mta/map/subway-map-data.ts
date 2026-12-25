@@ -121,6 +121,21 @@ export const trackSegments: readonly TrackSegment[] = segmentRecords.map(functio
   };
 });
 
+export function getRouteBounds(route: string): [number, number, number, number] | null {
+  const points = trackSegments.flatMap(function readPoints(segment) {
+    return segment.routes.includes(route) ? segment.path : [];
+  });
+  if (points.length === 0) return null;
+  let [west, south, east, north] = [180, 90, -180, -90];
+  for (const [longitude, latitude] of points) {
+    west = Math.min(west, longitude);
+    east = Math.max(east, longitude);
+    south = Math.min(south, latitude);
+    north = Math.max(north, latitude);
+  }
+  return [west, south, east, north];
+}
+
 export const trackLayout = createTrackLayout(mapStations, trackSegments);
 
 export const trackGeometry: TrackGeometry = createTrackGeometry(

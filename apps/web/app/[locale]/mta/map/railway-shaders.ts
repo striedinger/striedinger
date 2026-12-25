@@ -284,8 +284,9 @@ void main() {
   float distance = length(vec2(v_point.x, max(abs(v_point.y) - reach, 0.0))) - radius;
   float blur = max(fwidth(distance), 0.01) * 0.75;
   float body = smoothstep(blur, -blur, distance);
-  float outline = smoothstep(blur, -blur, distance - 1.2);
-  float shadow = smoothstep(4.5, 0.0, distance) * 0.26;
+  float rim = mix(0.7, 1.2, smoothstep(3.0, 5.5, u_width));
+  float outline = smoothstep(blur, -blur, distance - rim);
+  float shadow = smoothstep(4.5, 0.0, distance) * mix(0.16, 0.26, smoothstep(3.0, 5.5, u_width));
   float halo = smoothstep(blur, -blur, distance - 7.0) * 0.4 * v_selected;
   float nose = smoothstep(reach - 0.5, reach + 0.5, v_point.y) * 0.45;
   vec3 paint = mix(v_color, vec3(1.0), nose);
