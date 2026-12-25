@@ -11,6 +11,7 @@ pub struct ApplicationLinks<'a> {
     pub interfaces: &'a [EsmInterface],
     pub bundler_urls: bool,
     pub node_builtins: bool,
+    pub parameter_domains: Option<&'a BTreeMap<String, BTreeMap<String, String>>>,
 }
 
 #[derive(Clone, Serialize)]

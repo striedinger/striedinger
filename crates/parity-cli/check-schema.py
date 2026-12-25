@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v19":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v21":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v19"
+    report["semantic_model"] = "compiled-application-contracts-v21"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1288,7 +1288,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v19"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v21"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
@@ -1526,3 +1526,45 @@ with tempfile.TemporaryDirectory() as temp:
         replay = analyze_producers("--state-trace",trace)["state_trace"]
         if (replay["status"], replay["conflicts"], replay["writes"]) != ("TESTED_ONLY", 0, 10):
             raise RuntimeError((engine,replay))
+
+with tempfile.TemporaryDirectory() as temp:
+    import hashlib
+    root = Path(temp) / "src"
+    subprocess.run(["git", "init", "-q", root], check=True)
+    text = "export function put(x:number){let a=0;a=x;return a}"
+    (root / "put.ts").write_text(text)
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    manifest = Path(temp) / "inputs.json"
+    proof = Path(temp) / "parameters.lean"
+    command = [cli, "verify", "--root", root, "--application", "--assume-parameters", manifest]
+
+    def analyze_inputs(entry, *args):
+        manifest.write_text(json.dumps({"put.ts": entry}))
+        return json.loads(subprocess.run([*command, *args], capture_output=True, timeout=90).stdout)
+
+    valid = {"sha256": digest, "parameters": {"x": "number"}}
+    report = analyze_inputs(valid, "--emit-lean", proof)
+    combined.validate(report)
+    if report["parameter_analysis"]["verified"] != 1 or "parameterPreservation" not in proof.read_text():
+        raise RuntimeError("missing conditional preservation")
+    if not analyze_inputs(valid, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("could not replay the bound parameter proof")
+    changed = {"sha256": digest, "parameters": {"x": "string"}}
+    if analyze_inputs(changed, "--check-lean", proof)["proof_artifacts"]:
+        raise RuntimeError("accepted a proof under different input assumptions")
+    for entry in ({"sha256": digest, "bindings": {"x": "number"}},
+                  {"sha256": "0" * 64, "parameters": {"x": "number"}},
+                  {"sha256": digest, "parameters": {"x": "any"}},
+                  {"sha256": digest, "parameters": {"x": "string", "x[]": "number"}}):
+        if "parameter_analysis" in analyze_inputs(entry):
+            raise RuntimeError("accepted invalid parameter evidence")
+    check = report["parameter_analysis"]["modules"]["put.js"][0]["check"]
+    source = next(s for s in check["state"]["sources"] if s["rule"] == "parameter_domain")
+    for obj, key in [(report["policy"], "parameter_domains"), (source, "domain"), (report, "parameter_analysis")]:
+        removed = obj.pop(key)
+        if combined.is_valid(report):
+            raise RuntimeError(f"missing {key} accepted")
+        obj[key] = removed
+    report["project"]["modules"]["put.js"]["checks"].append(check)
+    if combined.is_valid(report):
+        raise RuntimeError("conditional evidence allowed in baseline")

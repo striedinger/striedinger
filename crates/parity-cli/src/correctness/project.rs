@@ -3,6 +3,7 @@ mod certificate;
 mod compiled;
 mod dependency;
 mod guards;
+mod parameters;
 use super::{Json, MODELED_INPUTS, Request, aggregate, json, parse_flags};
 use crate::app::{identity, snapshot::Snapshot};
 use std::{
@@ -92,7 +93,11 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
     let catalog = catalog::option(combined, &mut rest)?;
     let react = dependency::runtime(combined, &mut rest)?;
     let options = combined.then(|| compiled::options(&mut rest));
+    let domains = parameters::read(combined, &mut rest, &tree)?;
     let guard_plan = combined && take_flag(&mut rest, "--plan-state-guards");
+    if guard_plan && domains.is_some() {
+        return Err("plan state guards separately from parameter assumptions".into());
+    }
     let hints = guards::hint_path(guard_plan, &mut rest)?;
     let certificate = certificate::options(combined, &mut rest);
     let trace = compiled::trace_option(combined, &mut rest)?;
@@ -117,20 +122,8 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
         nullable: None,
     };
     if compile {
-        if let Some(o) = options {
-            compiled::policy(report, o);
-            if !interfaces.is_empty() {
-                dependency::interface_policy(report);
-            }
-            if !deps.is_empty() {
-                dependency::policy(report);
-            }
-            if react.is_some() {
-                dependency::runtime_policy(report);
-            }
-        }
-        let emitted = compiled::emit(&tree, report)?;
         let runtime = parity_core::ApplicationLinks {
+            parameter_domains: None,
             interfaces: &interfaces,
             bundler_urls: options.is_some_and(|o| o.bundler_urls),
             node_builtins: options.is_some_and(|o| o.node_builtins),
@@ -139,7 +132,10 @@ pub(super) fn run(args: &[String], report: &mut Json) -> Result<(), String> {
                 react: react.as_ref(),
             },
         };
-        let project = compiled::analyze(&tree, &emitted, report, options, runtime)?;
+        compiled::configure(report, options, runtime);
+        let emitted = compiled::emit(&tree, report)?;
+        let project =
+            compiled::analyze(&tree, &emitted, report, options, runtime, domains.as_ref())?;
         let project = catalog::link(catalog, project, &tree, report)?;
         let app = project.application(request.flags.intrinsics);
         let result = assess(&tree, Some(&emitted), app, &request, report);

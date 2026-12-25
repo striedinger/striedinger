@@ -442,6 +442,7 @@ impl Sites {
         sem: &Semantic<'_>,
         record: &ModuleRecord<'_>,
         profile: Option<Profile>,
+        domains: Option<&BTreeMap<String, String>>,
     ) -> Result<(), String> {
         let mut bindings = Bindings {
             profile,
@@ -468,6 +469,11 @@ impl Sites {
         bindings.search_rows(sem);
         bindings.forwarded(sem);
         bindings.definitions(sem);
+        if !bindings.effects.dynamic
+            && let Some(domains) = domains
+        {
+            bindings.defs.parameters(sem, domains);
+        }
         bindings.collect_origins(sem);
         if profile.is_some() {
             bindings.plan(sem);
