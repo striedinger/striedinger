@@ -4961,25 +4961,27 @@ fn only_normal_returns_from_complete_switches_and_simple_finalizers() {
         r"
         function one(x){switch(x){case 1:return 1;default:return 2;}}
         function two(x){switch(x){case 1:return 1;}}
+        function branch(x,c){switch(x){case 1:if(c) break;return 1;default:return 2;}return 'bad';}
         function three(x){try{return 1;}finally{x();}}
         function four(x){try{return 1;}finally{if(x)return 'bad';}}
         async function good(){return {value:1};}
         async function bad(){return {then(resolve){resolve('bad');}};}
         export async function test(x,...args){
-          let a=0,b=0,c=0,d=0,e={},f={},g=0,h=0;
+          let a=0,b=0,c=0,d=0,e={},f={},g=0,h=0,j=0;
           a=one(x);b=two(x);c=three(x);d=four(x);e=await good();f=await bad();g=args.length;
           for (const [i] of x.entries())h=i;
-          return [a,b,c,d,e,f,g,h];
+          j=branch(x,args.length);
+          return [a,b,c,d,e,f,g,h,j];
         }
     ",
     )]);
     let r = run(dir.path(), &DATA_FLAGS[..3], 2);
     let states = checks(&r, "binding_state");
-    assert_eq!(states.len(), 8);
+    assert_eq!(states.len(), 9);
     for (i, state) in states.iter().enumerate() {
         assert_eq!(
             state["status"],
-            if i % 2 == 0 {
+            if i < 8 && i % 2 == 0 {
                 "MODEL_CHECKED"
             } else {
                 "UNSUPPORTED"

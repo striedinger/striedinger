@@ -165,7 +165,7 @@ With `--immutable-data` and its prerequisites, Parity intersects the own data fi
 
 For example, `const hit = rows.find(matches); if (hit) setWidth(hit.width)` can establish a number write when every row has a numeric width. It cannot establish a hit exists. A missing hit may still throw on an unguarded read. See the ECMAScript rules for [find](https://tc39.es/ecma262/#sec-array.prototype.find), [array entries](https://tc39.es/ecma262/#sec-array.prototype.entries) and [destructuring](https://tc39.es/ecma262/#sec-destructuring-binding-patterns).
 
-Rest bindings provide arrays. Standard array entries supply numeric indices. A helper can establish a common return kind across a switch with a default and terminating arms, or a try statement with a simple non-overriding finally block. Awaited direct returns of fresh ordinary data records require standard globals and exclude own or inherited thenable behavior. None of these rules establishes termination or freedom from exceptions.
+Rest bindings provide arrays. Standard array entries supply numeric indices. A helper can establish a common return kind across a switch with a default and a single direct return or throw in each arm, or a try statement with a simple non-overriding finally block. Awaited direct returns of fresh ordinary data records require standard globals and exclude own or inherited thenable behavior. None of these rules establishes termination or freedom from exceptions.
 
 ### Inspect assignment guards
 

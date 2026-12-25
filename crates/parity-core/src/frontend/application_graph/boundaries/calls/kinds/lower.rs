@@ -537,6 +537,21 @@ impl Term {
     }
 }
 
+fn simple_finalizer(body: &[Statement<'_>], budget: &mut usize) -> Option<()> {
+    for stmt in body {
+        *budget = budget.checked_sub(1)?;
+        if !matches!(
+            stmt,
+            Statement::VariableDeclaration(_)
+                | Statement::ExpressionStatement(_)
+                | Statement::EmptyStatement(_)
+        ) {
+            return None;
+        }
+    }
+    Some(())
+}
+
 pub(super) fn block(
     sem: &Semantic<'_>,
     statements: &[Statement<'_>],
@@ -590,17 +605,7 @@ pub(super) fn block(
                     true
                 };
                 if let Some(finalizer) = &t.finalizer {
-                    for stmt in &finalizer.body {
-                        *budget = budget.checked_sub(1)?;
-                        if !matches!(
-                            stmt,
-                            Statement::VariableDeclaration(_)
-                                | Statement::ExpressionStatement(_)
-                                | Statement::EmptyStatement(_)
-                        ) {
-                            return None;
-                        }
-                    }
+                    simple_finalizer(&finalizer.body, budget)?;
                 }
                 if normal && caught {
                     return Some(true);
@@ -610,7 +615,11 @@ pub(super) fn block(
                 let mut complete = sw.cases.iter().any(|case| case.test.is_none());
                 for case in &sw.cases {
                     *budget = budget.checked_sub(1)?;
-                    complete &= block(sem, &case.consequent, exits, depth + 1, budget)?;
+                    block(sem, &case.consequent, exits, depth + 1, budget)?;
+                    complete &= matches!(
+                        case.consequent.as_slice(),
+                        [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)]
+                    );
                 }
                 if complete {
                     return Some(true);
