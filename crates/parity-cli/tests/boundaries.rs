@@ -3940,7 +3940,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v32");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v34");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -4912,9 +4912,9 @@ fn immutable_rows_require_a_common_own_field_on_every_possible_element() {
             "app/main.ts",
             r"
         import {rows} from './rows';
-        export function update(predicate){
+        export function update(){
           let a=0,b='',c=0,d=0,e=0,f=0,g=0,h=0;
-          const selected=rows.find(predicate);
+          const selected=rows.find(row=>row.w>0);
           if(selected)a=selected.w;
           for(const row of rows)b=row.id;
           rows.map(row=>{c=row.w;});
@@ -4957,6 +4957,24 @@ fn immutable_rows_require_a_common_own_field_on_every_possible_element() {
             .count(),
         1
     );
+    let exposed = tree(&[
+        ("app/rows.ts", "export const rows=[{w:1},{w:2}];"),
+        (
+            "app/main.ts",
+            r"
+            import {rows} from './rows';
+            export function update(predicate){
+                let a=0,b=0;
+                const selected=rows.find(predicate);
+                if(selected)a=selected.w;
+                rows.map(row=>{b=row.w;});
+            }
+        ",
+        ),
+    ]);
+    let r = run(exposed.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 2);
+    expect_record_checks(&r, "binding_state", &[]);
 }
 
 #[test]
@@ -6234,4 +6252,262 @@ fn state_paths_reject_invalid_induction_and_escaped_receivers() {
     let sites = checks(&report, "hook_state");
     assert_eq!(sites[2]["state"]["invariant"], "unknown");
     assert_eq!(sites[2]["state"]["transitions"][0]["output"], "unknown");
+}
+#[test]
+fn call_graph_resolves_only_grounded_cycles() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function first(n){ return n > 0 ? second(n-1) : 1 }
+        function second(n){ return n > 0 ? first(n-1) : 0 }
+        function again(n){ let count=0; count=n; more(n+1) }
+        function more(n){ again(n) }
+        again(2);
+        let value=0; value=first(3);
+        function cycle(){return cycle()}
+        let open=0; open=cycle();
+        function conflict(n){return n?opposite(n-1):1}
+        function opposite(n){return n?conflict(n-1):'bad'}
+        let mixed=0; mixed=conflict(2);
+        function bounce(n){let s=0; s=n; kick(n)}
+        function kick(n){bounce(n)}
+        bounce(0); kick('bad');
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn call_graph_specializes_forwarded_callbacks_across_modules() {
+    let dir = tree(&[
+        (
+            "app/ops.ts",
+            r"
+            export function apply(f,x){return f(x)}
+            export function relay(g,x){return apply(g,x)}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+            import {relay} from './ops';
+            function id(n){return n}
+            const alias=id;
+            let n=0;n=relay(alias,3);
+            let s='';s=relay(id,'text');
+            let bad=0;bad=relay(opaque,2);
+            function replace(f,x){ f=opaque;return f(x) }
+            let changed=0;changed=replace(id,1);
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn call_graph_audits_calls_through_aliases_and_patterns() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function pair({data:[v]}){let a=0;a=v}
+        const pass=pair;pass({data:[1]});pair({data:[2]});
+        function choose({data:[v]}){let b=0;b=v}
+        const other=choose;other({data:['bad']});choose({data:[2]});
+        function open(x){let c=0;c=x}
+        const unsafe=open; register(unsafe);open(2);
+        export function publicApi({v}: {v:number}){let d=0;d=v}
+        publicApi({v:2});
+        function emit(x){return {data:[x]}}
+        const {data:[amount]}=emit(4);
+        let e=0;e=amount;
+        function fallback({v='bad'}){let f=0;f=v}
+        fallback({v:1});fallback({});
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0, 4]);
+    expect_record_checks(&run(dir.path(), &DATA_FLAGS[..3], 2), "binding_state", &[]);
+}
+
+#[test]
+fn call_graph_joins_builder_writes_and_rejects_aliasing() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function make(v){const r={n:0};if(flag)r.n=v;return r}
+        let a=0;a=make(1).n;
+        let b=0;b=make('bad').n;
+        function escape(){const r={n:0};edit(r);return r}
+        let c=0;c=escape().n;
+        const r={a:{x:1}};r.a.x='bad';let d=0;d=r.a.x;
+        const data=make(1);mutate(data);let e=0;e=data.n;
+        function array(){const xs=[]; xs.push(1,2); return xs}
+        let f=0;for(const v of array()) f=v;
+        function mixed(){const xs=[]; xs.push(1,'bad'); return xs}
+        let g=0;for(const v of mixed()) g=v;
+        const source={n:1};function field(x){return x.n}
+        let h=0;h=field(source);
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 5, 7]);
+}
+
+#[test]
+fn call_graph_factory_requires_closed_receivers() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function factory(){return {step(n){return n}}}
+        const api=factory();let a=0;a=api.step(5);
+        const escaped=factory();register(escaped);let b=0;b=escaped.step(5);
+        const replaced=factory();replaced.step=opaque;let c=0;c=replaced.step(5);
+        function sensitive(){return {step(){send(this);return 1}}}
+        const receiver=sensitive();let d=0;d=receiver.step();
+        const dynamic={get step(){return opaque}};let e=0;e=dynamic.step();
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn call_graph_settles_async_results_without_assuming_thenables() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        async function value(n){return n}
+        async function relay(n){return value(n)}
+        async function pair(n){return {message:n}}
+        async function maybe(n){return n?1:null}
+        async function custom(){return {then:opaque}}
+        async function run(x){
+            let a=0;a=await relay(3);
+            let b='';b=(await pair('hi')).message;
+            const result=await maybe(x);let c=0;if(result!==null)c=result;
+            let d=0;d=await custom();
+            let e=0;e=await relay(x);
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2]);
+}
+
+#[test]
+fn call_graph_reports_incompatible_result_from_callback() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function invoke(fn,x){return fn(x)}
+        function identity(n){return n}
+        let n=0; n=invoke(identity,'bad');
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 1);
+    let sites = checks(&r, "binding_state");
+    assert_eq!(sites.len(), 1);
+    assert_eq!(sites[0]["status"], "VIOLATED");
+}
+
+#[test]
+fn call_graph_routes_only_fully_observed_callback_invocations() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+            export function send(consume,x){consume(x)}
+            export function conflict(consume,x){consume(x);consume('bad')}
+            export function expose(consume,x){consume(x);external(consume)}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+            import {send,conflict,expose} from './lib';
+            function a(x){let n=0;n=x} send(a,1);send(a,2);
+            function b(x){let n=0;n=x} send(b,1);send(b,'bad');
+            function c(x){let n=0;n=x} conflict(c,1);
+            function d(x){let n=0;n=x} expose(d,1);
+            function e(x){let n=0;n=x} send(e,1); register(e);
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn call_graph_distinguishes_promise_handlers_from_custom_then() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        async function value(v){return v}
+        value(3).then(n=>{let a=0;a=n});
+        function custom(){return {then(f){f('bad')}}}
+        custom().then(n=>{let b=0;b=n});
+        value(4).then(function repeat(n){let c=0;c=n;repeat('bad')});
+        value(4).then(n=>{let d=0;d=n},error=>{let e=0;e=error});
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0, 3]);
+    expect_record_checks(
+        &run(dir.path(), &["--application"], 2),
+        "binding_state",
+        &[],
+    );
+}
+
+#[test]
+fn call_graph_preserves_numeric_index_holes_and_element_kinds() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function test(i){
+            const xs=[];xs.push(2);let a=0;a=xs[+i]??0;
+            const mixed=[];mixed.push(2,'bad');let b=0;b=mixed[+i]??0;
+            const bytes=new Uint8Array(5);bytes[0]=1;let c=0;c=bytes[+i]??0;
+            let d=0;d=bytes[+i];
+            let e=0;e=bytes[i]??0;
+            const big=new BigUint64Array(2);let f=0;f=big[+i]??0;
+            const arr=[1,,3];let g=0;g=arr[1];
+        }
+        function shadow(Uint8Array,i){
+            const bytes=new Uint8Array(5);let h=0;h=bytes[+i]??0;
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 2]);
+}
+
+#[test]
+fn call_graph_rejects_arrays_exposed_through_callback_arguments() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function test(i) {
+            const a=[1];a.forEach((_,j,xs)=>xs.push('bad'));let p=0;p=a[+i]??0;
+            const b=[1];b.map((...args)=>args[2].push('bad'));let q=0;q=b[+i]??0;
+            const c=[1];c.some(function(){arguments[2].push('bad')});let r=0;r=c[+i]??0;
+            const d=[1];d.filter(external);let s=0;s=d[+i]??0;
+            const e=[1];e.every((v,j)=>v>j);let t=0;t=e[+i]??0;
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[4]);
 }
