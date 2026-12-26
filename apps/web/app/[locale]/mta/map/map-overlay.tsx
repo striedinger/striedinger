@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
+import { useState } from "react";
 
 import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
 import type { LiveBusState } from "./use-live-buses";
@@ -65,18 +66,24 @@ export function MapOverlay<Props extends MapOverlayProps>({
   onFocusStation,
   onSelectTrain,
 }: Readonly<Props>): React.JSX.Element {
-  const station = selection?.kind === "station" ? stationById.get(selection.id) : undefined;
-  const train = selection?.kind === "train" ? findTrain(snapshot, selection.id) : undefined;
+  const [controls, setControls] = useState<HTMLElement | null>(null);
+  const [lastSelection, setLastSelection] = useState(selection);
+  if (selection && selection !== lastSelection) setLastSelection(selection);
+  const shownSelection = selection ?? lastSelection;
+  const station =
+    shownSelection?.kind === "station" ? stationById.get(shownSelection.id) : undefined;
+  const train =
+    shownSelection?.kind === "train" ? findTrain(snapshot, shownSelection.id) : undefined;
   const bus =
-    selection?.kind === "bus"
+    shownSelection?.kind === "bus"
       ? busState.buses.find(function isSelectedBus(candidate) {
-          return candidate.id === selection.id;
+          return candidate.id === shownSelection.id;
         })
       : undefined;
   const ferry =
-    selection?.kind === "ferry"
+    shownSelection?.kind === "ferry"
       ? ferryState.ferries.find(function isSelectedFerry(candidate) {
-          return candidate.id === selection.id;
+          return candidate.id === shownSelection.id;
         })
       : undefined;
   const visibleTrainCount =
@@ -90,9 +97,16 @@ export function MapOverlay<Props extends MapOverlayProps>({
     onSelect(null);
   }
 
+  function removePanel() {
+    setLastSelection(null);
+  }
+
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3">
-      <div className="flex items-end justify-between gap-3 px-3 sm:px-6 sm:pb-safe-min-6">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 select-none">
+      <div
+        ref={setControls}
+        className="flex items-end justify-between gap-3 px-3 sm:px-6 sm:pb-safe-min-6"
+      >
         <div className="min-w-0 sm:ml-auto sm:max-w-sm">
           {selection === null ? (
             <LiveStatus
@@ -106,7 +120,9 @@ export function MapOverlay<Props extends MapOverlayProps>({
               isStale={isStale}
             />
           ) : null}
-          {vehicle && !isFollowing ? <FollowButton labels={labels} onFollow={onFollow} /> : null}
+          {selection && vehicle && !isFollowing ? (
+            <FollowButton labels={labels} onFollow={onFollow} />
+          ) : null}
         </div>
         <MapControls
           labels={labels}
@@ -119,20 +135,22 @@ export function MapOverlay<Props extends MapOverlayProps>({
           onToggleFerries={onToggleFerries}
         />
       </div>
-      {selection === null ? (
-        <Text
-          className={cn(
-            "pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right",
-            isDark ? "text-white/60" : "text-black/55",
-          )}
-        >
-          © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA · NYC Ferry · NYC DOT · NWS
-        </Text>
-      ) : (
+      <Text
+        className={cn(
+          "pointer-events-auto px-4 pb-safe-min-2 text-center text-ios-caption2 sm:absolute sm:right-24 sm:bottom-1 sm:pb-0 sm:text-right",
+          isDark ? "text-white/60" : "text-black/55",
+        )}
+      >
+        © OpenFreeMap © OpenMapTiles © OpenStreetMap · MTA · NYC Ferry · NYC DOT · NWS
+      </Text>
+      {shownSelection === null ? null : (
         <PlacePanel
-          contentKey={`${selection.kind}:${selection.id}`}
+          contentKey={`${shownSelection.kind}:${shownSelection.id}`}
+          controls={controls}
+          isOpen={selection !== null}
           labels={labels}
           onClose={closePanel}
+          onHidden={removePanel}
         >
           {station ? (
             <StationDetails
@@ -156,17 +174,17 @@ export function MapOverlay<Props extends MapOverlayProps>({
           ) : null}
           {bus ? <BusDetails labels={labels} bus={bus} /> : null}
           {ferry ? <FerryDetails labels={labels} locale={locale} ferry={ferry} /> : null}
-          {selection.kind === "ferry" && !ferry ? (
+          {shownSelection.kind === "ferry" && !ferry ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
               {labels.ferryGone}
             </Text>
           ) : null}
-          {selection.kind === "bus" && !bus ? (
+          {shownSelection.kind === "bus" && !bus ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
               {labels.busGone}
             </Text>
           ) : null}
-          {selection.kind === "train" && !train ? (
+          {shownSelection.kind === "train" && !train ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
               {snapshot === undefined ? labels.loadingDepartures : labels.trainGone}
             </Text>

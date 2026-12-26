@@ -92,22 +92,24 @@ export function StationDetails<Props extends StationDetailsProps>({
       <div className="flex justify-around border-y border-ios-separator px-4 py-3">
         <button
           type="button"
-          className="flex w-24 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
+          className="flex w-24 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
           onClick={onCenter}
         >
           <span className="flex size-10 items-center justify-center rounded-full border border-ios-separator [&_svg]:size-5">
             <CrosshairIcon />
           </span>
-          <Text className="text-ios-caption1 font-medium">{labels.centerOnMap}</Text>
+          <Text className="text-ios-caption1 font-medium text-ios-label">{labels.centerOnMap}</Text>
         </button>
         <Link
           href={arrivalsHref}
-          className="flex w-24 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50"
+          className="flex w-24 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
         >
           <span className="flex size-10 items-center justify-center rounded-full border border-ios-separator [&_svg]:size-5">
             <TramIcon />
           </span>
-          <Text className="text-center text-ios-caption1 font-medium">{labels.nearbyArrivals}</Text>
+          <Text className="text-center text-ios-caption1 font-medium text-ios-label">
+            {labels.nearbyArrivals}
+          </Text>
         </Link>
       </div>
       <section aria-labelledby="station-departures-heading" className="flex flex-col py-3">
@@ -154,7 +156,7 @@ export function StationDetails<Props extends StationDetailsProps>({
               <li key={group.key}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-3 px-6 py-2.5 text-left outline-none hover:bg-ios-tertiary-fill focus-visible:bg-ios-tertiary-fill"
+                  className="flex w-full items-center gap-3 px-6 py-2.5 text-left outline-none hover:bg-ios-tertiary-fill focus-visible:bg-ios-tertiary-fill active:bg-ios-tertiary-fill"
                   onClick={function selectFirstTrain() {
                     if (firstDeparture) onSelectTrain(firstDeparture.trainId);
                   }}

@@ -107,4 +107,5 @@ export const messages = defineMessages({
   "Show less": "Mostrar menos",
   Follow: "Seguir",
   "Nearby stations": "Estações próximas",
+  "Point north": "Apontar para o norte",
 });

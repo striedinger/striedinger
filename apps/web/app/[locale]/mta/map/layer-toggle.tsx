@@ -28,9 +28,8 @@ export function LayerToggle<Props extends LayerToggleProps>({
       disabled={isDisabled}
       className={cn(
         controlButtonClassName,
-        "size-12 rounded-full bg-ios-grouped-cell shadow-ios-raised hover:bg-ios-grouped-cell sm:size-10 sm:rounded-ios-sm [&_svg]:size-5.5",
-        isShown &&
-          "bg-ios-tint text-white hover:bg-ios-tint hover:text-white dark:text-black dark:hover:text-black",
+        "size-12 rounded-full bg-ios-grouped-cell shadow-ios-raised hover:bg-ios-grouped-cell active:scale-92 motion-safe:transition-transform motion-safe:duration-150 sm:size-10 sm:rounded-ios-sm [&_svg]:size-5.5",
+        isShown && "bg-ios-tint text-(--ios-on-tint) hover:bg-ios-tint hover:text-(--ios-on-tint)",
       )}
       onClick={onToggle}
     >

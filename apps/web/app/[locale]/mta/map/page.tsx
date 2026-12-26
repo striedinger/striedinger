@@ -109,6 +109,7 @@ export default async function SubwayMapPage(): Promise<React.JSX.Element> {
     nearbyArrivals: translate("Nearby arrivals"),
     centerOnMap: translate("Center on map"),
     follow: translate("Follow"),
+    pointNorth: translate("Point north"),
     nearbyStations: translate("Nearby stations"),
     showMore: translate("Show more"),
     showLess: translate("Show less"),

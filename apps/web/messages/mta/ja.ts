@@ -103,4 +103,5 @@ export const messages = defineMessages({
   "Show less": "表示を減らす",
   Follow: "追跡",
   "Nearby stations": "近くの駅",
+  "Point north": "北を上にする",
 });

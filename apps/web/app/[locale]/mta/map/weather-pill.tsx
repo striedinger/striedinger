@@ -61,7 +61,7 @@ export function WeatherPill<Props extends WeatherPillProps>({
       aria-pressed={isShown}
       title={isShown ? labels.hideSky : labels.showSky}
       className={cn(
-        "pointer-events-auto flex h-8 items-center gap-1.5 self-start rounded-full bg-ios-grouped-cell pr-3.5 pl-2.5 text-ios-footnote font-medium text-ios-label shadow-ios-raised outline-none hover:brightness-[0.97] focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-95 motion-safe:transition-transform dark:hover:brightness-110 [&_svg]:size-4.5",
+        "pointer-events-auto relative flex h-8 items-center gap-1.5 self-start rounded-full bg-ios-grouped-cell pr-3.5 pl-2.5 text-ios-footnote font-medium text-ios-label shadow-ios-raised outline-none before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-94 motion-safe:transition-transform [&_svg]:size-4.5",
         !isShown && "text-ios-secondary-label",
       )}
       onClick={onToggle}

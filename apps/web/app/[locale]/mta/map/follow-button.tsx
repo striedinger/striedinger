@@ -16,7 +16,7 @@ export function FollowButton<Props extends FollowButtonProps>({
   return (
     <button
       type="button"
-      className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-ios-tint pr-5 pl-4 text-ios-subheadline font-semibold text-white shadow-ios-raised outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-95 motion-safe:transition-transform dark:text-black [&_svg]:size-5"
+      className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-ios-tint pr-5 pl-4 text-ios-subheadline font-semibold text-(--ios-on-tint) shadow-ios-raised outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-95 motion-safe:transition-transform [&_svg]:size-5"
       onClick={onFollow}
     >
       <CrosshairIcon />

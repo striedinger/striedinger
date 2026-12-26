@@ -15,7 +15,7 @@ interface RouteChipsProps {
 }
 
 const chipClassName =
-  "flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ios-grouped-cell text-ios-footnote font-medium text-ios-label shadow-ios-raised outline-none hover:brightness-[0.97] focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:scale-95 motion-safe:transition-transform dark:hover:brightness-110";
+  "flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ios-grouped-cell text-ios-footnote font-medium text-ios-label shadow-ios-raised outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 relative before:absolute before:-inset-y-1.5 before:inset-x-0 active:scale-94 motion-safe:transition-transform";
 
 export function RouteChips<Props extends RouteChipsProps>({
   labels,
@@ -34,7 +34,7 @@ export function RouteChips<Props extends RouteChipsProps>({
         className={cn(
           chipClassName,
           "px-3.5",
-          selectedRoute === null && "bg-ios-tint text-white dark:text-black",
+          selectedRoute === null && "bg-ios-tint text-(--ios-on-tint)",
         )}
         onClick={function showAllLines() {
           onSelectRoute(null);

@@ -69,7 +69,7 @@ export function MapControls<Props extends MapControlsProps>({
         disabled={!map}
         className={cn(
           controlButtonClassName,
-          "size-12 rounded-full bg-ios-grouped-cell text-ios-subheadline font-semibold shadow-ios-raised hover:bg-ios-grouped-cell sm:size-10 sm:rounded-ios-sm",
+          "size-12 rounded-full bg-ios-grouped-cell text-ios-subheadline font-semibold shadow-ios-raised hover:bg-ios-grouped-cell active:scale-92 motion-safe:transition-transform motion-safe:duration-150 sm:size-10 sm:rounded-ios-sm",
         )}
         onClick={toggleTilt}
       >
@@ -88,7 +88,7 @@ export function MapControls<Props extends MapControlsProps>({
         disabled={locationState === "loading"}
         className={cn(
           controlButtonClassName,
-          "size-12 rounded-full bg-ios-grouped-cell shadow-ios-raised hover:bg-ios-grouped-cell sm:size-10 sm:rounded-ios-sm [&_svg]:size-5.5",
+          "size-12 rounded-full bg-ios-grouped-cell shadow-ios-raised hover:bg-ios-grouped-cell active:scale-92 motion-safe:transition-transform motion-safe:duration-150 sm:size-10 sm:rounded-ios-sm [&_svg]:size-5.5",
           locationState === "active" && "text-ios-blue",
           locationState === "error" && "text-ios-red",
         )}

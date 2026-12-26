@@ -177,6 +177,7 @@ export interface SubwayMapLabels {
   readonly nearbyArrivals: string;
   readonly centerOnMap: string;
   readonly follow: string;
+  readonly pointNorth: string;
   readonly nearbyStations: string;
   readonly showMore: string;
   readonly showLess: string;

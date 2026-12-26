@@ -93,7 +93,7 @@ export function TrainDetails<Props extends TrainDetailsProps>({
                 />
                 <button
                   type="button"
-                  className="relative flex w-full items-center gap-4 py-2.5 pr-6 pl-7 text-left outline-none hover:bg-ios-tertiary-fill focus-visible:bg-ios-tertiary-fill"
+                  className="relative flex w-full items-center gap-4 py-2.5 pr-6 pl-7 text-left outline-none hover:bg-ios-tertiary-fill focus-visible:bg-ios-tertiary-fill active:bg-ios-tertiary-fill"
                   onClick={function selectStop() {
                     onSelectStation(stationId);
                   }}

@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { MapSky } from "./map-sky";
 import type { FerryRoute, MapSelection, UserLocation } from "./types";
 
+import { readCamera, saveCamera } from "./map-camera";
 import { setSourceData } from "./map-source";
 import { buildingVolumeLayerId, createMapStyle, toLightSpecification } from "./map-style";
 import {
@@ -16,10 +17,13 @@ import {
 } from "./subway-map-data";
 import { findVehicleAt } from "./vehicle-finder";
 
-const newYorkCenter: [number, number] = [-73.955, 40.728];
 const stationLayerId = "subway-stations";
 const stationReachPixels = 8;
 const hoverIntervalMilliseconds = 80;
+
+function glide(progress: number): number {
+  return 1 - (1 - progress) ** 3;
+}
 
 function findSelection<MapType extends MapLibreMap, PointType extends Point>(
   map: Readonly<MapType>,
@@ -101,6 +105,10 @@ export function useSubwayMap<ElementType extends HTMLElement>(
       let isCancelled = false;
       let createdMap: MapLibreMap | null = null;
 
+      function rememberCamera() {
+        if (createdMap) saveCamera(createdMap);
+      }
+
       async function initializeMap<TargetType extends HTMLElement>(element: Readonly<TargetType>) {
         const maplibre = await import("maplibre-gl");
         if (isCancelled) return;
@@ -110,8 +118,7 @@ export function useSubwayMap<ElementType extends HTMLElement>(
         const instance = new maplibre.Map({
           container: element,
           style: readInitialStyle(),
-          center: newYorkCenter,
-          zoom: 11.2,
+          ...readCamera(),
           minZoom: 8,
           maxZoom: 19,
           maxBounds: [
@@ -119,13 +126,16 @@ export function useSubwayMap<ElementType extends HTMLElement>(
             [-73, 41.3],
           ],
           attributionControl: false,
+          dragPan: { linearity: 0.3, easing: glide, maxSpeed: 2_600, deceleration: 1_700 },
           maxPitch: 68,
           pixelRatio: Math.min(window.devicePixelRatio, 2),
           canvasContextAttributes: { antialias: window.devicePixelRatio < 2 },
         });
         createdMap = instance;
-        instance.on("load", function handleLoad() {
+        document.addEventListener("visibilitychange", rememberCamera);
+        instance.once("style.load", function handleLoad() {
           reapplyStaticLayers(instance);
+          showBuildingVolumes(instance);
           setMap(instance);
         });
         instance.on("pitch", function handlePitch() {
@@ -150,6 +160,8 @@ export function useSubwayMap<ElementType extends HTMLElement>(
       if (container) void initializeMap(container);
       return function removeMap() {
         isCancelled = true;
+        document.removeEventListener("visibilitychange", rememberCamera);
+        rememberCamera();
         createdMap?.remove();
         setMap(null);
       };

@@ -9,9 +9,9 @@ import type { SudokuDifficulty, SudokuLabels, SudokuPuzzle } from "./types";
 
 import { iosFilledButtonClassName } from "../../../components/ios/ios-button-styles";
 import { IosSegmentedControl } from "../../../components/ios/ios-segmented-control";
+import { triggerHapticFeedback } from "../../../lib/haptics";
 import { getDateTimeFormat } from "../../../lib/intl-cache";
 import { CompletionCard } from "./completion-card";
-import { triggerHapticFeedback } from "./haptics";
 import { NumberPad } from "./number-pad";
 import { RestartGameDialog } from "./restart-game-dialog";
 import {

@@ -101,4 +101,5 @@ export const messages = defineMessages({
   "Show less": "显示更少",
   Follow: "跟随",
   "Nearby stations": "附近车站",
+  "Point north": "指向正北",
 });

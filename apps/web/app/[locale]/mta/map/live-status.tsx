@@ -56,7 +56,7 @@ export function LiveStatus<Props extends LiveStatusProps>({
   return (
     <output
       aria-live="polite"
-      className="pointer-events-auto flex max-w-full flex-col gap-0.5 rounded-ios-lg bg-ios-grouped-cell px-4 py-2.5 shadow-ios-raised"
+      className="pointer-events-auto flex max-w-full flex-col gap-0.5 rounded-ios-lg bg-ios-grouped-cell px-4 py-2.5 shadow-ios-raised fade-in motion-safe:animate-in motion-safe:duration-300"
     >
       <div className="flex items-center gap-2">
         <span

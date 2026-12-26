@@ -111,4 +111,5 @@ export const messages = defineMessages({
   "Show less": "Show less",
   Follow: "Follow",
   "Nearby stations": "Nearby stations",
+  "Point north": "Point north",
 });

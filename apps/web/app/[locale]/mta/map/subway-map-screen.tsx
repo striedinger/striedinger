@@ -1,14 +1,18 @@
 "use client";
 import type * as React from "react";
 
+import { cn } from "@workspace/ui/lib/utils";
 import { Suspense, useEffect, useEffectEvent, useState } from "react";
 
 import type { MapSelection, MapStation, SubwayMapLabels } from "./types";
 
+import { triggerHapticFeedback } from "../../../../lib/haptics";
 import { smallestBusZoom } from "./bus-placement";
 import { LiveMapContent } from "./live-map-content";
+import { MapCompass } from "./map-compass";
 import { MapOverlay } from "./map-overlay";
 import { MapSearchBar } from "./map-search-bar";
+import { getMapTheme } from "./map-theme";
 import { RouteChips } from "./route-chips";
 import { SkyOverlay } from "./sky-overlay";
 import { findNearbyStations } from "./station-search";
@@ -57,6 +61,7 @@ export function SubwayMapScreen({
   const { sky, isDaytime } = useMapSky(weather, isSkyShown);
 
   function select(nextSelection: MapSelection | null) {
+    if (nextSelection) triggerHapticFeedback();
     setIsFollowing(true);
     setSelection(nextSelection);
   }
@@ -131,6 +136,7 @@ export function SubwayMapScreen({
   }
 
   function selectRoute(route: string | null) {
+    triggerHapticFeedback();
     setSelectedRoute(route);
     const bounds = route === null ? null : getRouteBounds(route);
     if (!map || !bounds) return;
@@ -197,7 +203,12 @@ export function SubwayMapScreen({
   };
 
   return (
-    <div className="relative flex-1 overflow-hidden bg-ios-secondary-background">
+    <div
+      className={cn(
+        "group/map relative flex-1 overflow-hidden bg-ios-secondary-background text-ios-label",
+        getMapTheme(isDaytime === null ? null : sky.scheme),
+      )}
+    >
       <section
         ref={setContainer}
         aria-label={labels.title}
@@ -208,7 +219,7 @@ export function SubwayMapScreen({
         precipitation={isSkyShown ? (weather?.precipitation ?? null) : null}
         eastwardWind={weather?.eastwardWind ?? 0}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-1 px-3 pt-safe-plus-3 sm:flex-row sm:items-start sm:gap-3 sm:px-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-1 px-3 pt-safe-plus-3 select-none sm:flex-row sm:items-start sm:gap-3 sm:px-4">
         <MapSearchBar
           labels={labels}
           stations={searchablePlaces}
@@ -219,25 +230,28 @@ export function SubwayMapScreen({
             select(null);
           }}
         />
-        <div className="flex min-w-0 flex-col gap-1 sm:flex-1 sm:px-1">
+        <div className="flex min-w-0 flex-col gap-1 motion-safe:transition-[opacity,visibility] motion-safe:duration-200 max-sm:group-has-[aside[data-expanded]]/map:invisible max-sm:group-has-[aside[data-expanded]]/map:opacity-0 sm:flex-1 sm:px-1">
           <RouteChips
             labels={labels}
             routes={subwayRoutes}
             selectedRoute={selectedRoute}
             onSelectRoute={selectRoute}
           />
-          {isDaytime === null ? null : (
-            <WeatherPill
-              labels={labels}
-              locale={locale}
-              weather={weather}
-              isDaytime={isDaytime}
-              isShown={isSkyShown}
-              onToggle={function toggleSky() {
-                setIsSkyShown(!isSkyShown);
-              }}
-            />
-          )}
+          <div className="flex items-center gap-2">
+            {isDaytime === null ? null : (
+              <WeatherPill
+                labels={labels}
+                locale={locale}
+                weather={weather}
+                isDaytime={isDaytime}
+                isShown={isSkyShown}
+                onToggle={function toggleSky() {
+                  setIsSkyShown(!isSkyShown);
+                }}
+              />
+            )}
+            <MapCompass labels={labels} map={map} />
+          </div>
         </div>
       </div>
       <Suspense
