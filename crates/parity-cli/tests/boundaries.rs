@@ -727,11 +727,21 @@ fn escaped_callbacks_and_recursive_flows_block_approval() {
         const [,f]=useState(false);fifth(f);
         const [,g]=useState(false);return <Wrong send={g}/>;
     }",
-        2,
+        1,
     );
     let hooks = checks(&r, "hook_state");
     assert_eq!(hooks.len(), 7);
-    assert!(hooks.iter().all(|c| c["status"] == "UNSUPPORTED"));
+    for (i, hook) in hooks.iter().enumerate() {
+        if i == 5 {
+            assert_eq!(hook["status"], "VIOLATED");
+            assert_eq!(hook["reason"], "primitive_kind_change");
+            let writes = &hook["state"]["transitions"][0]["dispatch"];
+            assert_eq!(writes[0]["output"], "boolean");
+            assert_eq!(writes[1]["output"], "number");
+        } else {
+            assert_eq!(hook["status"], "UNSUPPORTED");
+        }
+    }
 }
 
 #[test]
