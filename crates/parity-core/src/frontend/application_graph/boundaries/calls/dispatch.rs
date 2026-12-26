@@ -43,6 +43,8 @@ pub(in crate::frontend::application_graph::boundaries) struct Hop {
 pub(in crate::frontend::application_graph::boundaries) struct Write {
     pub output: &'static str,
     pub via: Vec<Hop>,
+    #[serde(skip)]
+    pub(super) terminal: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event: Option<host::Event>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -81,6 +83,8 @@ pub(super) struct Effects {
     inputs: BTreeMap<u32, BTreeMap<Input, Vec<Range>>>,
     uses: BTreeMap<Range, Use>,
     formals: BTreeMap<u32, (Range, Input)>,
+    aliases: BTreeMap<u32, (Range, Input)>,
+    pub(super) actuals: BTreeMap<Range, Query>,
     expressions: BTreeMap<Range, Query>,
     facts: BTreeMap<Range, BTreeMap<Input, (&'static str, Range)>>,
     iterations: collection::Iterations,
@@ -349,7 +353,9 @@ impl Effects {
             && let Some(expr) = arg.as_expression()
             && let Expression::Identifier(id) = call.callee.without_parentheses()
         {
-            if self.formals.contains_key(&slot) {
+            if self.formals.contains_key(&slot) || self.aliases.contains_key(&slot) {
+                self.actuals
+                    .insert(bytes(id.span), Query::new(sem, expr, None, "="));
                 self.expressions.insert(
                     bytes(id.span),
                     Query::callback(sem, expr, false).unwrap_or_else(|| {
@@ -607,6 +613,10 @@ impl<'a> Walk<'a> {
             .ok_or("callback evidence budget exceeded")?;
         self.writes.push(Write {
             output,
+            terminal: self
+                .via
+                .last()
+                .is_some_and(|h| h.provider == path && h.reference == reference),
             via: self.via.clone(),
             event,
             argument,

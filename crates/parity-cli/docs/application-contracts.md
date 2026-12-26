@@ -321,6 +321,50 @@ For a result used at a particular call, Parity keeps a frame with the caller mod
 
 Read the `argument`, `return`, `async_return`, `binding` and `field` entries in `state.sources` as locations in emitted JavaScript. The Lean checker verifies the extracted state table. Oxc binding resolution, the caller inventory, escape checks and transfer rules remain trusted compiler work. A checked kind does not establish that two programs return the same value.
 
+### Trace an argument back from a callback
+
+Suppose you are reviewing a change to a progress indicator. One helper now wraps the callback in an alias and sends a record. You want to know whether every update still writes a number.
+
+```ts
+function publish(consume, input) {
+  const emit = consume;
+  emit({ percent: Math.floor(input) });
+}
+
+function onProgress(row) {
+  let current = 0;
+  current = row.percent;
+  return current;
+}
+
+export function update(input) {
+  publish(onProgress, input);
+}
+```
+
+Save this as `app/progress.ts` in a Git worktree and run the following command.
+
+```sh
+parity verify --root app --application --standard-globals --standard-collections --immutable-data > report.json
+jq '.project.modules["progress.js"].checks[]
+    | select(.kind == "binding_state")
+    | {status, reason, state}' report.json
+```
+
+Parity follows the reference to `onProgress` into `publish`, resolves `emit` by symbol, then looks up the expression supplied at the invocation. Every known normal completion of the standard `Math.floor` returns a number. This includes NaN. Passing a symbol could throw before the write. Neither termination nor a percentage range follows from the state check.
+
+To see what invalidates the argument, add `emit({ percent: "pending" })` after the first call. The two inputs no longer agree. Replacing it with `register(emit)` also leaves the write open because the compiler cannot account for future invocations. The `callback`, `argument`, `field` and `global` entries in `state.sources` identify the supporting emitted spans on a successful path. The existing callback depth and visit limits still apply.
+
+The following rules first appear in models v35 and v36.
+
+- The analysis keeps ordinary callback arguments separate from React state actions. A function passed as data does not become its return value. With the pinned React event profile, a direct named import of [useEffectEvent](https://react.dev/reference/react/useEffectEvent) can forward a stable callback. This assumes the React wrapper passes the invocation arguments through. It does not equate values captured in different renders.
+- A previously checked slot can supply both a payload kind and its exact empty alternative to another check. A fallback such as `value ?? ""` can establish a string for a nullable string. A plain copy retains the empty possibility. A nonoptional method or property read can only finish on a non-nullish receiver. A failed or partial check supplies no such fact.
+- With the corresponding standard collection and data policies, `find`, `findLast`, `at` and numeric indexed reads retain the possibility of a missing element. Parity follows numeric element kinds through supported typed array producers, including separate BigInt arrays. Arbitrary keys remain unsafe. For example, `rates[key] ?? "USD"` can return an inherited function if `key` is `"constructor"`.
+- Promise resolution can invoke a user-defined `then`. For supported buffer allocations the analysis checks freshness or restricts every use of a local typed array builder, including calls to the standard `set` method. An arbitrary escaped buffer cannot supply that fulfillment guarantee.
+- The browser profile covers selected DOM constructors and element creation. For audio context reads, immutable data and the standard Web Audio implementation are required. With the browser, standard global, standard collection and immutable data policies together, a single-use [Blob stream](https://w3c.github.io/FileAPI/#dom-blob-stream) supplies byte chunks. A supported [compression or decompression stream](https://compression.spec.whatwg.org/) or text encoder preserves byte output. A text decoder supplies strings. Each transform must be a recognized direct construction or come from matching closed calls. Custom streams and open transform parameters supply no chunk kind.
+
+These rules trust the listed host implementations, unmodified methods and prototypes, and the existing immutability assumptions. Lean checks the extracted state table. Replaying the artifact also binds it to the source analysis and policy. The JavaScript frontend, call resolution and host models remain trusted.
+
 ### Follow rows and normal returns
 
 With `--immutable-data` and its prerequisites, Parity intersects the own data fields of every row of a dense literal array. A field must be present with the same known kind on every row. This works through resolved imports, supported inline iteration callbacks, synchronous `for...of`, destructuring and direct `find`, `findLast` or `at` selection. The model considers up to 128 rows and 64 fields per row. Holes, spreads, accessors, missing keys and mixed kinds can block a result. Keep the array **and its rows** immutable through every alias. Direct write detection is incomplete.

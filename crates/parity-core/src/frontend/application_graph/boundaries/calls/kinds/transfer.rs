@@ -1,4 +1,4 @@
-use super::{Evaluation, Frame, Kind, Term, UNKNOWN, origins::Part};
+use super::{Evaluation, Frame, Kind, Range, Term, UNKNOWN, origins::Part};
 
 impl<'g> Evaluation<'g> {
     pub(super) fn callee<'a>(
@@ -57,7 +57,19 @@ impl<'g> Evaluation<'g> {
                     return Ok(kind);
                 }
                 self.trace.truncate(start);
-                self.follow_binding(path, *slot, &[Part::Field(key.clone())], frame, depth)
+                let inferred =
+                    self.follow_binding(path, *slot, &[Part::Field(key.clone())], frame, depth)?;
+                if inferred == UNKNOWN
+                    && matches!(key.as_str(), "sampleRate" | "currentTime")
+                    && self.sites.modules[path]
+                        .profile
+                        .is_some_and(|p| p.browser_globals && p.policy.immutable_data)
+                    && self.receiver_kind(path, &Term::Reference(*slot), frame, depth)?
+                        == "audio_context"
+                {
+                    return Ok("number");
+                }
+                Ok(inferred)
             }
             _ => Ok(UNKNOWN),
         }
@@ -120,6 +132,14 @@ impl<'g> Evaluation<'g> {
         let m = &self.sites.modules[path];
         let d = &m.defs;
         let f = &d.flow;
+        if matches!(parts, [Part::Numeric])
+            && m.profile
+                .is_some_and(|p| p.standard_globals && p.standard_collections)
+            && let Some(&(span, ty)) = f.typed.get(&slot)
+            && self.record(path, span, "global")?
+        {
+            return Ok(ty);
+        }
         if !parts.is_empty() && d.builders.contains_key(&slot) {
             return self.built(path, slot, frame, depth, parts);
         }
@@ -136,6 +156,13 @@ impl<'g> Evaluation<'g> {
                 }))
         {
             return Ok(UNKNOWN);
+        }
+        if !parts.is_empty()
+            && !d.defaults.contains_key(&slot)
+            && let Some(inputs) = d.inputs.get(&slot)
+            && inputs.iter().any(|(_, t)| matches!(t, Term::Incoming(_)))
+        {
+            return self.input_path(path, inputs, parts, depth);
         }
         if let Some((span, src, fields)) = f.destructured.get(&slot)
             && self.record(path, *span, "binding")?
@@ -199,6 +226,27 @@ impl<'g> Evaluation<'g> {
         Ok(UNKNOWN)
     }
 
+    fn input_path(
+        &mut self,
+        path: &str,
+        inputs: &[(Range, Term)],
+        parts: &[Part],
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let mut result = None;
+        for (span, term) in inputs {
+            if !self.record(path, *span, "argument")? {
+                return Ok(UNKNOWN);
+            }
+            let k = self.trace_value(path, term, parts, &Frame::default(), depth + 1)?;
+            if k == UNKNOWN || result.is_some_and(|ty| k != ty) {
+                return Ok(UNKNOWN);
+            }
+            result = Some(k);
+        }
+        Ok(result.unwrap_or(UNKNOWN))
+    }
+
     pub(super) fn trace_value(
         &mut self,
         path: &str,
@@ -218,6 +266,7 @@ impl<'g> Evaluation<'g> {
             return Ok(UNKNOWN);
         }
         match term {
+            Term::Incoming(span) => self.incoming(path, *span, parts, depth),
             Term::Reference(slot) | Term::Local(slot, _) => {
                 self.follow_binding(path, *slot, parts, frame, depth + 1)
             }

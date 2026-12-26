@@ -52,6 +52,11 @@ pub(super) fn constructor(sem: &Semantic<'_>, n: &NewExpression<'_>) -> Option<T
         "Promise" => "promise",
         "Date" => "date",
         "DataView" => "data_view",
+        "Audio" | "Image" => return Some(Term::Browser(bytes(n.span), "dom_element")),
+        "CompressionStream" | "DecompressionStream" | "TextEncoderStream" => {
+            return Some(Term::Transform(bytes(n.span), "typed_array"));
+        }
+        "TextDecoderStream" => return Some(Term::Transform(bytes(n.span), "string")),
         "AudioContext" => return Some(Term::Browser(bytes(n.span), "audio_context")),
         "OffscreenCanvas" => return Some(Term::Browser(bytes(n.span), "offscreen_canvas")),
         "RegExp" => "regexp",
@@ -173,6 +178,25 @@ pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term
             }
             match (unbound(sem, &m.object)?, m.property.name.as_str()) {
                 ("window" | "globalThis", key) => key,
+                ("document", "createElement")
+                    if let [arg] = c.arguments.as_slice()
+                        && let Some(Expression::StringLiteral(tag)) = arg.as_expression()
+                        && matches!(
+                            tag.value.as_str(),
+                            Some(
+                                "canvas"
+                                    | "audio"
+                                    | "video"
+                                    | "img"
+                                    | "div"
+                                    | "span"
+                                    | "a"
+                                    | "input"
+                            )
+                        ) =>
+                {
+                    return Some(Term::Browser(bytes(c.span), "dom_element"));
+                }
                 ("performance", "now") => return Some(Term::Browser(bytes(c.span), "number")),
                 ("URL", "createObjectURL") | ("crypto", "randomUUID") => {
                     return Some(Term::Browser(bytes(c.span), "string"));
@@ -235,18 +259,21 @@ fn collection(receiver: Kind, member: &str) -> Option<Kind> {
             "map" | "filter" | "slice" | "concat" | "flat" | "flatMap" | "toReversed" | "toSorted"
             | "toSpliced" | "with" | "splice" | "reverse" | "sort" | "fill" | "copyWithin",
         ) => Some("array"),
-        ("array", "join") => Some("string"),
         (
+            "typed_array",
+            "slice" | "subarray" | "filter" | "map" | "toReversed" | "toSorted" | "with"
+            | "reverse" | "sort" | "fill" | "copyWithin",
+        ) => Some("typed_array"),
+        ("array" | "typed_array", "join") => Some("string"),
+        ("array" | "typed_array", "findIndex" | "findLastIndex" | "indexOf" | "lastIndexOf")
+        | (
             "data_view",
             "getInt8" | "getInt16" | "getInt32" | "getUint8" | "getUint16" | "getUint32"
             | "getFloat16" | "getFloat32" | "getFloat64",
         )
-        | (
-            "array",
-            "findIndex" | "findLastIndex" | "indexOf" | "lastIndexOf" | "push" | "unshift",
-        ) => Some("number"),
+        | ("array", "push" | "unshift") => Some("number"),
         ("data_view", "getBigInt64" | "getBigUint64") => Some("bigint"),
-        ("array", "some" | "every" | "includes") => Some("boolean"),
+        ("array" | "typed_array", "some" | "every" | "includes") => Some("boolean"),
         _ => None,
     }
 }
@@ -308,6 +335,22 @@ impl Evaluation<'_> {
         }
     }
 
+    pub(super) fn receiver_kind(
+        &mut self,
+        path: &str,
+        t: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if let Term::Reference(slot) = t
+            && let Some(&(span, d)) = self.sites.modules[path].defs.nullable.get(slot)
+            && self.record(path, span, "state")?
+        {
+            return Ok(d.payload.unwrap_or(UNKNOWN));
+        }
+        self.eval(path, t, frame, depth + 1)
+    }
+
     pub(super) fn metadata(
         &mut self,
         path: &str,
@@ -317,7 +360,7 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
-        let receiver = self.eval(path, inner, frame, depth + 1)?;
+        let receiver = self.receiver_kind(path, inner, frame, depth)?;
         if key == "length" && matches!(receiver, "array" | "string") {
             return Ok("number");
         }
@@ -347,7 +390,7 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
-        let receiver = self.eval(path, &method.receiver, frame, depth + 1)?;
+        let receiver = self.receiver_kind(path, &method.receiver, frame, depth)?;
         if receiver == "promise"
             && matches!(method.name.as_str(), "then" | "catch" | "finally")
             && self.sites.modules[path]

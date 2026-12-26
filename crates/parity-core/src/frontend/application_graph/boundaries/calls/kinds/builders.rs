@@ -44,6 +44,12 @@ fn initial(sem: &Semantic<'_>, start: &Expression<'_>) -> Option<(Kind, Writes)>
             writes.insert(String::new(), group);
             "array"
         }
+        Expression::NewExpression(n)
+            if super::operations::unbound(sem, &n.callee)
+                .is_some_and(super::operations::typed_array) =>
+        {
+            "typed_array"
+        }
         _ => return None,
     };
     Some((result, writes))
@@ -94,7 +100,12 @@ fn builder(sem: &Semantic<'_>, d: &VariableDeclarator<'_>) -> Option<(u32, Build
             AstKind::StaticMemberExpression(m) if !m.optional && m.object.span() == pos => {
                 let key = m.property.name.as_str();
                 let usage = nodes.parent_kind(m.node_id.get());
-                if result == "array" && key == "push" {
+                if result == "typed_array"
+                    && key == "set"
+                    && matches!(usage,AstKind::CallExpression(c) if !c.optional && c.callee.span()==m.span)
+                {
+                    changed = true;
+                } else if result == "array" && key == "push" {
                     let AstKind::CallExpression(c) = usage else {
                         return None;
                     };
@@ -168,7 +179,9 @@ impl Evaluation<'_> {
         if !self.record(path, b.span, "allocation")? || !self.record(path, b.span, "global")? {
             return Ok(UNKNOWN);
         }
-        if b.result == "array" && !self.record(path, b.span, "collection")? {
+        if matches!(b.result, "array" | "typed_array")
+            && !self.record(path, b.span, "collection")?
+        {
             return Ok(UNKNOWN);
         }
         let Some((step, tail)) = parts.split_first() else {
