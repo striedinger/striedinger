@@ -10,7 +10,11 @@ function readSelection(search: string): MapSelection | null {
   const parameters = new URLSearchParams(search);
   for (const kind of selectionKinds) {
     const id = parameters.get(kind);
-    if (hasText(id)) return { kind, id };
+    if (!hasText(id)) continue;
+    const route = parameters.get("route");
+    return (kind === "bus" || kind === "ferry") && hasText(route)
+      ? { kind, id, route }
+      : { kind, id };
   }
   return null;
 }
@@ -18,7 +22,10 @@ function readSelection(search: string): MapSelection | null {
 function createSelectionHref(href: string, selection: MapSelection | null): string {
   const url = new URL(href);
   for (const kind of selectionKinds) url.searchParams.delete(kind);
+  url.searchParams.delete("route");
   if (selection) url.searchParams.set(selection.kind, selection.id);
+  if (selection && "route" in selection && hasText(selection.route))
+    url.searchParams.set("route", selection.route);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -35,8 +42,6 @@ export function useMapSelection(): readonly [
       if (!linkedSelection) hasOpenedEntry.current = false;
       setSelection(linkedSelection);
     }
-    if (readSelection(window.location.search)?.kind === "bus")
-      window.history.replaceState(null, "", createSelectionHref(window.location.href, null));
     showLinkedSelection();
     window.addEventListener("popstate", showLinkedSelection);
     return function stopFollowingHistory() {

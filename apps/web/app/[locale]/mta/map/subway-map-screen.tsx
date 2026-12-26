@@ -7,6 +7,7 @@ import { Suspense, useEffect, useEffectEvent, useState } from "react";
 import type { MapSelection, MapStation, SubwayMapLabels } from "./types";
 
 import { triggerHapticFeedback } from "../../../../lib/haptics";
+import { decodePolyline } from "../../../../lib/mta/polyline";
 import { smallestBusZoom } from "./bus-placement";
 import { LiveMapContent } from "./live-map-content";
 import { MapCompass } from "./map-compass";
@@ -19,6 +20,7 @@ import { findNearbyStations } from "./station-search";
 import { getRouteBounds, searchablePlaces, stationById, subwayRoutes } from "./subway-map-data";
 import { useAdaptiveResolution } from "./use-adaptive-resolution";
 import { useCityWeather } from "./use-city-weather";
+import { useLinkedBus } from "./use-linked-bus";
 import { useLiveBuses } from "./use-live-buses";
 import { useLiveFerries } from "./use-live-ferries";
 import { useLiveTrains } from "./use-live-trains";
@@ -36,6 +38,7 @@ interface SubwayMapScreenProps {
 }
 
 const linkedVehicleZoom = 14.5;
+const linkedBusZoom = 16;
 
 function getPanelOffset(): [number, number] {
   return window.matchMedia("(min-width: 40rem)").matches
@@ -69,6 +72,17 @@ export function SubwayMapScreen({
   const map = useSubwayMap(container, selectedRoute, ferryState.routes, userLocation, sky, select);
   const [areBusesShown, setAreBusesShown] = useState(false);
   const busState = useLiveBuses(map, areBusesShown);
+  const linkedBus = useLinkedBus(
+    selection?.kind === "bus" ? selection.id : null,
+    busState.buses,
+    map !== null,
+    function showLinkedBus(bus) {
+      const position = decodePolyline(bus.path).at(-1);
+      if (!position) return;
+      map?.jumpTo({ center: [position[0], position[1]], zoom: linkedBusZoom });
+      setAreBusesShown(true);
+    },
+  );
   useAdaptiveResolution(map);
   useVehicleFollow(map, selection, isFollowing, getPanelOffset, function stopFollowing() {
     setIsFollowing(false);
@@ -83,7 +97,7 @@ export function SubwayMapScreen({
   });
   const showLinkedPlace = useEffectEvent(function showLinkedPlace() {
     if (selectedStation) focusCoordinate([selectedStation.longitude, selectedStation.latitude]);
-    else if (selection) map?.jumpTo({ zoom: linkedVehicleZoom });
+    else if (selection && selection.kind !== "bus") map?.jumpTo({ zoom: linkedVehicleZoom });
   });
 
   useEffect(function listenForEscape() {
@@ -186,6 +200,7 @@ export function SubwayMapScreen({
     selection,
     selectedRoute,
     busState,
+    linkedBus,
     ferryState,
     isRefreshing,
     isStale,

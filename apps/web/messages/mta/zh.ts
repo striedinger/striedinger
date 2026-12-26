@@ -102,4 +102,8 @@ export const messages = defineMessages({
   Follow: "跟随",
   "Nearby stations": "附近车站",
   "Point north": "指向正北",
+  "Share link": "分享链接",
+  "Link copied": "链接已复制",
+  "Finding this bus": "正在查找这辆公交车",
+  "This vehicle has changed route since the link was made.": "自链接创建以来，此车辆已更换线路。",
 });

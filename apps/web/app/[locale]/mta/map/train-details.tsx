@@ -42,7 +42,7 @@ export function TrainDetails<Props extends TrainDetailsProps>({
     <div className="flex flex-col">
       <header className="flex items-start gap-3 px-6 pt-5 pb-4">
         <TrainIcon route={train.route} />
-        <div className="flex min-w-0 flex-col gap-0.5 pr-10">
+        <div className="flex min-w-0 flex-col gap-0.5 pr-20">
           <Text as="h2" className="text-ios-title2 font-normal text-ios-label">
             {labels.line} {train.route}
           </Text>

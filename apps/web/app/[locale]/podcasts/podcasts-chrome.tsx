@@ -12,7 +12,7 @@ import { IosErrorBoundary } from "../../../components/ios/ios-error-boundary";
 import { useIosRouter } from "../../../components/ios/ios-navigation-context";
 import { IosToast } from "../../../components/ios/ios-toast";
 import { useHasOpened } from "../../../components/use-has-opened";
-import { copyText } from "../../../lib/copy-text";
+import { shareLink } from "../../../lib/share-link";
 import { rememberPodcast } from "./podcast-catalog";
 import { pausePlayback, usePlayingEpisode } from "./podcast-player-store";
 import { getEpisodeHref, getPodcastPathScope, getSearchHref, getShowHref } from "./podcast-route";
@@ -123,17 +123,10 @@ export function PodcastsChrome<Props extends PodcastsChromeProps>({
     else iosRouter.push(href, { direction: "none" });
   }
 
-  async function shareLink(title: string, href: string) {
+  async function sharePage(title: string, href: string) {
     const url = new URL(href, window.location.origin).toString();
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title, url });
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-      }
-    }
-    if (await copyText(url)) setStatusMessage(messages["Copied to Clipboard"]);
+    if ((await shareLink(title, url)) === "copied")
+      setStatusMessage(messages["Copied to Clipboard"]);
   }
 
   function openNowPlaying() {
@@ -164,10 +157,10 @@ export function PodcastsChrome<Props extends PodcastsChromeProps>({
     messages,
     now,
     shareEpisode(item: PodcastQueueItem) {
-      void shareLink(item.episode.title, getEpisodeHref(item));
+      void sharePage(item.episode.title, getEpisodeHref(item));
     },
     shareShow(podcast: Podcast) {
-      void shareLink(podcast.title, getShowHref(podcast));
+      void sharePage(podcast.title, getShowHref(podcast));
     },
   };
   const searchContext: PodcastsSearchContextValue = {

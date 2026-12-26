@@ -19,6 +19,16 @@ describe("map selection links", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("keeps a bus's route in its link and drops it for the next place", () => {
+    window.history.replaceState(null, "", "/mta/map?bus=NYCT_7120&route=B45");
+    const { result } = renderHook(() => useMapSelection());
+    expect(result.current[0]).toEqual({ kind: "bus", id: "NYCT_7120", route: "B45" });
+    act(() => {
+      result.current[1]({ kind: "station", id: "635" });
+    });
+    expect(window.location.search).toBe("?station=635");
+  });
+
   it("closes the panel with the back button after moving between places", async () => {
     window.history.replaceState(null, "", "/mta/map");
     const { result } = renderHook(() => useMapSelection());

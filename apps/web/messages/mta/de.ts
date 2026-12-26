@@ -104,4 +104,9 @@ export const messages = defineMessages({
   Follow: "Folgen",
   "Nearby stations": "Stationen in der Nähe",
   "Point north": "Nach Norden ausrichten",
+  "Share link": "Link teilen",
+  "Link copied": "Link kopiert",
+  "Finding this bus": "Bus wird gesucht",
+  "This vehicle has changed route since the link was made.":
+    "Dieses Fahrzeug fährt seit Erstellung des Links auf einer anderen Linie.",
 });

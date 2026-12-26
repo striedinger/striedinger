@@ -26,7 +26,7 @@ export function BusDetails<Props extends BusDetailsProps>({
         >
           <BusIcon />
         </span>
-        <div className="flex min-w-0 flex-col gap-0.5 pr-10">
+        <div className="flex min-w-0 flex-col gap-0.5 pr-20">
           <Text as="h2" className="text-ios-title2 font-normal text-ios-label">
             {labels.bus} {bus.route}
           </Text>

@@ -6,8 +6,8 @@ import type { LiveBus } from "./types";
 
 import { getBusTiles } from "../../../../lib/mta/bus-tiles";
 import { decodePolyline } from "../../../../lib/mta/polyline";
-import { isRecord } from "../../../../lib/values";
 import { smallestBusZoom } from "./bus-placement";
+import { fetchBusTile } from "./bus-requests";
 import { isFollowEvent } from "./use-vehicle-follow";
 
 export interface LiveBusState {
@@ -21,26 +21,6 @@ const oldestDataMilliseconds = 120_000;
 const settleMilliseconds = 200;
 const hiddenState: LiveBusState = { buses: [], visibleCount: 0, status: "off" };
 const farState: LiveBusState = { buses: [], visibleCount: 0, status: "far" };
-
-function isLiveBusList(value: unknown): value is LiveBus[] {
-  return (
-    Array.isArray(value) &&
-    value.every(function isLiveBus(bus: unknown) {
-      return isRecord(bus) && typeof bus["id"] === "string" && typeof bus["path"] === "string";
-    })
-  );
-}
-
-async function fetchTile<SignalType extends AbortSignal>(
-  tile: string,
-  signal: Readonly<SignalType>,
-): Promise<readonly LiveBus[]> {
-  const response = await fetch(`/live-buses/${tile}.json`, { signal });
-  if (!response.ok) throw new Error("Live buses failed to load");
-  const buses: unknown = await response.json();
-  if (!isLiveBusList(buses)) throw new Error("Live buses have an unexpected format");
-  return buses;
-}
 
 function mergeTiles(tiles: Iterable<readonly LiveBus[]>): LiveBus[] {
   const buses = new Map<string, LiveBus>();
@@ -128,7 +108,7 @@ export function useLiveBuses<MapType extends MapLibreMap>(
         for (const tile of staleTiles) pendingTiles.add(tile);
         const results = await Promise.allSettled(
           staleTiles.map(function loadTile(tile) {
-            return fetchTile(tile, controller.signal);
+            return fetchBusTile(tile, controller.signal);
           }),
         );
         for (const tile of staleTiles) pendingTiles.delete(tile);

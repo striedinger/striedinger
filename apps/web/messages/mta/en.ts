@@ -112,4 +112,9 @@ export const messages = defineMessages({
   Follow: "Follow",
   "Nearby stations": "Nearby stations",
   "Point north": "Point north",
+  "Share link": "Share link",
+  "Link copied": "Link copied",
+  "Finding this bus": "Finding this bus",
+  "This vehicle has changed route since the link was made.":
+    "This vehicle has changed route since the link was made.",
 });

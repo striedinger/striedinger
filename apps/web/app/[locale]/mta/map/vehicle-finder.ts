@@ -100,7 +100,7 @@ export function findNearestBus<MapType extends MapLibreMap>(
 ): FoundVehicle | null {
   const reach = (scale.widthMeters * scale.aspect) / 2;
   let nearestPixels = Math.max(smallestReachPixels, scale.width * 0.5 + 5);
-  let nearestBusId: string | null = null;
+  let nearestBus: PlacedBus | null = null;
   function projectEnd(bus: PlacedBus, side: number): ScreenPoint {
     const end: LocalPoint = [
       bus.center[0] + bus.forward[0] * reach * side,
@@ -112,11 +112,14 @@ export function findNearestBus<MapType extends MapLibreMap>(
     const pixels = distanceToSegment(point, projectEnd(bus, -1), projectEnd(bus, 1));
     if (pixels >= nearestPixels) continue;
     nearestPixels = pixels;
-    nearestBusId = bus.id;
+    nearestBus = bus;
   }
-  return nearestBusId === null
+  return nearestBus === null
     ? null
-    : { selection: { kind: "bus", id: nearestBusId }, pixels: nearestPixels };
+    : {
+        selection: { kind: "bus", id: nearestBus.id, route: nearestBus.route },
+        pixels: nearestPixels,
+      };
 }
 
 export function findNearestFerry<MapType extends MapLibreMap>(
@@ -140,7 +143,7 @@ export function findNearestFerry<MapType extends MapLibreMap>(
     const pixels = distanceToSegment(point, bow, stern);
     const reachPixels = Math.max(smallestReachPixels, ferry.widthMeters / metersPerPixel / 2 + 6);
     if (pixels >= reachPixels || (nearest && pixels >= nearest.pixels)) continue;
-    nearest = { selection: { kind: "ferry", id: ferry.id }, pixels };
+    nearest = { selection: { kind: "ferry", id: ferry.id, route: ferry.route }, pixels };
   }
   return nearest;
 }

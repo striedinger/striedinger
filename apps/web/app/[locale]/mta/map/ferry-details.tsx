@@ -38,7 +38,7 @@ export function FerryDetails<Props extends FerryDetailsProps>({
         >
           <FerryIcon />
         </span>
-        <div className="flex min-w-0 flex-col gap-0.5 pr-10">
+        <div className="flex min-w-0 flex-col gap-0.5 pr-20">
           <Text as="h2" className="text-ios-title2 font-normal text-ios-label">
             {isLive ? `${labels.ferry} · ${ferry.name}` : ferry.name}
           </Text>

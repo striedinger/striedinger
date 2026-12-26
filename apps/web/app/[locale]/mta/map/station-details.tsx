@@ -77,7 +77,7 @@ export function StationDetails<Props extends StationDetailsProps>({
   return (
     <div className="flex flex-col">
       <header className="flex flex-col gap-2 px-6 pt-5 pb-4">
-        <Text as="h2" className="pr-10 text-ios-title2 font-normal text-ios-label">
+        <Text as="h2" className="pr-20 text-ios-title2 font-normal text-ios-label">
           {station.name}
         </Text>
         <Text className="text-ios-subheadline text-ios-secondary-label">

@@ -7,6 +7,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
 import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
+import type { LinkedBus } from "./use-linked-bus";
 import type { LiveBusState } from "./use-live-buses";
 import type { LiveFerryState } from "./use-live-ferries";
 
@@ -16,6 +17,8 @@ import { FollowButton } from "./follow-button";
 import { LiveStatus } from "./live-status";
 import { MapControls } from "./map-controls";
 import { PlacePanel } from "./place-panel";
+import { ShareButton } from "./share-button";
+import { getShareTitle } from "./share-title";
 import { StationDetails } from "./station-details";
 import { stationById } from "./subway-map-data";
 import { TrainDetails } from "./train-details";
@@ -29,6 +32,7 @@ interface MapOverlayProps {
   readonly selection: MapSelection | null;
   readonly selectedRoute: string | null;
   readonly busState: LiveBusState;
+  readonly linkedBus: LinkedBus;
   readonly ferryState: LiveFerryState;
   readonly isRefreshing: boolean;
   readonly isStale: boolean;
@@ -52,6 +56,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
   selection,
   selectedRoute,
   busState,
+  linkedBus,
   ferryState,
   isRefreshing,
   isStale,
@@ -76,9 +81,9 @@ export function MapOverlay<Props extends MapOverlayProps>({
     shownSelection?.kind === "train" ? findTrain(snapshot, shownSelection.id) : undefined;
   const bus =
     shownSelection?.kind === "bus"
-      ? busState.buses.find(function isSelectedBus(candidate) {
+      ? (busState.buses.find(function isSelectedBus(candidate) {
           return candidate.id === shownSelection.id;
-        })
+        }) ?? (busState.status === "live" ? undefined : (linkedBus.bus ?? undefined)))
       : undefined;
   const ferry =
     shownSelection?.kind === "ferry"
@@ -92,6 +97,19 @@ export function MapOverlay<Props extends MapOverlayProps>({
     }).length ?? 0;
 
   const vehicle = train ?? bus ?? ferry;
+  const shareTitle = getShareTitle({ station, train, bus, ferry }, labels);
+  const hasChangedRoute =
+    shownSelection !== null &&
+    "route" in shownSelection &&
+    vehicle !== undefined &&
+    shownSelection.route !== vehicle.route;
+
+  const busMessage = {
+    searching: labels.findingBus,
+    found: labels.busGone,
+    missing: labels.busGone,
+    error: labels.busesUnavailable,
+  }[linkedBus.status];
 
   function closePanel() {
     onSelect(null);
@@ -149,9 +167,24 @@ export function MapOverlay<Props extends MapOverlayProps>({
           controls={controls}
           isOpen={selection !== null}
           labels={labels}
+          actions={
+            shareTitle === null ? null : (
+              <ShareButton
+                key={`${shownSelection.kind}:${shownSelection.id}`}
+                labels={labels}
+                route={(bus ?? ferry)?.route ?? null}
+                title={shareTitle}
+              />
+            )
+          }
           onClose={closePanel}
           onHidden={removePanel}
         >
+          {hasChangedRoute ? (
+            <output className="mx-6 mt-5 block pr-20 text-ios-footnote text-ios-secondary-label">
+              {labels.routeChanged}
+            </output>
+          ) : null}
           {station ? (
             <StationDetails
               labels={labels}
@@ -181,7 +214,7 @@ export function MapOverlay<Props extends MapOverlayProps>({
           ) : null}
           {shownSelection.kind === "bus" && !bus ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
-              {labels.busGone}
+              {busMessage}
             </Text>
           ) : null}
           {shownSelection.kind === "train" && !train ? (

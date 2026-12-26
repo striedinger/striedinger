@@ -9,6 +9,7 @@ import type { SubwayMapLabels } from "./types";
 import { useSheet } from "./use-sheet";
 
 interface PlacePanelProps {
+  readonly actions: ReactNode;
   readonly children: ReactNode;
   readonly contentKey: string;
   readonly controls: HTMLElement | null;
@@ -19,6 +20,7 @@ interface PlacePanelProps {
 }
 
 export function PlacePanel<Props extends PlacePanelProps>({
+  actions,
   children,
   contentKey,
   controls,
@@ -58,6 +60,7 @@ export function PlacePanel<Props extends PlacePanelProps>({
       >
         <CloseIcon />
       </button>
+      {actions}
       <div
         ref={setScroller}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-4 pb-safe-min-4 sm:pt-0"

@@ -116,8 +116,8 @@ export interface LineGeometry {
 export type MapSelection =
   | { readonly kind: "station"; readonly id: string }
   | { readonly kind: "train"; readonly id: string }
-  | { readonly kind: "bus"; readonly id: string }
-  | { readonly kind: "ferry"; readonly id: string };
+  | { readonly kind: "bus"; readonly id: string; readonly route?: string }
+  | { readonly kind: "ferry"; readonly id: string; readonly route?: string };
 
 export interface SubwayMapLabels {
   readonly title: string;
@@ -178,6 +178,10 @@ export interface SubwayMapLabels {
   readonly centerOnMap: string;
   readonly follow: string;
   readonly pointNorth: string;
+  readonly shareLink: string;
+  readonly linkCopied: string;
+  readonly findingBus: string;
+  readonly routeChanged: string;
   readonly nearbyStations: string;
   readonly showMore: string;
   readonly showLess: string;
