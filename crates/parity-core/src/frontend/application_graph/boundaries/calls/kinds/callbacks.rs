@@ -173,7 +173,12 @@ impl Evaluation<'_> {
                 .is_some_and(|(owner, k)| self.sites.modules[owner].defs.asynchronous.contains(&k)),
             _ => false,
         };
-        if !genuine || !self.record(path, span, "global")? {
+        if !genuine
+            || !self.sites.modules[path]
+                .profile
+                .is_some_and(|p| p.standard_globals && p.standard_collections)
+            || !self.record(path, span, "global")?
+        {
             return Ok(UNKNOWN);
         }
         Ok(self

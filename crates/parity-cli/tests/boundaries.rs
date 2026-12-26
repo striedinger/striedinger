@@ -3950,7 +3950,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v36");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v38");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -6751,4 +6751,296 @@ fn reachable_writes_require_closed_browser_streams() {
     assert_eq!(checks(&r, "binding_state").len(), 7);
     expect_record_checks(&r, "binding_state", &[0, 1, 6]);
     expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_projects_all_normal_exits_through_scoped_calls_and_collections() {
+    let dir = tree(&[
+        (
+            "app/producer.ts",
+            r"
+            export function make(x){return {data:{columns:[{meta:{count:x}}]}}}
+            export function varied(flag){if(flag)return make(2); return make('oops')}
+        ",
+        ),
+        (
+            "app/input.ts",
+            r"
+            import {make,varied} from './producer'
+            function read({data:{columns}}){ for(const row of columns) { let n=0;n=row.meta.count } }
+            read(make(42))
+            const rows=make(42).data.columns
+            const out=rows.filter(row=>row.meta.count>0).map(x=>({nested:x.meta.count}))
+            for(const item of out) {let a=0;a=item.nested}
+            let q=0;q=make(1).data.columns.find(row=>row.meta.count).meta.count
+            for (const {meta} of make(7).data.columns) {let r=0;r=meta.count}
+            let x=0;x=varied(flag).data.columns[0].meta.count
+            let y=0;y=make(external()).data.columns[0].meta.count
+            let z=0;z=make(1).data.columns.find(row=>false)?.meta.count
+            export function open({data}){ let t=0;t=data.count }
+            open({data:{count:1}})
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 3]);
+    expect_record_checks(&run(dir.path(), &DATA_FLAGS[..3], 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_revokes_imported_facts_across_reexports_and_writers() {
+    let dir = tree(&[
+        (
+            "app/data.ts",
+            r"
+           export const rows=[{meta:{count:7}}], unsafe=[{meta:{count:1}}], escaped=[{meta:{count:9}}];
+        ",
+        ),
+        (
+            "app/public.ts",
+            "export {rows as list,unsafe,escaped} from './data'",
+        ),
+        (
+            "app/writer.ts",
+            "import {unsafe,escaped} from './public';unsafe[0].meta.count='bad';save(escaped)",
+        ),
+        (
+            "app/read.ts",
+            r"
+           import {list,unsafe,escaped} from './public'
+           for(const row of list){let n=0;n=row.meta.count}
+           for(const row of unsafe){let m=0;m=row.meta.count}
+           for(const row of escaped){let k=0;k=row.meta.count}
+           const local={data:{x:1}};local.data.x='bad';let x=0;x=local.data.x;
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
+    let first = checks(&r, "binding_state")[0];
+    assert!(
+        first["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["module"] == "data.js" && s["rule"] == "immutable_data")
+    );
+}
+
+#[test]
+fn provenance_distinguishes_library_results_from_unknown_receivers_and_mappers() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        for(const a of Array.from(source(),()=>({field:2}))){let h=0;h=a.field}
+        for(const x of ['1','2'].map(Number)){let y=0;y=x}
+        for(const [key,value] of Object.entries(source())){let k='';k=key;let v=0;v=value}
+        for(const x of ['1','2'].map(async ()=>1)){let a=0;a=x}
+        for(const x of source().map(()=>1)){let b=0;b=x}
+        for(const x of [1,,3].map(()=>1)){let c=0;c=x}
+        for(const x of [1].map(i=>{if(i)return 1})){let d=0;d=x}
+        for(const s of 'a,b'.split(',')){let e='';e=s}
+        for(const s of 'x'.split(/(x)?/)){let f='';f=s}
+        function shadow(Array,Number){
+            for(const x of Array.from(source(),()=>1)){let g=0;g=x}
+            for(const x of [0].map(Number)){let j=0;j=x}
+        }
+        for(const x of Array.from(...unknown,()=>1)){let p=0;p=x}
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 13);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 8]);
+}
+
+#[test]
+fn provenance_checks_all_jsx_invocations_and_every_array_return() {
+    let page = SELECTOR.replace("entries.map", "entries().map");
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/data.ts",
+            "export function entries(){try{return Intl.supportedValuesOf('timeZone')}catch{return ['UTC']}}",
+        ),
+        ("app/page.tsx", &page),
+        (
+            "app/widgets.tsx",
+            r"
+            function Card({config}){let a=0;a=config.deep.count;return a}
+            function Mixed({config}){let b=0;b=config.deep.count;return b}
+            export function Main(){
+                return [<Card config={{deep:{count:2}}}/>,<Mixed config={{deep:{count:2}}}/>,<Mixed config={{deep:{count:'bad'}}}/>]
+            }
+        ",
+        ),
+    ]);
+    let flags = [
+        "--application",
+        "--react-events",
+        "--standard-globals",
+        "--standard-collections",
+        "--closed-jsx",
+        "--closed-collections",
+        "--immutable-data",
+    ];
+    let r = run(dir.path(), &flags, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 2);
+    expect_record_checks(&r, "binding_state", &[0]);
+    assert_eq!(checks(&r, "hook_state")[0]["status"], "MODEL_CHECKED");
+    std::fs::write(
+        dir.path().join("app/data.ts"),
+        "export function entries(){if(flag)return [];return foreign()}",
+    )
+    .unwrap();
+    assert_eq!(
+        checks(&run(dir.path(), &flags, 2), "hook_state")[0]["status"],
+        "UNSUPPORTED"
+    );
+}
+
+#[test]
+fn provenance_follows_only_native_fulfillment_and_direct_host_refs() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/page.tsx",
+            r"
+        import {useState} from 'react'
+        async function count(){return 12}
+        export function View(props){
+            const [,a]=useState(null),[,b]=useState(null),[,c]=useState(null),[,d]=useState(null),
+                  [,e]=useState(null),[,f]=useState(null),[,g]=useState(null);
+            Notification.requestPermission().then(a);
+            count().then(b);
+            unknown().then(c);
+            count().then(null,d);
+            return [<div ref={e} {...props}/>,<div {...props} is='custom' ref={f}/>,<Custom {...props} ref={g}/>]
+        }
+    ",
+        ),
+    ]);
+    let flags = [
+        "--application",
+        "--react-events",
+        "--standard-globals",
+        "--standard-collections",
+        "--browser-globals",
+    ];
+    let r = run(dir.path(), &flags, 2);
+    assert_eq!(checks(&r, "hook_state").len(), 7);
+    expect_record_checks(&r, "hook_state", &[0, 1, 4]);
+    expect_record_checks(&run(dir.path(), &flags[..4], 2), "hook_state", &[1]);
+}
+
+#[test]
+fn provenance_rejects_writes_through_nested_aliases_and_mapped_rows() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        const obj={meta:{count:1}}
+        const inner=obj.meta
+        inner.count='bad'
+        let x=0;x=obj.meta.count
+        const rows=[{meta:{count:1}}]
+        rows.forEach(item=>{item.meta.count='bad'})
+        for(const item of rows){let y=0;y=item.meta.count}
+        const others=[{meta:{count:1}}]
+        for(const row of others){const child=row.meta;child.count='bad'}
+        for(const item of others){let z=0;z=item.meta.count}
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 3);
+    expect_record_checks(&r, "binding_state", &[]);
+}
+
+#[test]
+fn provenance_filters_null_keys_only_under_a_dominating_guard() {
+    let dir = tree(&[
+        (
+            "app/provider.ts",
+            r"
+            export function key(x){switch(x){case 1:case 2:{return 'left'}case 3:{return null}default:{return 'right'}}}
+            export function open(x){if(x)return 'left';return arbitrary()}
+            export function partial(x){switch(x){case 1:return 'left';default:}}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+            import {key,open,partial} from './provider'
+            const messages={left:'L',right:'R',null:123};
+            const id=key(input);
+            let a='';if(id)a=messages[id]
+            let b='';b=messages[id]
+            let c='';c=messages[open(input)]
+            let d='';d=messages[partial(input)]
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn provenance_composes_esm_jsx_and_iterator_boundaries() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/data.ts",
+            "export const rows=[{meta:{id:1}},{meta:{id:2}}]",
+        ),
+        (
+            "app/view.tsx",
+            r"
+            function Card({items}){for(const item of items){let n=0;n=item.meta.id}return null}
+            export function View({rows}){return <Card items={rows}/>}
+        ",
+        ),
+        (
+            "app/main.tsx",
+            r"
+            import {rows} from './data'
+            import {View} from './view'
+            export function Main(){return <View rows={rows}/>}
+            export function arbitrary(x){let m=0;m=x}
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    let sites = checks(&r, "binding_state");
+    assert_eq!(sites.len(), 2);
+    assert_eq!(sites[1]["status"], "MODEL_CHECKED", "{}", sites[1]);
+    std::fs::write(
+        dir.path().join("app/writer.ts"),
+        "import {rows} from './data';rows[0].meta.id='bad';",
+    )
+    .unwrap();
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_keeps_native_promise_fields_and_rejects_foreign_thenables() {
+    let dir = tree(&[
+        (
+            "app/load.ts",
+            "export async function load(x){return {meta:{value:x}}}",
+        ),
+        (
+            "app/main.ts",
+            r"
+            import {load} from './load'
+            load(4).then(result=>{let a=0;a=result.meta.value})
+            async function run(){const result=await load(1);let b=0;b=result.meta.value}
+            function foreign(){return {then(send){send({meta:{value:'bad'}})}}}
+            foreign().then(result=>{let c=0;c=result.meta.value})
+        ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 3);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
 }

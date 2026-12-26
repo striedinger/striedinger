@@ -1036,3 +1036,56 @@ Use the [application contract schema](../application-contracts.schema.json). Che
 | `status`                              | Exit 0 requires `MODEL_CHECKED` for the conjunction. Exit 1 means a violation. Exit 2 means verification is incomplete. |
 
 A passing report trusts compilation, binding resolution, abstract state and shape rules, solver results, graph construction and replay. It does not establish a Lean source theorem or general application correctness. Missing guarantees include arbitrary module effects, framework transformations, arbitrary effects, heap aliases and requirements that no one specified.
+
+## Follow a value across modules and JSX
+
+Consider a table of products. A parent passes the table to a component and each row contributes to a running total. The question here is whether adding the price keeps the total numeric. An accidental change from `9` to `"9"` would make JavaScript concatenate strings.
+
+Put the following in `app/prices.ts`.
+
+```ts
+export const prices = [{ item: { price: 9 } }, { item: { price: 12 } }];
+```
+
+In `app/page.tsx`, use the project's supported React pin.
+
+```tsx
+import { prices } from "./prices";
+
+function Total({ rows }) {
+  let total = 0;
+  for (const row of rows) total += row.item.price;
+  return total;
+}
+
+function Cart({ items }) {
+  return <Total rows={items} />;
+}
+
+export function Page() {
+  return <Cart items={prices} />;
+}
+```
+
+Run the following from the directory containing `app`. Use the closed-world options only when you can establish their assumptions.
+
+```sh
+parity verify --root app --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data > report.json
+jq '.project.modules["page.js"].checks[] | select(.kind=="binding_state") |
+    {status, invariant:.state.invariant, evidence:.state.sources}' report.json
+```
+
+The binding check reports `MODEL_CHECKED` with a `number` invariant. The overall report can still be `UNSUPPORTED` because it includes other checks.
+
+In models v37 and v38 the compiler starts at the write and asks for `item.price` on **every** iterated row. It resolves each prop to its caller configurations and the imported binding to its defining module. Source ranges refer to emitted JavaScript bytes. For a missing price or a mixture of numbers and strings, the common kind is unresolved. A known writer in a different module can invalidate the imported table even if the component itself only reads it.
+
+### What crosses a boundary
+
+- [Access paths](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/transfer.rs) carry named fields, fixed tuple positions and iteration steps through destructuring, arguments and normal returns. Direct calls supply their own arguments. A private helper checked across calls needs consistent evidence at every relevant call. An exported function can still have unknown callers.
+- [Collection producers](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/provenance.rs) include mapped dense arrays, selected fresh array factories and entry pairs. `Object.entries(source)` supplies string keys even when the values are unknown. A direct property read on the result of `find` may use row evidence on normal completion. An unsuccessful search can still return `undefined`. Optional reads and missing rows need separate treatment.
+- A lookup such as `labels[key]` can use a [finite set of returned keys](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/keys.rs). All possible keys must be accounted for. A null return may be excluded only with an appropriate guard already in the source. The compiler never assumes that an arbitrary string names an own property.
+- Fulfillment analysis distinguishes native async results from arbitrary thenables. With browser and standard global and collection assumptions, a fulfilled `Notification.requestPermission()` supplies a permission string. Rejection handlers do not receive that guarantee. Under the React event and browser assumptions a direct host ref can appear alongside spreads. React can call the ref with the element or `null`, or a spread can replace it so it is never called. This does not certify the spread's contents.
+- The existing budgets apply to each query, including 256 evaluation steps, depth 24, eight access steps and 64 source records. Forwarding through a chain of single-use JSX values is limited to eight links. Ambiguous links, opaque calls and exhausted local budgets can leave a result unsupported.
+
+The evidence depends on immutable data across aliases and callbacks, the closed sets of JSX and collection consumers, and standard host behavior where selected. The compiler rejects detected writes and escapes. It cannot prove general heap immutability or protect against an unindexed consumer. Lean checks preservation in the extracted state table. Rust remains responsible for resolving the source graph, deriving kinds and rejecting unsupported paths. The result says nothing about whether the displayed total is the right price.

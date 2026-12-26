@@ -126,7 +126,7 @@ impl<'g> Evaluation<'g> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
-        if parts.len() > 1 || !self.step(depth, parts)? {
+        if !self.step(depth, parts)? {
             return Ok(UNKNOWN);
         }
         let m = &self.sites.modules[path];
@@ -140,6 +140,15 @@ impl<'g> Evaluation<'g> {
         {
             return Ok(ty);
         }
+        if !parts.is_empty() && m.imports.contains_key(&slot) {
+            let Some((owner, id)) = self.sites.locate(path, slot, self.index, self.budget)? else {
+                return Ok(UNKNOWN);
+            };
+            if !self.sites.modules[owner].defs.flow.linked.contains(&id) {
+                return Ok(UNKNOWN);
+            }
+            return self.follow_binding(owner, id, parts, &Frame::default(), depth + 1);
+        }
         if !parts.is_empty() && d.builders.contains_key(&slot) {
             return self.built(path, slot, frame, depth, parts);
         }
@@ -147,37 +156,29 @@ impl<'g> Evaluation<'g> {
             && (!m
                 .profile
                 .is_some_and(|p| p.standard_collections && p.policy.immutable_data)
-                || d.rows.escaped.contains(&slot) && !f.single_inputs.contains(&slot)
+                || d.rows.escaped.contains(&slot)
+                    && !f.single_inputs.contains(&slot)
+                    && !f.forwarded.contains(&slot)
                 || d.rows.written.contains(&slot)
-                || f.receivers.get(&slot).is_some_and(|calls| {
-                    !matches!(d.constants.get(&slot), Some((_, Term::FreshArray(..))))
-                        || calls.len() > 32
-                        || !calls.is_subset(&f.traversals)
-                }))
+                || f.receivers
+                    .get(&slot)
+                    .is_some_and(|calls| calls.len() > 32 || !calls.is_subset(&f.traversals)))
         {
             return Ok(UNKNOWN);
         }
         if !parts.is_empty()
-            && !d.defaults.contains_key(&slot)
-            && let Some(inputs) = d.inputs.get(&slot)
-            && inputs.iter().any(|(_, t)| matches!(t, Term::Incoming(_)))
+            && let Some(k) = self.boundary_input(path, slot, parts, depth)?
         {
-            return self.input_path(path, inputs, parts, depth);
+            return Ok(k);
         }
         if let Some((span, src, fields)) = f.destructured.get(&slot)
             && self.record(path, *span, "binding")?
         {
-            if !parts.is_empty() && !fields.is_empty() {
-                return Ok(UNKNOWN);
-            }
             let mut chain = fields.clone();
             chain.extend_from_slice(parts);
             return self.trace_value(path, &f.initializers[src], &chain, frame, depth + 1);
         }
         if let Some((owner, index, fields)) = f.formals.get(&slot) {
-            if !parts.is_empty() && !fields.is_empty() {
-                return Ok(UNKNOWN);
-            }
             let mut chain = fields.clone();
             chain.extend_from_slice(parts);
             let span = m.functions[owner].0;
@@ -218,12 +219,57 @@ impl<'g> Evaluation<'g> {
             return Ok(UNKNOWN);
         }
         if let Some((span, value)) = d.constants.get(&slot)
-            && !m.effects.exports.contains(&slot)
+            && (!m.effects.exports.contains(&slot)
+                || f.linked.contains(&slot) && self.record(path, *span, "immutable_data")?)
             && self.record(path, *span, "binding")?
         {
             return self.trace_value(path, value, parts, frame, depth + 1);
         }
         Ok(UNKNOWN)
+    }
+
+    fn boundary_input(
+        &mut self,
+        path: &str,
+        slot: u32,
+        parts: &[Part],
+        depth: u8,
+    ) -> Result<Option<Kind>, String> {
+        let m = &self.sites.modules[path];
+        let d = &m.defs;
+        if !parts.is_empty()
+            && !d.defaults.contains_key(&slot)
+            && let Some(inputs) = d.inputs.get(&slot)
+            && inputs.iter().any(|(_, t)| matches!(t, Term::Incoming(_)))
+        {
+            return self.input_path(path, inputs, parts, depth).map(Some);
+        }
+        if !parts.is_empty() {
+            let prop = if let Some((component, key)) = d.props.get(&slot) {
+                Some((*component, key, parts))
+            } else if let Some(component) = d.prop_objects.get(&slot)
+                && let [Part::Field(key), rest @ ..] = parts
+            {
+                Some((*component, key, rest))
+            } else {
+                None
+            };
+            if let Some((component, key, rest)) = prop
+                && super::props::ordinary(key)
+                && m.forwarded.immutable_callers(component).is_some()
+            {
+                return self
+                    .prop(
+                        path,
+                        component,
+                        key,
+                        Some(super::props::Read::Path(rest)),
+                        depth,
+                    )
+                    .map(Some);
+            }
+        }
+        Ok(None)
     }
 
     fn input_path(
@@ -266,6 +312,20 @@ impl<'g> Evaluation<'g> {
             return Ok(UNKNOWN);
         }
         match term {
+            Term::Global(span, "array")
+                if matches!(step, Part::Each)
+                    && let Some(exits) = self.sites.modules[path].defs.flow.sequences.get(span)
+                    && self.record(path, *span, "global")?
+                    && self.record(path, *span, "collection")? =>
+            {
+                self.same_path(path, exits, tail, frame, depth)
+            }
+            Term::Column(..) => self.column_path(path, term, parts, frame, depth),
+            Term::Iterated(it) => self.item_path(path, it, parts, frame, depth),
+            Term::Method(method) => self.method_path(path, method, parts, frame, depth),
+            Term::Exits(at, exits) if self.record(path, *at, "return")? => {
+                self.same_path(path, exits, parts, frame, depth)
+            }
             Term::Incoming(span) => self.incoming(path, *span, parts, depth),
             Term::Reference(slot) | Term::Local(slot, _) => {
                 self.follow_binding(path, *slot, parts, frame, depth + 1)
@@ -307,6 +367,17 @@ impl<'g> Evaluation<'g> {
                 Ok(first)
             }
             Term::Call(..) => self.result_path(path, term, parts, frame, depth, false),
+            Term::Then(at, t)
+                if let Term::Call(id, _) = t.as_ref()
+                    && let Some((provider, slot)) = self.callee(path, *id, depth)?
+                    && self.sites.modules[provider]
+                        .defs
+                        .asynchronous
+                        .contains(&slot)
+                    && self.record(path, *at, "global")? =>
+            {
+                self.result_path(path, t, parts, frame, depth, true)
+            }
             Term::Await(t) => self.result_path(path, t, parts, frame, depth, true),
             Term::Projection(inner, key) => {
                 let mut chain = vec![Part::Field(key.clone())];
@@ -368,7 +439,7 @@ impl<'g> Evaluation<'g> {
         self.same_path(owner, &summary.exits, parts, &child, depth)
     }
 
-    fn same_path(
+    pub(super) fn same_path(
         &mut self,
         path: &str,
         items: &[Term],

@@ -28,6 +28,7 @@ mod operations;
 mod origins;
 mod parameters;
 mod props;
+mod provenance;
 mod rows;
 mod streams;
 mod transfer;
@@ -173,6 +174,9 @@ impl Bindings {
                     if self.profile.is_some_and(|p| p.standard_collections) =>
                 {
                     self.iteration_callback(sem, call);
+                    if p.policy.immutable_data && p.standard_globals {
+                        self.sequence(sem, call);
+                    }
                     self.then_input(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
@@ -983,9 +987,7 @@ impl Evaluation<'_> {
             Term::Read(..) | Term::Projection(..) => self.read_field(path, term, frame, depth),
             Term::LastIndex(_, slot) => self.project(path, *slot, "lastIndex", frame, depth),
             Term::Index(span, slot, key) => self.lookup(path, *span, *slot, key, frame, depth),
-            Term::Column(span, slot, key, tuple) => Ok(self
-                .row_column(path, *span, *slot, key, *tuple)?
-                .unwrap_or(UNKNOWN)),
+            Term::Column(..) => self.column_path(path, term, &[], frame, depth),
             Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
             Term::Metadata(span, inner, key) => {
                 self.metadata(path, *span, inner, key, frame, depth)
