@@ -16,7 +16,13 @@ pub(super) enum Part {
 
 #[derive(Default)]
 pub(super) struct Origins {
+    pub(super) prop_uses: BTreeMap<u32, (Range, String)>,
+    pub(super) forwarded: BTreeSet<u32>,
+    pub(super) linked: BTreeSet<u32>,
+    pub(super) columns: BTreeMap<Range, Term>,
+    pub(super) sequences: BTreeMap<Range, Vec<Term>>,
     pub(super) receivers: BTreeMap<u32, BTreeSet<Range>>,
+    pub(super) transforms: BTreeMap<Range, Vec<Term>>,
     pub(super) traversals: BTreeSet<Range>,
     pub(super) single_inputs: BTreeSet<u32>,
     pub(super) typed: BTreeMap<u32, (Range, super::Kind)>,

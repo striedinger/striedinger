@@ -148,6 +148,7 @@ impl Sites {
             m.effects.only_functions(spec, provider)
         });
         self.connect_receivers(index, budget, &opaque)?;
+        self.link_literals(index, budget)?;
         let mut invalid = std::collections::BTreeSet::new();
         for (path, m) in &self.modules {
             let exported = m
