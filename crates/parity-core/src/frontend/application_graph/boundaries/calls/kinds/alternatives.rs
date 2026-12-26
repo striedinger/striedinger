@@ -74,6 +74,25 @@ impl Evaluation<'_> {
                     empty: Some("null"),
                 })
             }
+            Term::Method(m)
+                if matches!(m.name.as_str(), "at" | "find" | "findLast")
+                    && let Term::Reference(slot) | Term::Local(slot, _) = &m.receiver
+                    && self.sites.modules[path]
+                        .profile
+                        .is_some_and(|p| p.standard_collections)
+                    && matches!(
+                        self.eval(path, &m.receiver, frame, depth + 1)?,
+                        "array" | "typed_array"
+                    )
+                    && let Some(kind) = self.index_element(path, *slot, frame, depth)?
+                    && !matches!(kind, "null" | "undefined" | "function" | UNKNOWN)
+                    && self.record(path, m.span, "collection")? =>
+            {
+                Ok(Domain {
+                    payload: Some(kind),
+                    empty: Some("undefined"),
+                })
+            }
             Term::Index(span, slot, index)
                 if self.eval(path, index, frame, depth + 1)? == "number"
                     && let Some(kind) = self.index_element(path, *slot, frame, depth)?
@@ -85,21 +104,8 @@ impl Evaluation<'_> {
                     empty: Some("undefined"),
                 })
             }
-            Term::Operator(op @ ("join" | "&&" | "||"), pair) => {
-                let first = self.results(path, &pair.0, frame, depth + 1)?;
-                if !first.known() {
-                    return Ok(first);
-                }
-                if *op == "&&" && first.payload.is_none() {
-                    return Ok(first);
-                }
-                let right = self.results(path, &pair.1, frame, depth + 1)?;
-                if *op == "||" {
-                    return Ok(first
-                        .payload
-                        .map_or(right, |k| Domain::single(k).union(right)));
-                }
-                Ok(first.union(right))
+            Term::Operator(op @ ("join" | "&&" | "||" | "??"), pair) => {
+                self.logical_paths(path, op, pair, frame, depth)
             }
             Term::Exits(span, exits) if self.record(path, *span, "return")? => {
                 self.paths(path, exits, frame, depth)
@@ -121,6 +127,12 @@ impl Evaluation<'_> {
                 Ok(Domain::single(self.eval(path, term, frame, depth + 1)?))
             }
             Term::Reference(slot)
+                if let Some(&(span, domain)) = self.sites.modules[path].defs.nullable.get(slot)
+                    && self.record(path, span, "state")? =>
+            {
+                Ok(domain)
+            }
+            Term::Reference(slot)
                 if let Some((span, inner)) = self.sites.modules[path].defs.constants.get(slot)
                     && self.record(path, *span, "binding")? =>
             {
@@ -128,6 +140,33 @@ impl Evaluation<'_> {
             }
             _ => Ok(Domain::single(self.eval(path, term, frame, depth + 1)?)),
         }
+    }
+
+    fn logical_paths(
+        &mut self,
+        path: &str,
+        op: Kind,
+        pair: &(Term, Term),
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Domain, String> {
+        let first = self.results(path, &pair.0, frame, depth + 1)?;
+        if !first.known() {
+            return Ok(first);
+        }
+        if op == "??" && first.empty.is_none() {
+            return Ok(first);
+        }
+        if op == "&&" && first.payload.is_none() {
+            return Ok(first);
+        }
+        let right = self.results(path, &pair.1, frame, depth + 1)?;
+        if matches!(op, "||" | "??") {
+            return Ok(first
+                .payload
+                .map_or(right, |k| Domain::single(k).union(right)));
+        }
+        Ok(first.union(right))
     }
 
     fn paths(

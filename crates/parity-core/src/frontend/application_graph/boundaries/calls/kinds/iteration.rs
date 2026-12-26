@@ -189,15 +189,19 @@ impl Evaluation<'_> {
         }
         if matches!(it.role, Role::Index | Role::EntryIndex) {
             let receiver = self.eval(path, &it.receiver, frame, depth + 1)?;
-            return Ok(
-                if receiver == "array"
-                    || matches!(it.role, Role::EntryIndex) && receiver == "typed_array"
-                {
-                    "number"
-                } else {
-                    UNKNOWN
-                },
-            );
+            return Ok(if matches!(receiver, "array" | "typed_array") {
+                "number"
+            } else {
+                UNKNOWN
+            });
+        }
+        if let Some(slot) = it.binding
+            && matches!(it.role, Role::Iterator | Role::EntryValue)
+            && let Some(&(origin, kind)) = module.defs.flow.typed.get(&slot)
+            && module.profile.is_some_and(|p| p.standard_globals)
+            && self.record(path, origin, "global")?
+        {
+            return Ok(kind);
         }
         if let Some(kind) = it.literal {
             return Ok(kind);

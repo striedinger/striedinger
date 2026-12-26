@@ -11,6 +11,7 @@ pub(super) enum Part {
     Field(String),
     Index(usize),
     Each,
+    Numeric,
 }
 
 #[derive(Default)]

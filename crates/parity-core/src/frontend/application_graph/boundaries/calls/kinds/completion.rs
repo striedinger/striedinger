@@ -128,6 +128,15 @@ impl Evaluation<'_> {
             Term::WebPromise(span, k) | Term::WebResult(span, k) => {
                 Ok(Domain::single(self.web_result(path, *span, k)?))
             }
+            Term::Global(span, "typed_array" | "array_buffer" | "data_view")
+            | Term::Browser(span, "blob" | "offscreen_canvas")
+                if standard
+                    && m.defs.constructors.contains(span)
+                    && m.profile.is_some_and(|p| p.standard_collections)
+                    && self.record(path, *span, "collection")? =>
+            {
+                Ok(Domain::single(self.eval(path, t, frame, depth + 1)?))
+            }
             Term::FreshRecord(span, _) if standard && self.record(path, *span, "global")? => {
                 Ok(Domain::single("record"))
             }

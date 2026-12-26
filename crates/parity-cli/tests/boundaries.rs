@@ -727,11 +727,21 @@ fn escaped_callbacks_and_recursive_flows_block_approval() {
         const [,f]=useState(false);fifth(f);
         const [,g]=useState(false);return <Wrong send={g}/>;
     }",
-        2,
+        1,
     );
     let hooks = checks(&r, "hook_state");
     assert_eq!(hooks.len(), 7);
-    assert!(hooks.iter().all(|c| c["status"] == "UNSUPPORTED"));
+    for (i, hook) in hooks.iter().enumerate() {
+        if i == 5 {
+            assert_eq!(hook["status"], "VIOLATED");
+            assert_eq!(hook["reason"], "primitive_kind_change");
+            let writes = &hook["state"]["transitions"][0]["dispatch"];
+            assert_eq!(writes[0]["output"], "boolean");
+            assert_eq!(writes[1]["output"], "number");
+        } else {
+            assert_eq!(hook["status"], "UNSUPPORTED");
+        }
+    }
 }
 
 #[test]
@@ -3940,7 +3950,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v34");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v36");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -6510,4 +6520,235 @@ fn call_graph_rejects_arrays_exposed_through_callback_arguments() {
     let r = run(dir.path(), DATA_FLAGS, 2);
     assert_eq!(checks(&r, "binding_state").len(), 5);
     expect_record_checks(&r, "binding_state", &[4]);
+}
+
+#[test]
+fn reachable_writes_join_every_terminal_even_across_callback_aliases() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function relay(fn, n){const forward=fn;const emit=forward; emit(Math.max(n,1))}
+        function mixed(fn){const send=fn;send(Math.floor(1));fn(String(1))}
+        function escape(fn){const emit=fn;emit(Math.floor(2));register(emit)}
+        function partial(fn,x){fn(Math.floor(2));fn(x)}
+        function raw(fn){fn(()=>3)}
+        function a(value){let x=0;x=value}
+        function b(value){let x=0;x=value}
+        function c(value){let x=0;x=value}
+        function d(value){let x=0;x=value}
+        function e(value){let x=0;x=value}
+        relay(a,2);relay(a,3);mixed(b);escape(c);partial(d,external());raw(e)
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+    let checked = checks(&r, "binding_state")[0];
+    assert!(
+        checked["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["rule"] == "callback")
+    );
+    expect_record_checks(
+        &run(dir.path(), &["--application"], 2),
+        "binding_state",
+        &[],
+    );
+}
+
+#[test]
+fn reachable_writes_project_only_complete_immutable_callback_inputs() {
+    let dir = tree(&[
+        (
+            "app/producer.ts",
+            r"
+        export function send(cb){cb({v:Math.abs(2)});cb({v:Math.min(1,2)})}
+        export function missing(cb){cb({v:1});cb({})}
+        export function mixed(cb){cb({v:1});cb({v:'bad'})}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {send,missing,mixed} from './producer'
+        function ok(row){let a=0;a=row.v}
+        function no(row){let b=0;b=row.v}
+        function conflict(row){let c=0;c=row.v}
+        function changed(row){row.v=external();let d=0;d=row.v}
+        function open(row){let e=0;e=row.v}
+        send(ok);missing(no);mixed(conflict);send(changed);send(open);expose(open)
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+    expect_record_checks(
+        &run(
+            dir.path(),
+            &[
+                "--application",
+                "--standard-globals",
+                "--standard-collections",
+            ],
+            2,
+        ),
+        "binding_state",
+        &[],
+    );
+}
+
+#[test]
+fn reachable_writes_require_a_pinned_effect_event_and_all_references() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        import {useEffectEvent as forward} from 'react'
+        function Control({send}){const notify=forward(send);notify(Math.abs(1));return null}
+        function Shadow({send},forward){const notify=forward(send);notify(1);return null}
+        function Leak({send}){const notify=forward(send);notify(2);unknown(notify);return null}
+        function onA(v){let a=0;a=v}
+        function onB(v){let b=0;b=v}
+        function onC(v){let c=0;c=v}
+        export const app=<><Control send={onA}/><Shadow send={onB}/><Leak send={onC}/></>
+    ",
+        ),
+    ]);
+    let flags = [
+        "--application",
+        "--react-events",
+        "--standard-globals",
+        "--standard-collections",
+        "--closed-jsx",
+        "--closed-collections",
+        "--immutable-data",
+    ];
+    let r = run(dir.path(), &flags, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 3);
+    expect_record_checks(&r, "binding_state", &[0]);
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
+}
+
+#[test]
+fn reachable_writes_preserve_nullish_alternatives_across_bindings() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function read(flag, unknown){
+            let x=null;if(flag)x='ok';
+            let a='';a=x??'';
+            let b='';b=x;
+            let c=0;c=x.length;
+            let d='';d=x?.trim();
+            let e='';e=x||'fallback';
+            let bad=null;if(flag)bad='ok';else bad=unknown;
+            let f='';f=bad??'';
+            let g='';g=bad.trim();
+            let h='';const table={en:'USD'};h=table[unknown]??'USD';
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 10);
+    expect_record_checks(&r, "binding_state", &[0, 1, 3, 5]);
+}
+
+#[test]
+fn reachable_writes_preserve_the_missing_element_and_the_numeric_family() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function make(){const bytes=new Uint8Array(3);bytes[1]=1;return bytes}
+        function other(){const bytes=new BigInt64Array(3);return bytes}
+        function mixed(flag){if(flag)return make();return other()}
+        function read(i){
+            const data=make();const wide=other();const list=mixed(i);
+            let a=0;a=data[+i]??0;
+            let b=0;b=data[+i];
+            let c=0;c=wide[+i]??0;
+            let d=0;d=list[+i]??0;
+            let e=0;e=data[i]??0;
+            const rows=[1,2];
+            const value=rows.find(row=>row>i);
+            let f=0;f=value??0;
+            let g=0;g=value;
+            const words=[1,'bad'];
+            let h=0;h=words.at(0)??0;
+            let j=0;j=make().subarray(1).length;
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 9);
+    expect_record_checks(&r, "binding_state", &[0, 5, 8]);
+}
+
+#[test]
+fn reachable_writes_exclude_escaped_and_thenable_buffers() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        async function copy(input){const out=new Uint8Array(4);out.set(input);return out}
+        async function direct(){return new Uint8Array(1)}
+        async function bad(){const out=new Uint8Array(4);out.then=resolve=>resolve('bad');return out}
+        async function leak(){const out=new Uint8Array(4);expose(out);return out}
+        async function run(input){
+            let a=new Uint8Array();a=await copy(input);
+            let b=new Uint8Array();b=await direct();
+            let c=new Uint8Array();c=await bad();
+            let d=new Uint8Array();d=await leak();
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn reachable_writes_require_closed_browser_streams() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        async function count(transform){
+            const stream=new Blob().stream().pipeThrough(transform);
+            const chunks=[];let n=0;for await(const chunk of stream){n+=chunk.byteLength;chunks.push(chunk)}
+            let offset=0;for(const chunk of chunks) offset+=chunk.byteLength;
+        }
+        count(new CompressionStream('gzip'));count(new DecompressionStream('gzip'))
+        async function mixed(transform){
+            let x=0;for await(const b of new Blob().stream().pipeThrough(transform))x+=b.byteLength;
+        }
+        mixed(new CompressionStream('gzip'));mixed(new TextDecoderStream())
+        export async function open(transform){
+            let x=0;for await(const b of new Blob().stream().pipeThrough(transform))x+=b.byteLength;
+        }
+        async function fake(Blob){
+            let x=0;for await(const b of new Blob().stream())x+=b.byteLength;
+        }
+        async function escaped(){
+            const s=new Blob().stream();leak(s);let x=0;for await(const b of s)x+=b.byteLength;
+        }
+        async function text(){
+            let x='';for await(const t of new Blob().stream().pipeThrough(new TextDecoderStream()))x=t;
+        }
+    ",
+    )]);
+    let flags = [
+        "--application",
+        "--standard-globals",
+        "--standard-collections",
+        "--browser-globals",
+        "--closed-jsx",
+        "--closed-collections",
+        "--immutable-data",
+    ];
+    let r = run(dir.path(), &flags, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1, 6]);
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
 }

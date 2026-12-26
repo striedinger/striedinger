@@ -349,6 +349,22 @@ impl Bindings {
         self.effects.exports.extend(self.exports.values().copied());
     }
 
+    fn index_call<'a>(
+        &mut self,
+        sem: &Semantic<'a>,
+        c: &'a oxc_ast::ast::CallExpression<'a>,
+        site: Call,
+    ) {
+        if self.profile.is_some() {
+            self.effects.call(sem, c, &site);
+            self.host_inputs(sem, c, &site);
+            if site.jsx && matches!(site.target, Target::Slot(_)) && site.plain_config() {
+                self.prop_values(sem, c);
+            }
+        }
+        self.calls.push(site);
+    }
+
     fn scan(&mut self, sem: &Semantic<'_>, record: &ModuleRecord<'_>) {
         let scope = sem.scoping();
         self.exported_bindings(sem, record);
@@ -398,6 +414,9 @@ impl Bindings {
                     let Some(slot) = stable(scope, id) else {
                         continue;
                     };
+                    if self.profile.is_some() && !self.effects.dynamic {
+                        self.effects.alias(sem, d, id);
+                    }
                     match d.init.as_ref().map(Expression::without_parentheses) {
                         Some(Expression::StaticMemberExpression(m))
                             if !m.optional && m.property.name.len() <= 256 =>
@@ -437,15 +456,7 @@ impl Bindings {
                 AstKind::CallExpression(c)
                     if let Some(site) = Call::lower(sem, c, self.profile.is_some()) =>
                 {
-                    if self.profile.is_some() {
-                        self.effects.call(sem, c, &site);
-                        self.host_inputs(sem, c, &site);
-                        if site.jsx && matches!(site.target, Target::Slot(_)) && site.plain_config()
-                        {
-                            self.prop_values(sem, c);
-                        }
-                    }
-                    self.calls.push(site);
+                    self.index_call(sem, c, site);
                 }
                 _ => (),
             }

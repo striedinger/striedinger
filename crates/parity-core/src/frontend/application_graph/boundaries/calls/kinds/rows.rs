@@ -361,6 +361,16 @@ impl Evaluation<'_> {
         }
         let element =
             self.follow_binding(path, slot, &[super::origins::Part::Each], frame, depth + 1)?;
+        if element == super::UNKNOWN && m.profile.is_some_and(|p| p.policy.immutable_data) {
+            let k = self.follow_binding(
+                path,
+                slot,
+                &[super::origins::Part::Numeric],
+                frame,
+                depth + 1,
+            )?;
+            return Ok((k != super::UNKNOWN).then_some(k));
+        }
         Ok((element != super::UNKNOWN).then_some(element))
     }
 }
