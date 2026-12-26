@@ -59,6 +59,40 @@ impl Effects {
         Some(())
     }
 
+    pub(in super::super) fn alias(
+        &mut self,
+        sem: &Semantic<'_>,
+        d: &oxc_ast::ast::VariableDeclarator<'_>,
+        id: &BindingIdentifier<'_>,
+    ) -> Option<()> {
+        let init = d.init.as_ref()?.without_parentheses();
+        let value = if let Expression::CallExpression(c) = init
+            && self.react_events
+            && !c.optional
+            && let Expression::Identifier(hook) = c.callee.without_parentheses()
+            && crate::frontend::emitted_jsx::named_import(sem, hook)
+                == Some(("react", "useEffectEvent"))
+            && let [a] = c.arguments.as_slice()
+        {
+            a.as_expression()?.without_parentheses()
+        } else {
+            init
+        };
+        let original = super::read(sem.scoping(), value)?;
+        let (decl, input) = self
+            .formals
+            .get(&original)
+            .or_else(|| self.aliases.get(&original))?
+            .clone();
+        let refs = super::references(sem, id)?;
+        self.aliases.insert(id.span.start, (decl, input.clone()));
+        self.uses.insert(
+            bytes(value.span()),
+            Use::Project(bytes(d.span), decl, input, refs),
+        );
+        Some(())
+    }
+
     pub(in super::super) fn sent(&self, span: Range) -> bool {
         matches!(self.uses.get(&span), Some(Use::Send(..)))
     }
@@ -101,7 +135,7 @@ impl Effects {
         ) {
             return;
         }
-        self.uses.insert(pos, Use::Send(slot, input, span));
+        self.uses.entry(pos).or_insert(Use::Send(slot, input, span));
     }
 }
 

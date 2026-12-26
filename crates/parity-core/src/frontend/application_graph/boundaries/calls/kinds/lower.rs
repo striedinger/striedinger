@@ -29,6 +29,8 @@ pub(super) enum Term {
     Initializer(u32),
     Action(u32),
     Incoming(Range),
+    StreamItem(Range, Box<Self>),
+    Transform(Range, Kind),
     Iterated(Box<super::iteration::Iteration>),
     Metadata(Range, Box<Self>, Kind),
     Call(u32, Vec<Self>),

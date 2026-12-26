@@ -29,6 +29,7 @@ mod origins;
 mod parameters;
 mod props;
 mod rows;
+mod streams;
 mod transfer;
 use lower::Term;
 
@@ -43,6 +44,7 @@ pub(super) struct Definitions {
     flow: origins::Origins,
     callbacks: callbacks::Callbacks,
     methods: methods::Methods,
+    constructors: std::collections::BTreeSet<Range>,
     builders: BTreeMap<u32, builders::Builder>,
     rows: rows::Rows,
     patterns: intrinsics::Patterns,
@@ -61,6 +63,7 @@ pub(super) struct Definitions {
     borrowed: BTreeMap<u32, std::collections::BTreeSet<String>>,
     constants: BTreeMap<u32, (Range, Term)>,
     functions: BTreeMap<u32, Summary>,
+    nullable: BTreeMap<u32, (Range, Domain)>,
     established: BTreeMap<u32, (Range, Kind)>,
     pub(super) prop_objects: BTreeMap<u32, u32>,
     prop_defaults: BTreeMap<u32, (u32, String, Range, Term)>,
@@ -83,6 +86,25 @@ pub(in crate::frontend::application_graph::boundaries) struct Source {
     rule: Kind,
     #[serde(skip_serializing_if = "Option::is_none")]
     domain: Option<(String, Kind)>,
+}
+
+impl Definitions {
+    fn publish(&mut self, slot: u32, span: Range, kind: Kind, empty: Option<Kind>) {
+        if empty.is_some() {
+            self.nullable.insert(
+                slot,
+                (
+                    span,
+                    Domain {
+                        payload: Some(kind),
+                        empty,
+                    },
+                ),
+            );
+        } else {
+            self.established.insert(slot, (span, kind));
+        }
+    }
 }
 
 impl Bindings {
@@ -134,10 +156,19 @@ impl Bindings {
                     }
                 }
                 AstKind::NewExpression(n) => {
+                    self.defs.constructors.insert(bytes(n.span));
                     self.promise_executor(sem, n);
                     self.observer_input(sem, n);
                 }
                 AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
+                AstKind::ForOfStatement(f)
+                    if p.browser_globals
+                        && p.standard_globals
+                        && p.standard_collections
+                        && p.policy.immutable_data =>
+                {
+                    self.defs.async_iteration(sem, f);
+                }
                 AstKind::CallExpression(call)
                     if self.profile.is_some_and(|p| p.standard_collections) =>
                 {
@@ -242,12 +273,12 @@ impl Bindings {
         for check in &self.extra {
             if check.status == "MODEL_CHECKED"
                 && let Some(state) = &check.state
-                && state.initial_empty.is_none()
                 && state.invariant != "function"
                 && let Some(slot) = state.symbol
                 && let Some(span) = check.span
             {
-                self.defs.established.insert(slot, (span, state.invariant));
+                self.defs
+                    .publish(slot, span, state.invariant, state.initial_empty);
             }
         }
         for (&slot, &span) in &self.effects.callbacks {
@@ -587,28 +618,44 @@ impl Evaluation<'_> {
         }
     }
 
-    fn incoming(&mut self, path: &str, span: Range) -> Result<Kind, String> {
+    fn incoming(
+        &mut self,
+        path: &str,
+        span: Range,
+        parts: &[origins::Part],
+        depth: u8,
+    ) -> Result<Kind, String> {
         let writes = self
             .sites
             .dispatch(path, span, None, self.index, self.budget, self.trace)?;
-        let Some(first) = writes.first() else {
-            return Ok(UNKNOWN);
-        };
-        if first.output == UNKNOWN
-            || writes
-                .iter()
-                .any(|w| w.output != first.output || w.via.is_empty())
-        {
-            return Ok(UNKNOWN);
-        }
+        let mut result = None;
         for write in &writes {
-            for (provider, reference, rule) in write.origins() {
-                if !self.record(provider, reference, rule)? {
+            let Some((provider, reference, _)) = write.origins().last() else {
+                return Ok(UNKNOWN);
+            };
+            for (module, site, rule) in write.origins() {
+                if !self.record(module, site, rule)? {
                     return Ok(UNKNOWN);
                 }
             }
+            let mut kind = if parts.is_empty() {
+                write.output
+            } else {
+                UNKNOWN
+            };
+            if kind == UNKNOWN
+                && write.terminal
+                && let Some(actual) = self.sites.modules[provider].effects.actuals.get(&reference)
+            {
+                kind =
+                    self.trace_value(provider, &actual.term, parts, &Frame::default(), depth + 1)?;
+            }
+            if kind == UNKNOWN || result.is_some_and(|k| k != kind) {
+                return Ok(UNKNOWN);
+            }
+            result = Some(kind);
         }
-        Ok(first.output)
+        Ok(result.unwrap_or(UNKNOWN))
     }
 
     fn fulfilled(kind: Kind) -> Kind {
@@ -792,7 +839,7 @@ impl Evaluation<'_> {
         if op == "??" && !matches!(left, UNKNOWN | "null" | "undefined") {
             return Ok(left);
         }
-        if op == "??" && left == UNKNOWN {
+        if matches!(op, "??" | "||") && left == UNKNOWN {
             let start = self.trace.len();
             let possible = self.results(path, &pair.0, frame, depth + 1)?;
             if possible.payload.is_some() && possible.empty.is_some() {
@@ -845,7 +892,7 @@ impl Evaluation<'_> {
         {
             Ok("string")
         } else {
-            self.reference(path, slot, frame, depth)
+            self.restricted(path, slot, span, "both", frame, depth)
         }
     }
 
@@ -907,6 +954,8 @@ impl Evaluation<'_> {
         match term {
             Term::Value(k) | Term::Local(_, k) => Ok(k),
             Term::Text(_) => Ok("string"),
+            Term::Transform(..) => Ok(UNKNOWN),
+            Term::StreamItem(span, src) => self.stream_item(path, *span, src),
             Term::Host(span) => self.host_read(path, *span),
             Term::FreshArray(..) => Ok("array"),
             Term::FreshRecord(..) | Term::Factory(_) => Ok("record"),
@@ -921,7 +970,7 @@ impl Evaluation<'_> {
             {
                 self.eval(path, value, frame, depth + 1)
             }
-            Term::Incoming(span) => self.incoming(path, *span),
+            Term::Incoming(span) => self.incoming(path, *span, &[], depth),
             Term::Exits(span, exits) if self.record(path, *span, "return")? => {
                 self.join(path, exits, frame, depth)
             }
@@ -1074,7 +1123,8 @@ impl Sites {
                 for (i, check) in m.extra.iter().enumerate() {
                     let Some(state) = &check.state else { continue };
                     let Some(slot) = state.symbol else { continue };
-                    if check.status != "UNSUPPORTED" || state.initial_empty.is_some() {
+                    if check.status != "UNSUPPORTED" || check.reason == "unsupported_state_protocol"
+                    {
                         continue;
                     }
                     let Some(span) = check.span else { continue };
@@ -1082,19 +1132,26 @@ impl Sites {
                     self.resolve_state(path, &mut resolved, index, budget)?;
                     if resolved.status == "MODEL_CHECKED"
                         && let Some(s) = &resolved.state
-                        && s.initial_empty.is_none()
                         && s.invariant != "function"
                     {
-                        next.push((path.clone(), i, slot, span, s.invariant, resolved));
+                        next.push((
+                            path.clone(),
+                            i,
+                            slot,
+                            span,
+                            s.invariant,
+                            s.initial_empty,
+                            resolved,
+                        ));
                     }
                 }
             }
             if next.is_empty() {
                 break;
             }
-            for (path, i, slot, span, kind, check) in next {
+            for (path, i, slot, span, kind, empty, check) in next {
                 let m = self.modules.get_mut(&path).ok_or("state module missing")?;
-                m.defs.established.insert(slot, (span, kind));
+                m.defs.publish(slot, span, kind, empty);
                 m.extra[i] = check;
             }
         }
@@ -1112,7 +1169,10 @@ impl Sites {
                     continue;
                 };
                 let Some(slot) = state.symbol else { continue };
-                if state.initial_empty.is_some() || m.defs.established.contains_key(&slot) {
+                if state.initial_empty.is_some()
+                    || m.defs.nullable.contains_key(&slot)
+                    || m.defs.established.contains_key(&slot)
+                {
                     continue;
                 }
                 let proposal = state.proposal(|query, trace| {
