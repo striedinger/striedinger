@@ -19,6 +19,7 @@ pub(super) struct Passed {
 
 #[derive(Default)]
 pub(super) struct Callbacks {
+    factories: BTreeMap<(Range, usize), super::Query>,
     pub(super) inline: BTreeMap<Range, Passed>,
     pub(super) methods: BTreeMap<u32, Passed>,
     pub(super) exits: BTreeMap<(Range, usize), super::Query>,
@@ -147,6 +148,12 @@ impl Bindings {
         for (position, a) in c.arguments.iter().enumerate() {
             let f = a.as_expression()?.without_parentheses();
             if super::super::dispatch::callback::callback_params(sem, f).is_some() {
+                if let Some(query) = super::Query::callback(sem, f, true) {
+                    self.defs
+                        .callbacks
+                        .factories
+                        .insert((bytes(c.span), position), query);
+                }
                 self.defs.callbacks.inline.insert(
                     bytes(f.span()),
                     Passed {
@@ -337,5 +344,80 @@ impl Bindings {
             }
         }
         Some(())
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn factory_output(
+        &mut self,
+        path: &str,
+        slot: u32,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let module = &self.sites.modules[path];
+        let Some((owner, index, parts)) = module.defs.flow.formals.get(&slot) else {
+            return Ok(UNKNOWN);
+        };
+        if !parts.is_empty()
+            || !module.profile.is_some_and(|p| p.policy.immutable_data)
+            || depth >= 24
+            || self.remaining == 0
+        {
+            return Ok(UNKNOWN);
+        }
+        self.remaining -= 1;
+        let span = module.functions[owner].0;
+        if module
+            .effects
+            .arguments
+            .range(span[0]..span[1])
+            .next()
+            .is_some()
+        {
+            return Ok(UNKNOWN);
+        }
+        let mut result = None;
+        let modules = &self.sites.modules;
+        let mut merge = |caller: &str, at: Range, rule| -> Result<bool, String> {
+            let Some(query) = self.sites.modules[caller]
+                .defs
+                .callbacks
+                .factories
+                .get(&(at, *index))
+            else {
+                return Ok(false);
+            };
+            if !self.record(caller, at, rule)? {
+                return Ok(false);
+            }
+            let kind = self.eval(caller, &query.term, &Frame::default(), depth + 1)?;
+            if kind == UNKNOWN || result.is_some_and(|k| k != kind) {
+                return Ok(false);
+            }
+            result = Some(kind);
+            Ok(true)
+        };
+        if let Some(sources) = module.defs.application.incoming.get(owner) {
+            for (caller, binding) in sources {
+                for (at, _) in &modules[caller].defs.application.uses[binding] {
+                    if !merge(caller, *at, "application_argument")? {
+                        return Ok(UNKNOWN);
+                    }
+                }
+            }
+            if !self.record(path, span, "application_argument")? {
+                return Ok(UNKNOWN);
+            }
+        } else if let Some(calls) = module.defs.flow.callers.get(owner) {
+            for (at, _) in calls {
+                if !merge(path, *at, "argument")? {
+                    return Ok(UNKNOWN);
+                }
+            }
+            if !self.record(path, span, "argument")? {
+                return Ok(UNKNOWN);
+            }
+        }
+        Ok(result.unwrap_or(UNKNOWN))
     }
 }

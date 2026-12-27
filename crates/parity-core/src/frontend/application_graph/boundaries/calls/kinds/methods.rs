@@ -314,3 +314,50 @@ impl<'g> Evaluation<'g> {
         Ok(result.unwrap_or(UNKNOWN))
     }
 }
+
+impl Methods {
+    pub(super) fn owns(&self, object: Range, key: &str) -> bool {
+        self.functions
+            .get(&object)
+            .is_some_and(|methods| methods.contains_key(key))
+    }
+}
+
+impl Bindings {
+    pub(super) fn factory_parameters(&mut self) {
+        let defs = &mut self.defs;
+        for (&slot, summary) in &defs.functions {
+            let [Term::Factory(object)] = summary.exits.as_slice() else {
+                continue;
+            };
+            if summary.asynchronous
+                || !self.effects.exports.contains(&slot)
+                || defs
+                    .methods
+                    .receiver_sensitive
+                    .range(object[0]..object[1])
+                    .next()
+                    .is_some()
+                || self
+                    .effects
+                    .arguments
+                    .range(object[0]..object[1])
+                    .next()
+                    .is_some()
+            {
+                continue;
+            }
+            if let Some(methods) = defs.methods.functions.get(object) {
+                for (key, method) in methods {
+                    for (index, id) in method.params.iter().enumerate() {
+                        if let Some(id) = id {
+                            defs.consumers
+                                .params
+                                .insert(*id, (slot, *object, key.clone(), index));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

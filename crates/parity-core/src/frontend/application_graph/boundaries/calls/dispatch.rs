@@ -18,6 +18,7 @@ pub(super) mod mapped;
 mod namespace;
 mod projection;
 mod residual;
+pub(super) use residual::explicit;
 mod search;
 
 type Range = [u32; 2];
@@ -308,7 +309,7 @@ impl Effects {
                         self.spread_handler(sem, tag, obj);
                     }
                     Target::Slot(slot) => {
-                        if let Some(props) = residual::explicit(obj) {
+                        if let Some(props) = residual::explicit(obj, false) {
                             self.send_props(sem, *slot, site.span, props);
                         }
                     }

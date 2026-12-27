@@ -29,6 +29,7 @@ pub(super) enum Term {
     Tagged(Box<super::variants::Tag>),
     Selected(Box<super::variants::Tag>, String),
     Optional(Range, Box<Self>, String),
+    OptionalJoin(Range, Box<Self>),
     LastIndex(Range, u32),
     Index(Range, u32, Box<Self>),
     Column(Range, Option<u32>, String, bool),
@@ -47,6 +48,7 @@ pub(super) enum Term {
     Await(Box<Self>),
     Then(Range, Box<Self>),
     WebResult(Range, Kind),
+    BrowserMaybe(Range, Range, Kind),
     WebPromise(Range, Kind),
     Restricted(Range, u32, Kind),
     Present(Range, u32),
@@ -674,6 +676,22 @@ impl Term {
         mut sub: impl FnMut(&Expression<'a>) -> Self,
     ) -> Self {
         match e.without_parentheses() {
+            Expression::ChainExpression(c)
+                if let oxc_ast::ast::ChainElement::CallExpression(call) = &c.expression
+                    && !call.optional
+                    && let Expression::StaticMemberExpression(m) = &call.callee
+                    && m.optional
+                    && m.property.name == "join" =>
+            {
+                Self::OptionalJoin(bytes(call.span), Box::new(sub(&m.object)))
+            }
+            Expression::ChainExpression(c)
+                if let oxc_ast::ast::ChainElement::ComputedMemberExpression(m) = &c.expression
+                    && m.optional
+                    && let Some(key) = super::heap::key(&m.expression) =>
+            {
+                Self::Optional(bytes(m.span), Box::new(sub(&m.object)), key)
+            }
             Expression::ChainExpression(c)
                 if let oxc_ast::ast::ChainElement::StaticMemberExpression(m) = &c.expression
                     && m.optional

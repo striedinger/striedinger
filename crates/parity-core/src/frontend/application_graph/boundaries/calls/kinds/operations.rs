@@ -141,6 +141,9 @@ pub(super) fn web_result(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<K
     if call.optional {
         return None;
     }
+    if unbound(sem, &call.callee) == Some("fetch") {
+        return Some("fetch_response");
+    }
     if unbound(sem, &call.callee) == Some("createImageBitmap") {
         return Some("image_bitmap");
     }
@@ -174,6 +177,9 @@ pub(super) fn web_result(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<K
 pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
     let key = match c.callee.without_parentheses() {
         Expression::StaticMemberExpression(m) if !m.optional => {
+            if let Some(term) = super::web::nullable(sem, c, m) {
+                return Some(term);
+            }
             if let Expression::NewExpression(n) = m.object.without_parentheses() {
                 let ty = match (unbound(sem, &n.callee)?, m.property.name.as_str()) {
                     ("TextEncoder", "encode") => "typed_array",

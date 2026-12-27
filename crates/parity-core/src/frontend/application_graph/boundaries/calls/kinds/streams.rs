@@ -41,6 +41,18 @@ fn blob_source(sem: &Semantic<'_>, source: &Expression<'_>) -> Option<()> {
 }
 
 fn item(sem: &Semantic<'_>, source: &Expression<'_>) -> Option<Term> {
+    if let Expression::StaticMemberExpression(m) = source.without_parentheses()
+        && !m.optional
+        && m.property.name == "body"
+    {
+        return Some(Term::StreamItem(
+            bytes(m.span),
+            Box::new(Term::Read(
+                super::read(sem.scoping(), &m.object)?,
+                "body".to_owned(),
+            )),
+        ));
+    }
     let source = if let Some(AstKind::VariableDeclarator(d)) = sole_use(sem, source) {
         if !matches!(d.id, BindingPattern::BindingIdentifier(_))
             || !matches!(sem.nodes().parent_kind(d.node_id.get()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)
@@ -116,6 +128,8 @@ impl Evaluation<'_> {
         path: &str,
         span: Range,
         transform: &Term,
+        frame: &super::Frame<'_>,
+        depth: u8,
     ) -> Result<Kind, String> {
         if !self.record(path, span, "browser")? || !self.record(path, span, "collection")? {
             return Ok(UNKNOWN);
@@ -126,6 +140,19 @@ impl Evaluation<'_> {
             return Ok(kind);
         }
         let m = &self.sites.modules[path];
+        if let Term::Read(slot, key) = transform
+            && key == "body"
+        {
+            return Ok(
+                if self.receiver_kind(path, &Term::Reference(*slot), frame, depth)?
+                    == "fetch_response"
+                {
+                    "typed_array"
+                } else {
+                    UNKNOWN
+                },
+            );
+        }
         let Term::Reference(slot) = transform else {
             return Ok(UNKNOWN);
         };

@@ -8,6 +8,8 @@ use oxc_ast::ast::{CallExpression, NewExpression};
 
 #[derive(Default)]
 pub(super) struct Hosts {
+    unpacked: BTreeMap<u32, u32>,
+    files: BTreeMap<Range, Range>,
     reads: BTreeMap<Range, (Range, Kind)>,
     observers: BTreeMap<u32, Range>,
 }
@@ -89,31 +91,20 @@ impl Bindings {
             .iter()
             .any(|p| matches!(p, oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_)))
         {
-            let mut reference = None;
-            for item in &obj.properties {
-                match item {
-                    oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => {
-                        match crate::frontend::emitted_jsx::name(&p.key)? {
-                            "is" => return None,
-                            "ref" => {
-                                let Expression::Identifier(id) = &p.value else {
-                                    return None;
-                                };
-                                if reference.replace(bytes(id.span)).is_some() {
-                                    return None;
-                                }
-                            }
-                            _ => (),
-                        }
+            if let Some(props) = super::super::dispatch::explicit(obj, true)
+                && !props.contains_key("is")
+            {
+                for (key, value) in props {
+                    if key.starts_with("on") {
+                        self.event_reads(sem, tag, key, value);
                     }
-                    oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => (),
-                    oxc_ast::ast::ObjectPropertyKind::MethodProperty(_) => return None,
                 }
             }
+            let reference = spread_ref(obj)?;
             self.defs
                 .hosts
                 .reads
-                .insert(reference?, (site.span, "dom_element"));
+                .insert(reference, (site.span, "dom_element"));
             return Some(());
         }
         let props = fields(obj)?;
@@ -164,7 +155,15 @@ impl Bindings {
         stable(sem.scoping(), id)?;
         let nodes = sem.nodes();
         let mut reads = vec![];
-        for reference in sem.scoping().get_resolved_references(id.symbol_id.get()?) {
+        let mut files = vec![];
+        for (index, reference) in sem
+            .scoping()
+            .get_resolved_references(id.symbol_id.get()?)
+            .enumerate()
+        {
+            if index >= 16 {
+                return None;
+            }
             let synchronous = nodes
                 .ancestor_kinds(reference.node_id())
                 .take(32)
@@ -190,6 +189,17 @@ impl Bindings {
             if m.optional || reads.len() >= 16 {
                 return None;
             }
+            if tag == "input" && matches!(key, "onChange" | "onInput") {
+                if m.property.name == "files" {
+                    files.push((file_copy(sem, m)?, bytes(span)));
+                    continue;
+                }
+                if m.property.name == "value"
+                    && matches!(nodes.parent_kind(m.node_id.get()),AstKind::AssignmentExpression(a) if a.left.span()==m.span && a.operator.as_str()=="=" && matches!(a.right.without_parentheses(),Expression::StringLiteral(s) if s.value.is_empty()))
+                {
+                    continue;
+                }
+            }
             let kind = field(tag, key, m.property.name.as_str())?;
             if !matches!(
                 nodes.parent_kind(m.node_id.get()),
@@ -203,6 +213,7 @@ impl Bindings {
             }
             reads.push((bytes(m.span), (bytes(span), kind)));
         }
+        self.defs.hosts.files.extend(files);
         self.defs.hosts.reads.extend(reads);
         Some(())
     }
@@ -312,5 +323,182 @@ impl Evaluation<'_> {
                 UNKNOWN
             },
         )
+    }
+}
+
+fn file_copy(
+    sem: &Semantic<'_>,
+    files: &oxc_ast::ast::StaticMemberExpression<'_>,
+) -> Option<Range> {
+    let nodes = sem.nodes();
+    let AstKind::LogicalExpression(l) = nodes.parent_kind(files.node_id.get()) else {
+        return None;
+    };
+    if l.left.span() != files.span
+        || l.operator.as_str() != "??"
+        || !matches!(l.right.without_parentheses(),Expression::ArrayExpression(a) if a.elements.is_empty())
+    {
+        return None;
+    }
+    let AstKind::CallExpression(c) = nodes.parent_kind(l.node_id.get()) else {
+        return None;
+    };
+    let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+        return None;
+    };
+    (!m.optional
+        && !c.optional
+        && m.property.name == "from"
+        && super::operations::unbound(sem, &m.object) == Some("Array")
+        && matches!(c.arguments.as_slice(),[a] if a.span()==l.span))
+    .then_some(bytes(c.span))
+}
+
+impl Evaluation<'_> {
+    pub(super) fn file_copy(&mut self, path: &str, span: Range) -> Result<bool, String> {
+        let module = &self.sites.modules[path];
+        let Some(&origin) = module.defs.hosts.files.get(&span) else {
+            return Ok(false);
+        };
+        Ok(module.profile.is_some_and(|p| {
+            p.standard_globals && p.standard_collections && p.policy.immutable_data
+        }) && self.record(path, origin, "handler")?
+            && self.record(path, span, "browser")?
+            && self.record(path, span, "global")?
+            && self.record(path, span, "collection")?)
+    }
+    pub(super) fn file_receiver(
+        &mut self,
+        path: &str,
+        term: &super::Term,
+        frame: &super::Frame<'_>,
+        depth: u8,
+    ) -> Result<bool, String> {
+        Ok(self.sites.modules[path]
+            .profile
+            .is_some_and(|p| p.react_events && p.browser_globals && p.policy.immutable_data)
+            && self.results(path, term, frame, depth + 1)?.payload == Some("file"))
+    }
+}
+
+fn spread_ref(obj: &oxc_ast::ast::ObjectExpression<'_>) -> Option<Range> {
+    let mut reference = None;
+    for item in &obj.properties {
+        match item {
+            oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => {
+                match crate::frontend::emitted_jsx::name(&p.key)? {
+                    "is" => return None,
+                    "ref" => {
+                        let Expression::Identifier(id) = &p.value else {
+                            return None;
+                        };
+                        if reference.replace(bytes(id.span)).is_some() {
+                            return None;
+                        }
+                    }
+                    _ => (),
+                }
+            }
+            oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => (),
+            oxc_ast::ast::ObjectPropertyKind::MethodProperty(_) => return None,
+        }
+    }
+    reference
+}
+
+impl Hosts {
+    pub(super) fn unpack(
+        &mut self,
+        sem: &Semantic<'_>,
+        d: &oxc_ast::ast::VariableDeclarator<'_>,
+    ) -> Option<()> {
+        let BindingPattern::ArrayPattern(pattern) = &d.id else {
+            return None;
+        };
+        let [Some(BindingPattern::BindingIdentifier(id))] = pattern.elements.as_slice() else {
+            return None;
+        };
+        let Expression::Identifier(source) = d.init.as_ref()?.without_parentheses() else {
+            return None;
+        };
+        let scope = sem.scoping();
+        let symbol = scope
+            .get_reference(source.reference_id.get()?)
+            .symbol_id()?;
+        let AstKind::FormalParameter(param) = sem.symbol_declaration(symbol).kind() else {
+            return None;
+        };
+        let BindingPattern::BindingIdentifier(arg) = &param.pattern else {
+            return None;
+        };
+        if pattern.rest.is_some()
+            || param.initializer.is_some()
+            || scope.get_resolved_references(symbol).take(2).count() != 1
+        {
+            return None;
+        }
+        let nodes = sem.nodes();
+        for (i, r) in scope
+            .get_resolved_references(id.symbol_id.get()?)
+            .enumerate()
+        {
+            if i >= 32 {
+                return None;
+            }
+            match nodes.parent_kind(r.node_id()) {
+                AstKind::IfStatement(s) if s.test.span() == nodes.kind(r.node_id()).span() => (),
+                AstKind::UnaryExpression(u) if u.operator.as_str() == "!" => (),
+                AstKind::StaticMemberExpression(m) if !m.optional => {
+                    let parent = nodes.parent_kind(m.node_id.get());
+                    match m.property.name.as_str() {
+                        "text" | "arrayBuffer" if matches!(parent,AstKind::CallExpression(c) if c.callee.span()==m.span && !c.optional && c.arguments.is_empty()) =>
+                            {}
+                        "name" | "type" | "lastModified"
+                            if super::heap::read_only(parent, m.span)
+                                || matches!(parent,AstKind::StaticMemberExpression(a) if a.object.span()==m.span) =>
+                            {}
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            }
+        }
+        self.unpacked
+            .insert(stable(scope, id)?, stable(scope, arg)?);
+        Some(())
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn file_element(
+        &mut self,
+        path: &str,
+        id: u32,
+        src: &super::Term,
+        frame: &super::Frame<'_>,
+        depth: u8,
+    ) -> Result<bool, String> {
+        let module = &self.sites.modules[path];
+        if !module
+            .profile
+            .is_some_and(|p| p.browser_globals && p.react_events && p.policy.immutable_data)
+        {
+            return Ok(false);
+        }
+        let each = &[super::origins::Part::Each];
+        if let Some(slot) = module.defs.hosts.unpacked.get(&id)
+            && let Some(inputs) = module.defs.inputs.get(slot)
+            && let Some((owner, _, _)) = module.defs.flow.formals.get(slot)
+            && let Some((at, _)) = module.functions.get(owner)
+            && module
+                .effects
+                .arguments
+                .range(at[0]..at[1])
+                .next()
+                .is_none()
+        {
+            return Ok(self.input_path(path, inputs, each, depth + 1)? == "file");
+        }
+        Ok(self.trace_value(path, src, each, frame, depth + 1)? == "file")
     }
 }

@@ -63,6 +63,11 @@ fn tag(kind: &str) -> Result<&str, String> {
             | "intl_list_format"
             | "intl_segmenter"
             | "class_instance"
+            | "dom_node"
+            | "canvas_context_2d"
+            | "media_track"
+            | "fetch_response"
+            | "file"
     ) {
         Ok(kind)
     } else {

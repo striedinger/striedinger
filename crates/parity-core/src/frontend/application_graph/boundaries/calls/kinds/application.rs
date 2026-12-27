@@ -65,10 +65,15 @@ impl Bindings {
             }
             if let Some(calls) = self.direct_calls(sem, symbol, !imported)
                 && let Some(inputs) = calls
-                    .into_iter()
+                    .iter()
                     .map(|c| Some((bytes(c.span), actuals(sem, c)?)))
                     .collect::<Option<Calls>>()
             {
+                if self.profile.is_some_and(|p| p.policy.immutable_data) {
+                    for call in calls {
+                        self.consumer(sem, call);
+                    }
+                }
                 self.defs.application.uses.insert(slot, inputs);
             }
         }

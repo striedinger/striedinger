@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v50");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v52");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -8121,4 +8121,329 @@ fn nested_array_writes_keep_outer_field_kinds_separate_from_elements() {
     let r = closed_calls(dir.path(), 2);
     assert_eq!(checks(&r, "binding_state").len(), 5);
     expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+fn provenance(root: &Path) -> Value {
+    let mut args = HOST_FLAGS.to_vec();
+    args.extend([
+        "--closed-jsx",
+        "--closed-collections",
+        "--immutable-data",
+        "--closed-calls",
+    ]);
+    run(root, &args, 2)
+}
+
+#[test]
+fn provenance_web_idl_tracks_null_missing_and_receiver_identity() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r#"
+        export async function run(node, foreign, dynamic) {
+            const walker=document.createTreeWalker(node);
+            let iter=walker.nextNode();iter=walker.previousNode();
+            let other=foreign.nextNode();other=foreign.nextNode();
+            let ctx,unknown,raw;
+            ctx=document.createElement("canvas").getContext("2d")??undefined;
+            unknown=document.createElement(dynamic).getContext("2d")??undefined;
+            raw=document.createElement("canvas").getContext("2d");
+            const stream=await navigator.mediaDevices.getUserMedia({});
+            let track=null,badTrack=null;
+            track=stream.getVideoTracks()[0]??null;
+            badTrack=foreign.getVideoTracks()[0]??null;
+            let size=0,untrusted=0;
+            const response=await fetch("/");
+            for await (const chunk of response.body) size+=chunk.byteLength;
+            for await (const chunk of foreign.body) untrusted+=chunk.byteLength;
+        }
+        export async function f(document,fetch,node){
+            let shadow=null,bytes=0;
+            shadow=document.createTreeWalker(node).firstChild();
+            const response=await fetch("/");
+            for await (const chunk of response.body) bytes+=chunk.byteLength;
+        }
+        "#,
+        ),
+    ]);
+    let report = provenance(dir.path());
+    let states = checks(&report, "binding_state");
+    assert_eq!(states.len(), 11);
+    expect_record_checks(&report, "binding_state", &[0, 2, 5, 7]);
+    for (index, tag) in [
+        (0, "dom_node"),
+        (2, "canvas_context_2d"),
+        (5, "media_track"),
+        (7, "number"),
+    ] {
+        assert_eq!(states[index]["state"]["invariant"], tag);
+        assert!(
+            states[index]["state"]["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["rule"] == "browser")
+        );
+    }
+    expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_factories_require_all_routes_to_agree() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/lib.ts",
+            r"
+        export function run(make,other,exposed,asyncFactory){
+            let a=null,b=null,c=null,d=null;
+            function inner(){ const item=make();return item; }
+            a=inner(); b=other(); c=exposed(); d=asyncFactory();
+        }
+        export function consume(f){let next=0;next=f()}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {run,consume} from './lib';
+        run(()=>new Worker('a'),()=>1,()=>true,async()=>1);
+        run(function create(){return new Worker('b')},()=>true,getFactory(),async()=>1);
+        consume(()=>1); pass(consume);
+        ",
+        ),
+    ]);
+    let report = provenance(dir.path());
+    assert_eq!(checks(&report, "binding_state").len(), 5);
+    expect_record_checks(&report, "binding_state", &[0]);
+    expect_record_checks(&run(dir.path(), HOST_FLAGS, 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_factory_receivers_cover_private_calls_and_reject_escapes() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+        export function make(){
+            let n=0;
+            return {step(x){n=x;return n}};
+        }
+        export function mixed(){let m=0; return {step(x){m=x;return m}}}
+        export function escape(){let e=0; return {step(x){e=x;return e}}}
+        export function self(){let s=0;return {step(x){s=x;return this}}}
+        export function hidden(){let h=0;return {step(x){h=x;return h}}}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {make,mixed,escape,self,hidden} from './lib';
+        function call(target,value){return target.step(value)}
+        function leak(target){save(arguments);return target.step(2)}
+        const good=make();call(good,1);good.step(Date.now());
+        const bad=mixed();bad.step(1);
+        const exposed=escape();save(exposed);exposed.step(1);
+        const obj=self();obj.step(1);
+        const h=hidden();leak(h);
+        ",
+        ),
+        (
+            "app/other.ts",
+            r"
+        import {make,mixed} from './lib';
+        const good=make();good.step(1);
+        const bad=mixed();bad.step('bad');
+        ",
+        ),
+    ]);
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&report, "binding_state").len(), 5);
+    expect_record_checks(&report, "binding_state", &[0]);
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_cache_publication_requires_the_last_use() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function table(k){
+            const map=new Map();
+            function get(key){
+                let entry=map.get(key);
+                if(!entry){entry={};map.set(key,entry)}
+                return entry;
+            }
+            if(map.size>10)map.clear();get(k);return map;
+        }
+        export function list(keys){
+            const items=[];
+            for(const k of keys){let entry=items.at(-1);entry={k};items.push(entry)}
+            return items;
+        }
+        export function early(keys){
+            const items=[];send(items);
+            for(const k of keys){let entry=items.at(-1);entry={k};items.push(entry)}
+            return items;
+        }
+        export function later(k){
+            const map=new Map();
+            function get(){let entry=map.get(k);entry={};map.set(k,entry)}
+            schedule(get);return map;
+        }
+        export function mixed(k){
+            const map=new Map();
+            let entry=map.get(k);entry={};map.set(k,entry);map.set('x',1);
+            return map;
+        }
+        export function after(){
+            const items=[];
+            try {return items} finally {let v=items.pop();v={};items.push(v)}
+        }
+    ",
+    )]);
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&report, "binding_state").len(), 6);
+    expect_record_checks(&report, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn provenance_guards_and_optional_results_keep_absent_matches() {
+    let dir = tree(&[
+        (
+            "app/guards.ts",
+            r"
+        export function hasText(x){return typeof x==='string' && x.length>0}
+        export function either(x){return typeof x==='string' || true}
+        export async function pending(x){return typeof x==='string'}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {hasText,either,pending} from './guards';
+        function value(x){if(x)return 2;return undefined}
+        export function test(x){
+            let a='',b='',c='',d=0,e=0,f='',g='',h='',i='';
+            const n=value(x);
+            if(hasText(x))a=x;
+            if(either(x))b=x;
+            if(pending(x))c=x;
+            if(n!==undefined && x)d=n;
+            if(n!==undefined || x)e=n;
+            f='s'.match(/./g)?.join('-')??'';
+            g=x.match(/./g)?.join('-')??'';
+            h=/(x)?/.exec(x)?.[1]??'';
+            i=x.exec(x)?.[1]??'';
+        }
+        ",
+        ),
+    ]);
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&report, "binding_state").len(), 9);
+    expect_record_checks(&report, "binding_state", &[0, 3, 5, 7]);
+}
+
+#[test]
+fn provenance_react_deferred_values_require_established_state_and_pinned_hook() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        import {useState,useDeferredValue as defer} from 'react';
+        export function A(foreign){
+            const [x,setX]=useState('a');
+            const value=defer(x);
+            const mixed=defer(x,false);
+            const unknown=foreign(x);
+            let a='',b='',c='';
+            a=value;b=mixed;c=unknown;
+            return <button onClick={()=>setX('b')}/>;
+        }
+        ",
+        ),
+    ]);
+    let report = provenance(dir.path());
+    assert_eq!(checks(&report, "binding_state").len(), 3);
+    expect_record_checks(&report, "binding_state", &[0]);
+}
+
+#[test]
+fn provenance_input_file_copies_require_exclusive_react_dispatch() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        export function A(){
+            let a='',b='',c='',d='',f='';
+            return <><input onChange={ev=>{
+                const files=Array.from(ev.currentTarget.files??[]);
+                ev.currentTarget.value='';
+                for(const file of files) a=file.name;
+                const [first]=files;
+                if(first) b=first.name;
+            }}/><input onChange={ev=>{
+                const files=Array.from(ev.currentTarget.files??[bad]);
+                for(const file of files)c=file.name
+            }}/><input onChange={ev=>{
+                const files=Array.from(ev.currentTarget.files??[]);
+                files.push(bad);
+                for(const file of files)d=file.name
+            }}/><input onChange={ev=>{
+                leak(ev);
+                for(const file of Array.from(ev.currentTarget.files??[]))f=file.name
+            }}/></>;
+        }
+        ",
+        ),
+    ]);
+    let report = provenance(dir.path());
+    assert_eq!(checks(&report, "binding_state").len(), 5);
+    expect_record_checks(&report, "binding_state", &[0, 1]);
+    expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
+}
+
+#[test]
+fn provenance_file_copies_cross_closed_jsx_and_private_handlers() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/picker.tsx",
+            r#"
+        export function Pick({send,flag}){
+            return <input {...(flag?{multiple:true}:{})} onChange={event=>{
+                const files=Array.from(event.currentTarget.files??[]);
+                event.currentTarget.value="";
+                if(files.length>0)send(files)
+            }}/>
+        }
+        "#,
+        ),
+        (
+            "app/main.tsx",
+            r"
+        import {Pick} from './picker';
+        export function A(){
+            let a='',b='',c='';
+            async function open(files) {
+                const [file]=files;
+                if(!file)return;
+                const text=await file.text();
+                a=text.slice(0,42);b=file.name;
+            }
+            return <><Pick send={files=>{void open(files)}}/>
+              <input {...(flag?{is:custom}:{})} onChange={ev=>{
+                 for(const f of Array.from(ev.currentTarget.files??[]))c=f.name
+              }}/></>
+        }
+        ",
+        ),
+    ]);
+    let report = provenance(dir.path());
+    assert_eq!(checks(&report, "binding_state").len(), 3);
+    expect_record_checks(&report, "binding_state", &[0, 1]);
 }

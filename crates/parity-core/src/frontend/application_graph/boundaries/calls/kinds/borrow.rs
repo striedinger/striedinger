@@ -1,6 +1,6 @@
 use super::{
-    AstKind, BindingPattern, Bindings, Evaluation, GetSpan, Range, Semantic,
-    VariableDeclarationKind, bytes, origins::Part, read, stable,
+    AstKind, BindingPattern, Bindings, Evaluation, GetSpan, Range, Semantic, bytes, origins::Part,
+    read, stable,
 };
 
 pub(super) struct Borrow {
@@ -21,9 +21,14 @@ impl Bindings {
             {
                 self.defs.flow.loans.insert(slot, loans);
             }
-            if let AstKind::VariableDeclarator(d) = node.kind()
-                && matches!(sem.nodes().parent_kind(node.id()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)
-                && let BindingPattern::BindingIdentifier(id) = &d.id
+            if let AstKind::BindingIdentifier(id) = node.kind()
+                && id.symbol_id.get().is_some_and(|s| {
+                    sem.scoping().symbol_flags(s).is_const_variable()
+                        || matches!(
+                            sem.symbol_declaration(s).kind(),
+                            AstKind::FormalParameter(_)
+                        )
+                })
                 && let Some(slot) = stable(sem.scoping(), id)
                 && self.defs.rows.escaped.contains(&slot)
                 && let Some(uses) = Self::readers(sem, id)
@@ -37,6 +42,10 @@ impl Bindings {
         let nodes = sem.nodes();
         let scope = sem.scoping();
         let mut uses = vec![];
+        let mut delivery = None;
+        let mut unpacked = false;
+        let mut elements_only = true;
+        let mut only_length = true;
         for (count, r) in scope
             .get_resolved_references(id.symbol_id.get()?)
             .enumerate()
@@ -46,12 +55,27 @@ impl Bindings {
             }
             let span = nodes.kind(r.node_id()).span();
             match nodes.parent_kind(r.node_id()) {
-                AstKind::ForOfStatement(f) if f.right.span() == span => {}
-                AstKind::StaticMemberExpression(m) if m.object.span() == span => {}
-                AstKind::ComputedMemberExpression(m) if m.object.span() == span => {}
+                AstKind::ForOfStatement(f) if f.right.span() == span => only_length = false,
+                AstKind::VariableDeclarator(v)
+                    if v.init.as_ref()?.span() == span
+                        && matches!(&v.id, BindingPattern::ArrayPattern(a) if a.rest.is_none() && matches!(a.elements.as_slice(), [Some(BindingPattern::BindingIdentifier(_))])) =>
+                {
+                    only_length = false;
+                    unpacked = true;
+                }
+                AstKind::StaticMemberExpression(m) if m.object.span() == span => {
+                    elements_only = false;
+                    only_length &= m.property.name == "length"
+                        && super::heap::read_only(nodes.parent_kind(m.node_id.get()), m.span);
+                }
+                AstKind::ComputedMemberExpression(m) if m.object.span() == span => {
+                    elements_only = false;
+                    only_length = false;
+                }
                 AstKind::CallExpression(c)
                     if !c.optional && c.arguments.iter().all(|a| a.as_expression().is_some()) =>
                 {
+                    delivery = Some(r.node_id());
                     let index = c.arguments.iter().position(|a| a.span() == span)?;
                     let callee = read(scope, &c.callee)?;
                     uses.push(Borrow {
@@ -63,7 +87,17 @@ impl Bindings {
                 _ => return None,
             }
         }
-        (!uses.is_empty()).then_some(uses)
+        if unpacked || uses.is_empty() {
+            return (unpacked && elements_only && uses.is_empty()).then_some(uses);
+        }
+        if only_length
+            && uses.len() == 1
+            && let Some(node) = delivery
+            && delivered_once(sem, id, node)
+        {
+            uses.clear();
+        }
+        Some(uses)
     }
 }
 
@@ -234,4 +268,52 @@ impl Evaluation<'_> {
         }
         Ok(true)
     }
+}
+
+fn delivered_once(
+    sem: &Semantic<'_>,
+    id: &super::BindingIdentifier<'_>,
+    node: oxc_semantic::NodeId,
+) -> bool {
+    let nodes = sem.nodes();
+    let Some(symbol) = id.symbol_id.get() else {
+        return false;
+    };
+    let origin = sem.symbol_declaration(symbol);
+    let scope = match origin.kind() {
+        AstKind::VariableDeclarator(d) if matches!(d.id, BindingPattern::BindingIdentifier(_)) => {
+            nodes.parent_id(nodes.parent_id(d.node_id.get()))
+        }
+        AstKind::FormalParameter(p)
+            if p.initializer.is_none()
+                && matches!(p.pattern, BindingPattern::BindingIdentifier(_)) =>
+        {
+            nodes.parent_id(nodes.parent_id(p.node_id.get()))
+        }
+        _ => return false,
+    };
+    for parent in nodes.ancestors(node).take(32) {
+        if parent.id() == scope {
+            return matches!(
+                parent.kind(),
+                AstKind::FunctionBody(_)
+                    | AstKind::BlockStatement(_)
+                    | AstKind::Function(_)
+                    | AstKind::ArrowFunctionExpression(_)
+            );
+        }
+        if !matches!(
+            parent.kind(),
+            AstKind::CallExpression(_)
+                | AstKind::UnaryExpression(_)
+                | AstKind::ExpressionStatement(_)
+                | AstKind::IfStatement(_)
+                | AstKind::BlockStatement(_)
+                | AstKind::FunctionBody(_)
+                | AstKind::ReturnStatement(_)
+        ) {
+            return false;
+        }
+    }
+    false
 }
