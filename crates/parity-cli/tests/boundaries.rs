@@ -7562,3 +7562,28 @@ fn flow_checks_fresh_method_records_for_promise_assimilation() {
     assert_eq!(checks(&r, "binding_state").len(), 6);
     expect_record_checks(&r, "binding_state", &[0]);
 }
+
+#[test]
+fn flow_optional_references_preserve_delete_and_call_receivers() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+    let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0,j=0,k=0;
+    function read(o){return o.n}
+    const sa={n:1}; delete sa?.n; a=read(sa);
+    const sb={n:1}; delete (sb?.n); b=sb.n;
+    const sc=[1];delete sc?.[0];for(const item of sc)c=item;
+    const sd=[{n:1}];delete sd?.[0].n;for(const item of sd)d=item.n;
+    const se={n:1,mutate:function(){this.n='bad'}};(se?.mutate)();e=read(se);
+    const sf={n:1,mutate:function(){this.n='bad'}};(sf?.mutate)();f=sf.n;
+    const sg={n:1,mutate:function(){this.n='bad'}};sg?.mutate();g=sg.n;
+    const sh={n:1};delete sh?.['n'];h=sh.n;
+    const si={n:1};delete si?.n;i=si?.n;
+    const sj={n:1};delete sj?.n;j=sj.n;
+    const sk={n:1};k=sk?.n;
+ ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 11);
+    expect_record_checks(&r, "binding_state", &[10]);
+}

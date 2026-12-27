@@ -30,6 +30,15 @@ pub(super) fn key(e: &Expression<'_>) -> Option<String> {
     }
 }
 
+pub(super) fn access(sem: &Semantic<'_>, id: oxc_semantic::NodeId) -> oxc_semantic::NodeId {
+    let nodes = sem.nodes();
+    if let AstKind::ChainExpression(chain) = nodes.parent_kind(id) {
+        chain.node_id.get()
+    } else {
+        id
+    }
+}
+
 pub(super) fn read_only(parent: AstKind<'_>, span: Span) -> bool {
     match parent {
         AstKind::ArrowFunctionExpression(_)

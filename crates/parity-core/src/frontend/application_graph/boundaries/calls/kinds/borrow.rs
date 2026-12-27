@@ -174,14 +174,13 @@ impl Bindings {
                 AstKind::UnaryExpression(u) if u.operator.as_str() == "!" => continue,
                 _ => return None,
             };
+            let member = super::heap::access(sem, member);
             let parent = nodes.parent_kind(member);
             let access = nodes.kind(member).span();
             if !super::heap::read_only(parent, access)
                 && !matches!(
                     parent,
-                    AstKind::StaticMemberExpression(_)
-                        | AstKind::ComputedMemberExpression(_)
-                        | AstKind::ChainExpression(_)
+                    AstKind::StaticMemberExpression(_) | AstKind::ComputedMemberExpression(_)
                 )
                 && !matches!(parent,AstKind::ForOfStatement(f) if f.right.span()==access)
             {
