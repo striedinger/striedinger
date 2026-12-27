@@ -8088,8 +8088,9 @@ fn nullable_induction_retracts_dependent_cells_after_an_unknown_write() {
         "app/main.ts",
         r"
         export function step(value){
+            function seed(){return 1}
             let x=null,y=null;
-            x=1;y=2;x=y;y=x;
+            x=seed();y=2;x=y;y=x;
             let p=null,q=null;
             p=1;q=2;p=q;q=p;q=value;
             let unseeded=null,other=null;
@@ -8099,5 +8100,25 @@ fn nullable_induction_retracts_dependent_cells_after_an_unknown_write() {
     )]);
     let r = run(dir.path(), DATA_FLAGS, 2);
     assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn nested_array_writes_keep_outer_field_kinds_separate_from_elements() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=[],b='',c=0,d=[],e=[];
+        function finish(row){a=row.items;b=row.items.join(',')}
+        const grouped={items:[]};
+        grouped.items.push(1);grouped.items.unshift('x');finish(grouped);
+        const mixed={items:[]};mixed.items.push(1);mixed.items.push('x');
+        for(const item of mixed.items)c=item;
+        const escaped={items:[]};send(escaped);escaped.items.push(1);d=escaped.items;
+        const replaced={items:[]};replaced.items.push(2);replaced.items=read();e=replaced.items;
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
     expect_record_checks(&r, "binding_state", &[0, 1]);
 }

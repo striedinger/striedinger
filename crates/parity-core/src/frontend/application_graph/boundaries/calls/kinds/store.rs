@@ -163,6 +163,19 @@ impl Allocation {
         {
             return Some(());
         }
+        if self.kind == "record"
+            && let AstKind::StaticMemberExpression(m) = parent
+            && m.object.span() == span
+            && !m.optional
+            && matches!(m.property.name.as_str(), "push" | "unshift" | "join")
+            && let AstKind::CallExpression(c) = nodes.parent_kind(m.node_id.get())
+            && c.callee.span() == m.span
+            && !c.optional
+            && let Some(first) = self.cells.get(name)?.first()
+            && matches!(first.value, Term::FreshArray(..))
+        {
+            return Some(());
+        }
         if heap::read_only(parent, span) {
             return match (self.kind, name) {
                 ("record", k) if self.cells.contains_key(k) => Some(()),

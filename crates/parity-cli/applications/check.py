@@ -10,6 +10,7 @@ import tempfile
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from batch_gate_cases import check_batch
+from state_corpus import check_web_states
 from pr_gate_cases import check_commits
 from promise_cases import check_promises
 from async_export_cases import check_exports
@@ -2105,6 +2106,7 @@ def main():
         folder = (args.output or Path(tmp)).resolve()
         compile_modules(folder)
         check_build(cli, folder)
+        check_web_states(cli, root, folder)
         settings = (here / "settings.ts.fixture").relative_to(root)
         for path, functions in [*modules.items(), (settings, ["selectLimit"])]:
             for name in functions:

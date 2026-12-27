@@ -1327,13 +1327,9 @@ impl Sites {
                 if m.defs.nullable.contains_key(&slot) || m.defs.established.contains_key(&slot) {
                     continue;
                 }
-                let proposal = if state.initial_empty.is_some() {
-                    (!matches!(state.invariant, UNKNOWN | "function")).then_some(state.invariant)
-                } else {
-                    state.proposal(|query, trace| {
-                        self.evaluate_kind(path, query, UNKNOWN, index, budget, trace)
-                    })?
-                };
+                let proposal = state.proposal(|query, trace| {
+                    self.evaluate_kind(path, query, UNKNOWN, index, budget, trace)
+                })?;
                 if let Some(kind) = proposal {
                     let entry = (span, kind, state.initial_empty);
                     candidates.push((path.clone(), i, slot, entry));
