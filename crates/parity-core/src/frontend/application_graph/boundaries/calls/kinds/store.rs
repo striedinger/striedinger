@@ -3,9 +3,12 @@ use super::{
     Range, Semantic, Term, UNKNOWN, VariableDeclarationKind, bytes, heap, operations, stable,
     values::Values,
 };
-use oxc_ast::ast::{CallExpression, VariableDeclarator};
+use oxc_ast::ast::{BindingIdentifier, CallExpression, VariableDeclarator};
+use oxc_semantic::NodeId;
 use oxc_span::Span;
 use std::collections::BTreeSet;
+
+mod order;
 
 #[derive(Default)]
 pub(super) struct Stores {
@@ -191,30 +194,42 @@ impl Allocation {
         Some(())
     }
 
+    fn local<'a>(
+        sem: &Semantic<'a>,
+        d: &'a VariableDeclarator<'a>,
+    ) -> Option<(&'a BindingIdentifier<'a>, Range)> {
+        let AstKind::VariableDeclaration(v) = sem.nodes().parent_kind(d.node_id.get()) else {
+            return None;
+        };
+        let BindingPattern::BindingIdentifier(id) = &d.id else {
+            return None;
+        };
+        (v.kind == VariableDeclarationKind::Const).then(|| (id.as_ref(), bytes(d.span)))
+    }
+
     fn audit<'a>(
         &mut self,
         sem: &Semantic<'a>,
         d: &'a VariableDeclarator<'a>,
+        flow: &heap::Flow<'a>,
         exports: &BTreeSet<u32>,
         traversals: &BTreeSet<Range>,
     ) -> Option<()> {
         let nodes = sem.nodes();
         let scope = sem.scoping();
-        let mut pending = vec![d];
+        let mut pending = vec![Self::local(sem, d)?];
         let mut budget = 64usize;
-        while let Some(v) = pending.pop() {
-            if !matches!(nodes.parent_kind(v.node_id.get()),AstKind::VariableDeclaration(decl) if decl.kind==VariableDeclarationKind::Const)
-            {
-                return None;
-            }
-            let BindingPattern::BindingIdentifier(id) = &v.id else {
-                return None;
-            };
+        let mut visited = BTreeSet::new();
+        let mut members: Vec<NodeId> = vec![];
+        while let Some((id, at)) = pending.pop() {
             let slot = stable(scope, id)?;
+            if !visited.insert(slot) {
+                continue;
+            }
             if exports.contains(&slot) {
                 return None;
             }
-            self.aliases.push((slot, bytes(v.span)));
+            self.aliases.push((slot, at));
             for r in scope.get_resolved_references(id.symbol_id.get()?) {
                 budget = budget.checked_sub(1)?;
                 let span = nodes.kind(r.node_id()).span();
@@ -226,13 +241,18 @@ impl Allocation {
                                 AstKind::ArrayExpression(_)
                             ) => {}
                     AstKind::VariableDeclarator(alias) if alias.init.as_ref()?.span() == span => {
-                        pending.push(alias);
+                        pending.push(Self::local(sem, alias)?);
+                    }
+                    AstKind::CallExpression(c) => {
+                        let target = flow.transfers.get(&bytes(span))?;
+                        pending.push((*target, bytes(c.span)));
                     }
                     AstKind::ForOfStatement(f)
                         if f.right.span() == span && self.kind != "record" => {}
                     AstKind::StaticMemberExpression(m)
                         if !m.optional && m.object.span() == span =>
                     {
+                        members.push(m.node_id.get());
                         self.member(
                             sem,
                             m.node_id.get(),
@@ -249,23 +269,27 @@ impl Allocation {
                         } else {
                             (heap::key(&m.expression)?, None)
                         };
+                        members.push(m.node_id.get());
                         self.member(sem, m.node_id.get(), &key, index, traversals)?;
                     }
                     _ => return None,
                 }
             }
         }
+        if self.kind == "record" && self.cells.values().any(|updates| updates.len() > 1) {
+            self.reaching(sem, d, &members);
+        }
         Some(())
     }
 }
 
 impl Bindings {
-    pub(super) fn stores(&mut self, sem: &Semantic<'_>) {
+    pub(super) fn stores<'a>(&mut self, sem: &Semantic<'a>, flow: &heap::Flow<'a>) {
         for node in sem.nodes().iter() {
             if let AstKind::VariableDeclarator(d) = node.kind()
                 && let Some(init) = &d.init
                 && let Some(mut a) = Allocation::new(sem, init)
-                && a.audit(sem, d, &self.effects.exports, &self.defs.flow.traversals)
+                && a.audit(sem, d, flow, &self.effects.exports, &self.defs.flow.traversals)
                     .is_some()
             {
                 let root = a.aliases[0].0;

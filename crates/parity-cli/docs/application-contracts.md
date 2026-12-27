@@ -210,6 +210,25 @@ Models v45 and v46 follow two distinct paths.
 
 Look for `record_return`, `allocation`, `argument`, `async_return` and `guard` ranges in the report. Passing the receiver to an unknown helper, replacing a method, exposing the callback, or returning an object with a custom `then` can block this inference. The analysis depends on the selected immutable-data and standard-runtime assumptions. It does not prove which branch runs, that a task completes, or that the fields in the returned record have the right business values.
 
+### Which writes can a read observe?
+
+Models v49 and v50 use execution order for writes to private records. Consider a counter initialized from a source Parity cannot inspect.
+
+```js
+const box = { count: readExternalValue() };
+const alias = box;
+alias.count = 1;
+let total = 0;
+total = box.count;
+box.count = "done";
+```
+
+The only read of `count` sees the number. The first assignment finishes before the read and the last assignment happens afterward. This says nothing about whether the initializer throws. A read inside the right side of an assignment still sees the previous value. A branch, a captured read or a compound update can force Parity to join the possible writes instead. Exposing the record to unknown code blocks the private store analysis.
+
+The same store can pass through a local helper when all calls supply the same binding at that parameter. For an inline arrow passed to a single call, Parity can also trace the parameters of a callback with a complete set of direct invocations. Writes through these parameters participate in the store invariant. An escaped callback, unknown caller or untracked alias blocks this path.
+
+For an uninitialized local, Parity can combine assignments in the next `if` or `try` statement when every path reaching the following read has assigned it. A missing alternative or a catch that can fall through without assigning defeats this inference. Mutually dependent nullable state cells can be checked together when each has an established payload kind. Removing a failed hypothesis requires rechecking its dependents.
+
 ### Trace a guarded field across a call
 
 Suppose a helper returns either a failure record or a fresh list of results.

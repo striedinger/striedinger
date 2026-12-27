@@ -40,37 +40,14 @@ impl Origins {
                 .ok()?
                 + 1,
         )?;
-        let statement = match next {
-            Statement::TryStatement(t)
-                if t.finalizer.is_none()
-                    && t.block.body.len() == 1
-                    && t.handler.as_ref().is_none_or(|h| {
-                        matches!(
-                            h.body.body.last(),
-                            Some(Statement::ReturnStatement(_) | Statement::ThrowStatement(_))
-                        )
-                    }) =>
-            {
-                t.block.body.first()?
-            }
-            s => s,
-        };
-        let Statement::ExpressionStatement(e) = statement else {
-            return None;
-        };
-        let Expression::AssignmentExpression(a) = &e.expression else {
-            return None;
-        };
-        let AssignmentTarget::AssignmentTargetIdentifier(left) = &a.left else {
-            return None;
-        };
-        if a.operator.as_str() != "="
-            || scope.get_reference(left.reference_id.get()?).symbol_id()? != symbol
-        {
+        let mut writes = vec![];
+        let mut exits = vec![];
+        reaching(sem, next, id.span.start, &mut writes, &mut exits, 0)?;
+        if exits.is_empty() {
             return None;
         }
         for r in scope.get_resolved_references(symbol) {
-            if nodes.kind(r.node_id()).span() == left.span {
+            if writes.contains(&bytes(nodes.kind(r.node_id()).span())) {
                 continue;
             }
             if r.is_write() || nodes.kind(r.node_id()).span().start < next.span().end {
@@ -88,10 +65,72 @@ impl Origins {
                 }
             }
         }
-        self.assigned.insert(
-            id.span.start,
-            (bytes(next.span()), Term::lower(sem, &a.right)),
-        );
+        let span = bytes(next.span());
+        let term = if exits.len() == 1 {
+            exits.pop()?
+        } else {
+            Term::Exits(span, exits)
+        };
+        self.assigned.insert(id.span.start, (span, term));
         Some(())
     }
+}
+
+fn reaching(
+    sem: &Semantic<'_>,
+    stmt: &Statement<'_>,
+    slot: u32,
+    writes: &mut Vec<super::Range>,
+    exits: &mut Vec<Term>,
+    depth: u8,
+) -> Option<()> {
+    if depth >= 8 || exits.len() >= 16 {
+        return None;
+    }
+    match stmt {
+        Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => {}
+        Statement::BlockStatement(b) => {
+            let [only] = b.body.as_slice() else {
+                return None;
+            };
+            reaching(sem, only, slot, writes, exits, depth + 1)?;
+        }
+        Statement::IfStatement(branch) => {
+            reaching(sem, &branch.consequent, slot, writes, exits, depth + 1)?;
+            let other = branch.alternate.as_ref()?;
+            reaching(sem, other, slot, writes, exits, depth + 1)?;
+        }
+        Statement::TryStatement(t) if t.finalizer.is_none() => {
+            let [only] = t.block.body.as_slice() else {
+                return None;
+            };
+            reaching(sem, only, slot, writes, exits, depth + 1)?;
+            if let Some(h) = &t.handler {
+                let last = h.body.body.last()?;
+                if h.body.body.len() > 1
+                    && !matches!(last, Statement::ReturnStatement(_) | Statement::ThrowStatement(_))
+                {
+                    return None;
+                }
+                reaching(sem, last, slot, writes, exits, depth + 1)?;
+            }
+        }
+        Statement::ExpressionStatement(e) => {
+            let Expression::AssignmentExpression(a) = &e.expression else {
+                return None;
+            };
+            let AssignmentTarget::AssignmentTargetIdentifier(left) = &a.left else {
+                return None;
+            };
+            let scope = sem.scoping();
+            let symbol = scope.get_reference(left.reference_id.get()?).symbol_id()?;
+            if a.operator.as_str() != "=" || scope.symbol_span(symbol).start != slot {
+                return None;
+            }
+            writes.push(bytes(left.span));
+            exits.push(Term::lower(sem, &a.right));
+        }
+        _ => return None,
+    }
+    Some(())
 }

@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v48");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v50");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -8010,4 +8010,94 @@ fn state_paths_method_results_require_intact_constructors_and_known_parameters()
     let r = closed_calls(dir.path(), 2);
     assert_eq!(checks(&r, "binding_state").len(), 5);
     expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn field_reads_follow_completed_assignments_in_the_allocation_block() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0;
+        const one={n:input()};const alias=one;alias.n=1;a=one.n;
+        const two={n:1};b=two.n;two.n=input();
+        const three={n:input()};if(flag)three.n=1;c=three.n;
+        const four={n:input()};four.n=four.n;d=four.n;
+        const five={n:input()};later(()=>{e=five.n});five.n=1;
+        const six={n:input()};six.n=1;leak(six);f=six.n;
+        const seven={n:input()};seven.n=2;g=seven.n;seven.n='later';
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1, 6]);
+}
+
+#[test]
+fn private_stores_cross_only_complete_parameter_and_callback_routes() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0;
+        function inner(x){x.n++}
+        function outer(p){const alias=p;inner(alias)}
+        const first={n:1};outer(first);a=first.n;
+        function visit(p,cb){cb(p)}
+        const second={n:1};visit(second,x=>{x.n+=1});b=second.n;
+        function pair(p){p.n=unknown()}
+        const third={n:1};pair(third);pair({n:1});c=third.n;
+        function leak(p){send(arguments[0]);p.n=1}
+        const fourth={n:1};leak(fourth);d=fourth.n;
+        function expose(p,cb){send(cb);cb(p)}
+        const fifth={n:1};expose(fifth,x=>{x.n=unknown()});e=fifth.n;
+        function push(queue){queue.push(1)}
+        const queue=[];push(queue);f=queue.shift()??0;
+        function mixed(p,cb){cb(p);cb(other)}
+        const last={n:1};mixed(last,x=>{x.n=unknown()});g=last.n;
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1, 5]);
+}
+
+#[test]
+fn reaching_assignments_cover_every_normal_predecessor() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0;
+        function both(flag){let v;if(flag)v=1;else v=2;a=v}
+        function caught(){let v;try{v=1}catch{v=2}b=v}
+        function abrupt(flag){let v;if(flag){return}else{v=2}c=v}
+        function gap(flag){let v;if(flag)v=1;d=v}
+        function conflict(flag){let v;if(flag)v=1;else v=input();e=v}
+        function capture(flag){let v;if(flag)v=1;else v=2;function use(){f=v}use()}
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    let rows = checks(&r, "binding_state");
+    assert!(rows.len() >= 6);
+    for (i, row) in rows[..6].iter().enumerate() {
+        assert_eq!(row["status"] == "MODEL_CHECKED", i < 3, "{row}");
+    }
+}
+
+#[test]
+fn nullable_induction_retracts_dependent_cells_after_an_unknown_write() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function step(value){
+            let x=null,y=null;
+            x=1;y=2;x=y;y=x;
+            let p=null,q=null;
+            p=1;q=2;p=q;q=p;q=value;
+            let unseeded=null,other=null;
+            unseeded=other;other=unseeded;
+        }
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
 }

@@ -307,3 +307,35 @@ impl Evaluation<'_> {
             .unwrap_or(UNKNOWN))
     }
 }
+
+impl Bindings {
+    pub(super) fn callback_transfers<'a>(
+        &self,
+        sem: &Semantic<'a>,
+        flow: &mut super::heap::Flow<'a>,
+        callback: &BindingIdentifier<'a>,
+        caller: &'a CallExpression<'a>,
+        position: usize,
+    ) -> Option<()> {
+        let expr = caller.arguments.get(position)?.as_expression()?;
+        let Expression::ArrowFunctionExpression(arrow) = expr.without_parentheses() else {
+            return None;
+        };
+        if arrow.params.items.len() > 16 || arrow.params.rest.is_some() {
+            return None;
+        }
+        let calls = self.closed_calls(sem, callback)?;
+        for (i, p) in arrow.params.items.iter().enumerate() {
+            if p.initializer.is_none()
+                && let BindingPattern::BindingIdentifier(id) = &p.pattern
+                && let Some(args) = calls
+                    .iter()
+                    .map(|c| c.arguments.get(i)?.as_expression())
+                    .collect::<Option<Vec<_>>>()
+            {
+                flow.connect(sem, id, &args);
+            }
+        }
+        Some(())
+    }
+}
