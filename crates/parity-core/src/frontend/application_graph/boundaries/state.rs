@@ -766,8 +766,12 @@ fn setter_transitions(
             }
             _ => None,
         };
-        if operation == "escape" && model.initial_empty == Some("null") {
-            query = Some(Query::nullable_ref(super::calls::bytes(span)));
+        if operation == "escape" {
+            if let AstKind::CallExpression(c) = nodes.parent_kind(reference.node_id()) {
+                query = Query::fulfillment(sem, c, span);
+            } else if model.initial_empty == Some("null") {
+                query = Some(Query::nullable_ref(super::calls::bytes(span)));
+            }
         }
         model.record(span, operation, input, value, query);
         if shadowed(sem, reference.node_id()) {

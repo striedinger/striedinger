@@ -11,6 +11,7 @@ use oxc_span::GetSpan;
 use serde::Serialize;
 
 mod alternatives;
+mod application;
 mod builders;
 mod cache;
 mod callbacks;
@@ -28,12 +29,14 @@ mod operations;
 mod origins;
 mod parameters;
 mod props;
+mod provenance;
 mod rows;
 mod streams;
 mod transfer;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use alternatives::Domain;
+pub(in crate::frontend::application_graph::boundaries) use application::CallerSet;
 pub(in crate::frontend::application_graph::boundaries) use lower::Query;
 type Kind = &'static str;
 type Range = [u32; 2];
@@ -42,6 +45,7 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     flow: origins::Origins,
+    application: application::Application,
     callbacks: callbacks::Callbacks,
     methods: methods::Methods,
     constructors: std::collections::BTreeSet<Range>,
@@ -115,6 +119,9 @@ impl Bindings {
         if p.policy.immutable_data {
             self.defs.dictionaries.collect(sem, p.react);
         }
+        if p.policy.closed_calls {
+            self.application_uses(sem);
+        }
         self.seed_inputs();
         let mut flow = heap::Flow::default();
         let exports = self
@@ -157,6 +164,18 @@ impl Bindings {
                 }
                 AstKind::NewExpression(n) => {
                     self.defs.constructors.insert(bytes(n.span));
+                    if let Some(name) = operations::unbound(sem, &n.callee)
+                        && operations::typed_array(name)
+                    {
+                        self.defs.flow.buffers.insert(
+                            bytes(n.span),
+                            if name.starts_with("Big") {
+                                "bigint"
+                            } else {
+                                "number"
+                            },
+                        );
+                    }
                     self.promise_executor(sem, n);
                     self.observer_input(sem, n);
                 }
@@ -173,6 +192,9 @@ impl Bindings {
                     if self.profile.is_some_and(|p| p.standard_collections) =>
                 {
                     self.iteration_callback(sem, call);
+                    if p.policy.immutable_data && p.standard_globals {
+                        self.sequence(sem, call);
+                    }
                     self.then_input(sem, call);
                 }
                 AstKind::VariableDeclarator(d) => {
@@ -395,11 +417,12 @@ impl Bindings {
         }
         self.defs.flow.params(sem, slot, params);
         self.invoked(sem, slot, params);
-        for param in &params.items {
+        for (index, param) in params.items.iter().enumerate() {
             if let Some(expr) = &param.initializer
                 && let BindingPattern::BindingIdentifier(binding) = &param.pattern
                 && let Some(key) = stable(sem.scoping(), binding)
             {
+                self.defs.application.defaults.insert(key, (slot, index));
                 self.defs
                     .defaults
                     .insert(key, (bytes(expr.span()), Term::lower(sem, expr)));
@@ -604,6 +627,11 @@ impl Evaluation<'_> {
                 result = Some(ty);
             }
             return Ok(result.unwrap_or(UNKNOWN));
+        }
+        if let Some(&(function, index)) = defs.application.defaults.get(&id)
+            && let Some(kind) = self.application_input(owner, function, index, id, &[], depth)?
+        {
+            return Ok(kind);
         }
         let Some((span, expr)) = defs.constants.get(&id) else {
             return Ok(UNKNOWN);
@@ -983,9 +1011,7 @@ impl Evaluation<'_> {
             Term::Read(..) | Term::Projection(..) => self.read_field(path, term, frame, depth),
             Term::LastIndex(_, slot) => self.project(path, *slot, "lastIndex", frame, depth),
             Term::Index(span, slot, key) => self.lookup(path, *span, *slot, key, frame, depth),
-            Term::Column(span, slot, key, tuple) => Ok(self
-                .row_column(path, *span, *slot, key, *tuple)?
-                .unwrap_or(UNKNOWN)),
+            Term::Column(..) => self.column_path(path, term, &[], frame, depth),
             Term::Iterated(iteration) => self.iterated(path, iteration, frame, depth),
             Term::Metadata(span, inner, key) => {
                 self.metadata(path, *span, inner, key, frame, depth)

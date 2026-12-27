@@ -147,6 +147,13 @@ pub(super) fn web_result(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<K
     let Expression::StaticMemberExpression(method) = call.callee.without_parentheses() else {
         return None;
     };
+    if !method.optional
+        && unbound(sem, &method.object) == Some("Notification")
+        && method.property.name == "requestPermission"
+        && call.arguments.is_empty()
+    {
+        return Some("string");
+    }
     let Expression::StaticMemberExpression(devices) = method.object.without_parentheses() else {
         return None;
     };
@@ -377,10 +384,21 @@ impl Evaluation<'_> {
         {
             return Ok("number");
         }
-        if let Term::Reference(slot) = inner {
-            return self.project(path, *slot, key, frame, depth);
+        let field = if let Term::Reference(slot) = inner {
+            self.project(path, *slot, key, frame, depth)?
+        } else {
+            self.project_result(path, inner, key, None, frame, depth + 1)?
+        };
+        if field != UNKNOWN {
+            return Ok(field);
         }
-        self.project_result(path, inner, key, None, frame, depth + 1)
+        self.trace_value(
+            path,
+            inner,
+            &[super::origins::Part::Field(key.to_owned())],
+            frame,
+            depth + 1,
+        )
     }
 
     pub(super) fn method(

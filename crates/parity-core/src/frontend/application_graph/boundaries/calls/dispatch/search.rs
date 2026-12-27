@@ -195,6 +195,22 @@ impl<'a> Resolver<'a> {
         Ok(false)
     }
 
+    fn produced(&mut self, path: &'a str, slot: u32, at: Range) -> Result<bool, String> {
+        let Some((owner, id)) = self.sites.locate(path, slot, self.index, self.budget)? else {
+            return Ok(false);
+        };
+        let provider = &self.sites.modules[owner];
+        let Some(sources) = provider.array_exits(id) else {
+            return Ok(false);
+        };
+        self.step(path, at, "map")?;
+        self.step(owner, provider.functions[&id].0, "builder")?;
+        for (span, rule) in sources {
+            self.step(owner, span, rule)?;
+        }
+        Ok(true)
+    }
+
     fn verify(&mut self, mut depth: usize, mut slot: u32, mut keys: Keys) -> Result<bool, String> {
         loop {
             let Some((input, target, mut origin)) = self.origin(depth, slot) else {
@@ -256,6 +272,12 @@ impl<'a> Resolver<'a> {
                 let missing = match receiver {
                     Receiver::Fresh(at) => {
                         self.step(path, *at, "fresh")?;
+                        continue;
+                    }
+                    Receiver::Produced(slot, at) => {
+                        if !self.produced(path, *slot, *at)? {
+                            return Ok(false);
+                        }
                         continue;
                     }
                     Receiver::Local(slot, at) => {

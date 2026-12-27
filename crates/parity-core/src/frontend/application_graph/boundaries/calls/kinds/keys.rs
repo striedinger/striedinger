@@ -20,6 +20,24 @@ impl Evaluation<'_> {
             .ok_or("finite key budget exceeded")?;
         let m = &self.sites.modules[path];
         match term {
+            Term::Restricted(span, slot, which)
+                if let Some((at, input)) = m.defs.constants.get(slot)
+                    && self.record(path, *at, "binding")?
+                    && self.record(path, *span, "guard")? =>
+            {
+                self.returned_names(path, input, Some(which), frame, depth)
+            }
+            Term::Call(..) => self.returned_names(path, term, None, frame, depth),
+            Term::Operator("join", pair) => {
+                let Some(mut a) = self.names(path, &pair.0, frame, depth + 1)? else {
+                    return Ok(None);
+                };
+                let Some(b) = self.names(path, &pair.1, frame, depth + 1)? else {
+                    return Ok(None);
+                };
+                a.extend(b);
+                Ok((a.len() <= 64).then_some(a))
+            }
             Term::Text(name) => Ok(Some(Names::from([name.clone()]))),
             Term::Reference(slot) if frame.params.contains(&Some(*slot)) => {
                 if let Some(c) = &frame.caller
@@ -78,6 +96,46 @@ impl Evaluation<'_> {
         }
     }
 
+    fn returned_names(
+        &mut self,
+        path: &str,
+        input: &Term,
+        exclude: Option<&str>,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Names>, String> {
+        let Term::Call(slot, _) = input else {
+            return Ok(None);
+        };
+        let Some((owner, id)) = self.called(path, *slot, frame, depth)? else {
+            return Ok(None);
+        };
+        let provider = &self.sites.modules[owner];
+        let Some(summary) = provider.defs.functions.get(&id) else {
+            return Ok(None);
+        };
+        if summary.asynchronous || !self.record(owner, provider.functions[&id].0, "return")? {
+            return Ok(None);
+        }
+        let child = Self::call_frame(path, summary, input, frame);
+        let mut keys = Names::new();
+        for exit in &summary.exits {
+            if let Term::Value(k @ ("null" | "undefined")) = exit
+                && (exclude == Some(*k) || exclude == Some("both"))
+            {
+                continue;
+            }
+            let Some(items) = self.names(owner, exit, &child, depth + 1)? else {
+                return Ok(None);
+            };
+            keys.extend(items);
+            if keys.len() > 64 {
+                return Ok(None);
+            }
+        }
+        Ok((!keys.is_empty()).then_some(keys))
+    }
+
     pub(super) fn lookup(
         &mut self,
         path: &str,
@@ -95,11 +153,21 @@ impl Evaluation<'_> {
         {
             return Ok(UNKNOWN);
         }
-        let Some((binding, Term::FreshRecord(_, fields))) = m.defs.constants.get(&slot) else {
-            return Ok(UNKNOWN);
-        };
         let Some(keys) = self.names(path, key, frame, depth + 1)? else {
             return Ok(UNKNOWN);
+        };
+        let Some((binding, Term::FreshRecord(_, fields))) = m.defs.constants.get(&slot) else {
+            if keys.is_empty() || !self.record(path, span, "immutable_data")? {
+                return Ok(UNKNOWN);
+            }
+            for name in keys {
+                if !super::props::ordinary(&name)
+                    || !self.dictionary(path, slot, &name, depth + 1)?
+                {
+                    return Ok(UNKNOWN);
+                }
+            }
+            return Ok("string");
         };
         if !self.record(path, *binding, "immutable_data")? || !self.record(path, span, "binding")? {
             return Ok(UNKNOWN);

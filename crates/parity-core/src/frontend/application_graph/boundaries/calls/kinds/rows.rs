@@ -170,7 +170,18 @@ impl Rows {
             }
             _ => false,
         };
-        if mutated && let Some(slot) = read(sem.scoping(), object) {
+        if !mutated {
+            return;
+        }
+        let mut root = object.without_parentheses();
+        loop {
+            root = match root {
+                Expression::StaticMemberExpression(m) => m.object.without_parentheses(),
+                Expression::ComputedMemberExpression(m) => m.object.without_parentheses(),
+                _ => break,
+            };
+        }
+        if let Some(slot) = read(sem.scoping(), root) {
             self.written.insert(slot);
         }
     }
@@ -242,6 +253,7 @@ impl Bindings {
                 _ => (),
             }
         }
+        self.defs.propagate_writes();
     }
 }
 
@@ -372,5 +384,45 @@ impl Evaluation<'_> {
             return Ok((k != super::UNKNOWN).then_some(k));
         }
         Ok((element != super::UNKNOWN).then_some(element))
+    }
+}
+
+fn owner(t: &Term) -> Option<u32> {
+    match t {
+        Term::Reference(slot)
+        | Term::Local(slot, _)
+        | Term::Read(slot, _)
+        | Term::Index(_, slot, _) => Some(*slot),
+        Term::Projection(v, _) | Term::Metadata(_, v, _) => owner(v),
+        Term::Iterated(it) => it.row().map(|(_, s)| s),
+        Term::Column(_, slot, ..) => *slot,
+        Term::Method(m)
+            if matches!(
+                m.name.as_str(),
+                "find" | "findLast" | "at" | "filter" | "slice" | "toReversed" | "toSorted"
+            ) =>
+        {
+            owner(&m.receiver)
+        }
+        _ => None,
+    }
+}
+
+impl super::Definitions {
+    fn propagate_writes(&mut self) {
+        let mut pending: Vec<_> = self.rows.written.iter().copied().collect();
+        while let Some(id) = pending.pop() {
+            let source = self.constants.get(&id).map(|(_, term)| term).or_else(|| {
+                self.flow
+                    .destructured
+                    .get(&id)
+                    .and_then(|(_, src, _)| self.flow.initializers.get(src))
+            });
+            if let Some(root) = source.and_then(owner)
+                && self.rows.written.insert(root)
+            {
+                pending.push(root);
+            }
+        }
     }
 }

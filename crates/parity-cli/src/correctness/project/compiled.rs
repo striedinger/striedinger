@@ -98,6 +98,7 @@ pub(super) fn inspect<'a>(
                 startup: host.startup,
                 closed_collections: host.closed_collections,
                 immutable_data: host.immutable_data,
+                closed_calls: host.closed_calls,
             },
             runtime,
         )?
@@ -216,6 +217,7 @@ pub(super) struct Options {
     pub(super) node_builtins: bool,
     closed_collections: bool,
     immutable_data: bool,
+    closed_calls: bool,
     startup: StartupPolicy,
     require_initialization: bool,
 }
@@ -238,6 +240,7 @@ pub(super) fn options(rest: &mut &[String]) -> Options {
         },
         closed_collections: flag("--closed-collections"),
         immutable_data: flag("--immutable-data"),
+        closed_calls: flag("--closed-calls"),
         startup: if flag("--framework-startup") {
             if flag("--deferred-loaders") {
                 StartupPolicy::DeferredLoaders
@@ -303,6 +306,10 @@ fn policy(report: &mut Json, options: Options) {
     }
     report["policy"]["closed_collections"] = json!(options.closed_collections);
     report["policy"]["immutable_data"] = json!(options.immutable_data);
+    report["policy"]["closed_calls"] = json!(options.closed_calls);
+    if options.closed_calls {
+        report["assumptions"].as_array_mut().expect("array").push(json!("For exported functions traced by application_argument, the emitted ESM graph contains every call. No additional public, framework, host, plugin, reflective or transformed callers. Each recorded import resolves to exactly the indexed implementation."));
+    }
     if options.immutable_data {
         report["assumptions"].as_array_mut().expect("array").push(json!("Traced literal records, dense row arrays and their individual rows, key and entry arrays, component lookup tables and derived dictionaries retain their own data and elements across aliases, awaits, callbacks and caches. Standard prototypes, Object.assign, Object.fromEntries, Object.entries, Object.keys, Object.getOwnPropertyNames, Promise.all, iteration and module imports without interception. React cache only reuses the selected producer's results. Traced lazy and indirectly selected components receive exactly the recorded JSX props with no extra consumers or rewriting."));
     }
@@ -357,7 +364,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v35");
+    report["semantic_model"] = json!("compiled-application-contracts-v39");
     report["scope"] = json!(
         "Conjunction of emitted export contracts (normal return for routines, normal initialization only for non-callable data under framework startup with required initialization and no explicit postconditions), local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );

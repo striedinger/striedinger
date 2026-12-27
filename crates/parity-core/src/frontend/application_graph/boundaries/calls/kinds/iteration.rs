@@ -60,9 +60,16 @@ impl Definitions {
         &mut self,
         sem: &Semantic<'_>,
         pattern: &BindingPattern<'_>,
-        array: u32,
+        receiver: &Expression<'_>,
         span: Range,
     ) {
+        let array = read(sem.scoping(), receiver);
+        if matches!(
+            pattern,
+            BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+        ) {
+            self.flow.columns.insert(span, Term::lower(sem, receiver));
+        }
         let mut column = |binding: &BindingPattern<'_>, key: String, tuple: bool| {
             if let BindingPattern::BindingIdentifier(id) = binding
                 && let Some(slot) = stable(sem.scoping(), id)
@@ -99,8 +106,6 @@ impl Definitions {
         {
             if let BindingPattern::BindingIdentifier(id) = &d.id {
                 self.iterated_binding(sem, id, &f.right, bytes(f.span), Role::Iterator);
-            } else if let Some(array) = read(sem.scoping(), &f.right) {
-                self.columns(sem, &d.id, array, bytes(f.span));
             } else if let BindingPattern::ArrayPattern(pattern) = &d.id
                 && let Expression::CallExpression(c) = f.right.without_parentheses()
                 && !c.optional
@@ -118,6 +123,8 @@ impl Definitions {
                         self.iterated_binding(sem, id, &m.object, bytes(f.span), role);
                     }
                 }
+            } else {
+                self.columns(sem, &d.id, &f.right, bytes(f.span));
             }
         }
     }
@@ -155,18 +162,24 @@ impl Bindings {
             return None;
         }
         self.defs.flow.traversals.insert(bytes(m.span));
+        if self.profile.is_some_and(|p| p.policy.immutable_data)
+            && matches!(
+                m.property.name.as_str(),
+                "map" | "filter" | "find" | "findLast" | "flatMap"
+            )
+            && let Some(exits) = super::provenance::transform(sem, f)
+        {
+            self.defs.flow.transforms.insert(bytes(call.span), exits);
+        }
         for (param, role) in params.items.iter().zip([Role::Value, Role::Index]) {
             if param.initializer.is_none()
                 && let BindingPattern::BindingIdentifier(id) = &param.pattern
             {
                 self.defs
                     .iterated_binding(sem, id, &m.object, bytes(call.span), role);
-            } else if matches!(role, Role::Value)
-                && param.initializer.is_none()
-                && let Some(array) = read(sem.scoping(), &m.object)
-            {
+            } else if matches!(role, Role::Value) && param.initializer.is_none() {
                 self.defs
-                    .columns(sem, &param.pattern, array, bytes(call.span));
+                    .columns(sem, &param.pattern, &m.object, bytes(call.span));
             }
         }
         Some(())
@@ -174,6 +187,24 @@ impl Bindings {
 }
 
 impl Evaluation<'_> {
+    pub(super) fn item_path(
+        &mut self,
+        path: &str,
+        it: &Iteration,
+        parts: &[super::origins::Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if matches!(it.role, Role::Index | Role::EntryIndex)
+            || !self.record(path, it.span, "collection")?
+        {
+            return Ok(UNKNOWN);
+        }
+        let mut chain = vec![super::origins::Part::Each];
+        chain.extend_from_slice(parts);
+        self.trace_value(path, &it.receiver, &chain, frame, depth + 1)
+    }
+
     pub(super) fn iterated(
         &mut self,
         path: &str,
@@ -246,5 +277,44 @@ impl Evaluation<'_> {
             frame,
             depth + 1,
         )
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn column_path(
+        &mut self,
+        path: &str,
+        term: &Term,
+        parts: &[super::origins::Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        use super::origins::Part;
+        let Term::Column(span, slot, key, tuple) = term else {
+            return Ok(UNKNOWN);
+        };
+        if parts.is_empty()
+            && let Some(s) = slot
+            && let Some(k) = self.row_column(path, *span, *s, key, *tuple)?
+        {
+            return Ok(k);
+        }
+        let Some(receiver) = self.sites.modules[path].defs.flow.columns.get(span) else {
+            return Ok(UNKNOWN);
+        };
+        if !self.record(path, *span, "collection")? {
+            return Ok(UNKNOWN);
+        }
+        let column = if *tuple {
+            let Ok(i) = key.parse() else {
+                return Ok(UNKNOWN);
+            };
+            Part::Index(i)
+        } else {
+            Part::Field(key.clone())
+        };
+        let mut chain = vec![Part::Each, column];
+        chain.extend_from_slice(parts);
+        self.trace_value(path, receiver, &chain, frame, depth + 1)
     }
 }

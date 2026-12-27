@@ -543,7 +543,7 @@ with tempfile.TemporaryDirectory() as temp:
     combined.validate(report)
     checks = sorted((c for c in report["project"]["modules"]["rows.js"]["checks"]
                      if c["kind"] == "hook_state"), key=lambda c: c["span"])
-    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v35":
+    if out.returncode != 1 or report["semantic_model"] != "compiled-application-contracts-v39":
         raise RuntimeError("expected mixed selection results under the current state model")
     for check, (start, writes), case in zip(checks, json.loads(oracle.stdout), cases, strict=True):
         transition, = check["state"]["transitions"]
@@ -559,7 +559,7 @@ with tempfile.TemporaryDirectory() as temp:
     report["semantic_model"] = "compiled-application-contracts-v2"
     if combined.is_valid(report):
         raise RuntimeError("current state evidence accepted under v2")
-    report["semantic_model"] = "compiled-application-contracts-v35"
+    report["semantic_model"] = "compiled-application-contracts-v39"
     write["selection"]["length"] = 65
     if combined.is_valid(report):
         raise RuntimeError("oversized selection accepted")
@@ -1353,7 +1353,7 @@ with tempfile.TemporaryDirectory() as work:
         if combined.is_valid(report):
             raise RuntimeError("accepted a whole-module check with a request index")
         del links[rule]["request"]
-    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v35"),
+    for obj, key, invalid in [(report, "semantic_model", "compiled-application-contracts-v39"),
                               (report["policy"], "package_snapshot", False),
                               (project["package_files"]["hashes"], "sample/index.js", "corrupted"),
                               (check_link, "link", None), (check_link, "status", "UNSUPPORTED"),
@@ -1758,3 +1758,34 @@ with tempfile.TemporaryDirectory() as temp:
         if combined.is_valid(result):
             raise RuntimeError(f"accepted invalid {key}")
         obj[key] = old
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    (root / "lib.ts").write_text("export function advance(n:number){let i=0;i+=n;return i}")
+    (root / "main.ts").write_text("import {advance} from './lib'; advance('2')")
+    args = [cli, "verify", "--root", root, "--application", "--standard-globals", "--standard-collections",
+            "--closed-jsx", "--closed-collections", "--immutable-data"]
+    open_report = json.loads(subprocess.run(args, capture_output=True, timeout=90).stdout)
+    out = subprocess.run([*args, "--closed-calls"], capture_output=True, timeout=90)
+    report = json.loads(out.stdout)
+    combined.validate(report)
+    if out.returncode != 1 or report["state_binding"] == open_report["state_binding"]:
+        raise RuntimeError("caller analysis must bind its policy and expose the incompatible addition")
+    state, = (c for c in report["project"]["modules"]["lib.js"]["checks"] if c["kind"] == "binding_state")
+    for engine in ("node", "bun"):
+        actual = subprocess.run([engine, "-e", "let i=0; i+='2'; console.log(typeof i)"],
+                                capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+        if state["state"]["transitions"][0]["output"] != actual:
+            raise RuntimeError("incorrect addition kind")
+    graph = report["project"].pop("caller_graph")
+    if combined.is_valid(report):
+        raise RuntimeError("missing consumer graph")
+    report["policy"]["closed_calls"] = False
+    if combined.is_valid(report):
+        raise RuntimeError("accepted application argument evidence without its policy")
+    report["project"]["caller_graph"] = graph
+    report["policy"]["closed_calls"] = True
+    report["semantic_model"] = "compiled-application-contracts-v37"
+    if combined.is_valid(report):
+        raise RuntimeError("accepted closed calls before introduction")

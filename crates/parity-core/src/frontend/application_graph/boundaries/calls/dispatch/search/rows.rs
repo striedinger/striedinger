@@ -14,6 +14,7 @@ use oxc_span::GetSpan;
 pub(super) type Keys = BTreeSet<String>;
 
 pub(super) enum Receiver {
+    Produced(u32, Range),
     Local(u32, Range),
     Field(u32, String, Range),
     Fresh(Range),
@@ -52,7 +53,11 @@ impl Rows {
             return None;
         };
         let receiver = mapped::callee(sem, map, "map")?;
-        let receiver = if let Expression::CallExpression(filter) = receiver {
+        let receiver = if let Expression::CallExpression(filter) = receiver
+            && matches!(
+                filter.callee.without_parentheses(),
+                Expression::StaticMemberExpression(_)
+            ) {
             let array = mapped::callee(sem, filter, "filter")?;
             mapped::params(filter.arguments[0].as_expression()?, effects)?;
             array
@@ -82,6 +87,10 @@ impl Rows {
                     m.property.name.to_string(),
                     span,
                 )
+            }
+            Expression::CallExpression(call) if !call.optional => {
+                self.can_guard = false;
+                Receiver::Produced(read(sem.scoping(), &call.callee)?, span)
             }
             _ => Receiver::Local(read(sem.scoping(), receiver)?, span),
         });

@@ -63,7 +63,7 @@ Use the following order. Omit any optional switch whose assumptions cannot be es
 parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
   [--esm-interface DIR SUBPATH]... [--package-snapshot DIR] [--react-runtime DIR]
   [--react-events] [--standard-globals] [--standard-collections]
-  [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections] [--immutable-data]
+  [--browser-globals] [--bundler-urls] [--node-builtins] [--closed-jsx] [--closed-collections] [--immutable-data] [--closed-calls]
   [--framework-startup [--deferred-loaders]] [--require-initialization]
   [--assume-parameters FILE | --plan-state-guards [--state-hints FILE] [--guard-destructuring]]
   [--emit-lean FRESH_PATH | --check-lean EXISTING_PATH]
@@ -71,9 +71,13 @@ parity verify --root DIR --application [--packages DIR] [--dependency DIR]...
   [--boolean-reducer SOURCE SPEC]... [--spec SPEC] [--finite]
 ```
 
-See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v36`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v35 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v36, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
+See [host and data assumptions](application-contracts.md#follow-records-arrays-and-forwarded-props) before enabling a switch. The [v1 schema](../application-contracts.schema.json) supports semantic models through `compiled-application-contracts-v40`. Supplying [dependency snapshots](application-contracts.md#check-a-package-entry-without-executing-it) requires both standard globals and collections and binds the manifest and entry hashes in `project.dependencies`. Reports use v39 by default. [Package and asset linking](application-contracts.md#verify-package-and-asset-links) selects v40, sets `policy.package_snapshot` and records `project.package_files` plus per-check `link` evidence. [Additional links](application-contracts.md#resolve-external-component-and-host-links) require explicit policy inputs. Check `project.interfaces` for package hashes and namespace declarations.
 
-Models v35 and v36 [trace callback arguments and nullable state](application-contracts.md#trace-an-argument-back-from-a-callback). Existing flags select the policies. The JSON schema version is unchanged. Regenerate proof artifacts when changing the semantic model.
+Models v39 and v40 add [exported function caller analysis](application-contracts.md#audit-exported-function-callers). The default is `policy.closed_calls=false`. With `--closed-calls`, inspect `project.caller_graph` for indexed definitions and call sites. The `application_argument` evidence rule requires this policy. A caller set alone establishes no runtime kind.
+
+Models v37 and v38 [follow a value across modules and JSX](application-contracts.md#follow-a-value-across-modules-and-jsx). Inspect `state.sources` for binding, argument, collection, prop, return and field ranges. For a selected row, inspect `state.transitions[].dispatch[].matched_row.sources` for the array producer and its caller. These use the existing v1 report format. Regenerate proof artifacts when the semantic model changes.
+
+Models v35 and v36 [trace callback arguments and nullable state](application-contracts.md#trace-an-argument-back-from-a-callback).
 
 Models v33 and v34 add [interprocedural state analysis](application-contracts.md#follow-a-write-across-function-boundaries). Existing application flags select the same policies. Inspect `state.sources` for caller, return and allocation evidence and `state.transitions` for the write outcomes. Regenerate certificates with the same compiler, source tree, dependencies and flags.
 

@@ -30,6 +30,7 @@ pub(super) fn ordinary(key: &str) -> bool {
 #[derive(Clone, Copy)]
 pub(super) enum Read<'a> {
     Field(&'a str, &'a std::collections::BTreeSet<String>),
+    Path(&'a [super::origins::Part]),
     Default(Range, &'a Term),
 }
 
@@ -107,7 +108,20 @@ impl Bindings {
             return;
         };
         if self.profile.is_some_and(|p| p.policy.immutable_data) {
-            for expr in values.values() {
+            for (&key, expr) in &values {
+                if self.profile.is_some_and(|p| p.policy.closed_collections)
+                    && ordinary(key)
+                    && let Expression::Identifier(id) = expr.without_parentheses()
+                    && let Some(reference) = id.reference_id.get()
+                    && let Some(sym) = sem.scoping().get_reference(reference).symbol_id()
+                    && sem.scoping().get_resolved_references(sym).take(2).count() == 1
+                {
+                    let slot = sem.scoping().symbol_span(sym).start;
+                    self.defs
+                        .flow
+                        .prop_uses
+                        .insert(slot, (bytes(call.span), key.to_owned()));
+                }
                 self.defs.dictionaries.prop(sem, expr);
             }
         }
@@ -166,7 +180,12 @@ impl Evaluation<'_> {
             {
                 return Ok(UNKNOWN);
             }
-            let ty = if let Some(Read::Field(name, keys)) = field {
+            let ty = if let Some(Read::Path(parts)) = field {
+                if !self.record(caller, *span, "immutable_data")? {
+                    return Ok(UNKNOWN);
+                }
+                self.trace_value(caller, term, parts, &Frame::default(), depth + 1)?
+            } else if let Some(Read::Field(name, keys)) = field {
                 if !self.record(caller, *span, "immutable_data")? {
                     return Ok(UNKNOWN);
                 }

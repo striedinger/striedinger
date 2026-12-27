@@ -84,6 +84,38 @@ impl Bindings {
         if obj.properties.len() > 64 {
             return None;
         }
+        if obj
+            .properties
+            .iter()
+            .any(|p| matches!(p, oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_)))
+        {
+            let mut reference = None;
+            for item in &obj.properties {
+                match item {
+                    oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => {
+                        match crate::frontend::emitted_jsx::name(&p.key)? {
+                            "is" => return None,
+                            "ref" => {
+                                let Expression::Identifier(id) = &p.value else {
+                                    return None;
+                                };
+                                if reference.replace(bytes(id.span)).is_some() {
+                                    return None;
+                                }
+                            }
+                            _ => (),
+                        }
+                    }
+                    oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => (),
+                    oxc_ast::ast::ObjectPropertyKind::MethodProperty(_) => return None,
+                }
+            }
+            self.defs
+                .hosts
+                .reads
+                .insert(reference?, (site.span, "dom_element"));
+            return Some(());
+        }
         let props = fields(obj)?;
         if props.len() != obj.properties.len() || props.contains_key("is") {
             return None;

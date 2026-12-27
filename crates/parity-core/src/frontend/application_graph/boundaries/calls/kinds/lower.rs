@@ -25,7 +25,7 @@ pub(super) enum Term {
     Read(u32, String),
     LastIndex(Range, u32),
     Index(Range, u32, Box<Self>),
-    Column(Range, u32, String, bool),
+    Column(Range, Option<u32>, String, bool),
     Initializer(u32),
     Action(u32),
     Incoming(Range),
@@ -177,6 +177,32 @@ impl Query {
             previous,
             op: "=",
             term: Term::Exits(bytes(expr.span()), exits),
+        })
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn fulfillment(
+        sem: &Semantic<'_>,
+        c: &CallExpression<'_>,
+        span: oxc_span::Span,
+    ) -> Option<Self> {
+        let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+            return None;
+        };
+        if c.optional
+            || m.optional
+            || m.property.name != "then"
+            || c.arguments.first()?.as_expression()?.span() != span
+        {
+            return None;
+        }
+        let source = Term::lower(sem, &m.object);
+        if !matches!(source, Term::Call(..) | Term::WebPromise(..)) {
+            return None;
+        }
+        Some(Self {
+            op: "=",
+            previous: None,
+            term: Term::Then(bytes(c.span), Box::new(source)),
         })
     }
 
@@ -345,7 +371,8 @@ fn global(sem: &Semantic<'_>, call: &CallExpression<'_>) -> Option<Kind> {
         )
         | ("String", Some("fromCharCode" | "fromCodePoint" | "raw")) => Some("string"),
         (name, Some("from" | "of")) if super::operations::typed_array(name) => Some("typed_array"),
-        ("Array", None | Some("from" | "of"))
+        ("Intl", Some("supportedValuesOf" | "getCanonicalLocales"))
+        | ("Array", None | Some("from" | "of"))
         | (
             "Object",
             Some("keys" | "values" | "entries" | "getOwnPropertyNames" | "getOwnPropertySymbols"),
@@ -635,6 +662,7 @@ impl Term {
                             | Expression::ObjectExpression(_)
                             | Expression::AwaitExpression(_)
                             | Expression::StaticMemberExpression(_)
+                            | Expression::ComputedMemberExpression(_)
                     )
                 {
                     Self::Projection(Box::new(sub(&m.object)), m.property.name.to_string())
@@ -723,13 +751,18 @@ pub(super) fn block(
             }
             Statement::SwitchStatement(sw) => {
                 let mut complete = sw.cases.iter().any(|case| case.test.is_none());
-                for case in &sw.cases {
+                for (i, case) in sw.cases.iter().enumerate() {
                     *budget = budget.checked_sub(1)?;
                     block(sem, &case.consequent, exits, depth + 1, budget)?;
-                    complete &= matches!(
-                        case.consequent.as_slice(),
-                        [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)]
-                    );
+                    complete &= match case.consequent.as_slice() {
+                        [] => i + 1 < sw.cases.len(),
+                        [Statement::BlockStatement(b)] => matches!(
+                            b.body.as_slice(),
+                            [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)]
+                        ),
+                        [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)] => true,
+                        _ => false,
+                    };
                 }
                 if complete {
                     return Some(true);
