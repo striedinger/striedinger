@@ -121,7 +121,9 @@ impl<'g> Evaluation<'g> {
             {
                 Expr::Data(k)
             }
-            Term::Reference(id) => g.read(user, Cell::Binding(path, *id)),
+            Term::Reference(id) | Term::Restricted(_, id, _) => {
+                g.read(user, Cell::Binding(path, *id))
+            }
             Term::Call(slot, _) if let Some((owner, id)) = self.callee(path, *slot, depth)? => {
                 g.read(user, Cell::Return(owner, id))
             }
@@ -177,6 +179,26 @@ impl<'g> Evaluation<'g> {
                             } else {
                                 Expr::Data("undefined")
                             });
+                        }
+                    } else if let Some((owner, index, parts)) = defs.flow.formals.get(&slot)
+                        && parts.is_empty()
+                        && let Some(sources) = defs.application.incoming.get(owner)
+                    {
+                        if !self.record(path, m.functions[owner].0, "application_argument")? {
+                            return Ok(UNKNOWN);
+                        }
+                        for (caller, key) in sources {
+                            for (at, args) in &self.sites.modules[caller].defs.application.uses[key]
+                            {
+                                if !self.record(caller, *at, "application_argument")? {
+                                    return Ok(UNKNOWN);
+                                }
+                                rules.push(if let Some(t) = args.get(*index) {
+                                    self.equation(caller, t, cell, &mut graph, 0)?
+                                } else {
+                                    Expr::Data("undefined")
+                                });
+                            }
                         }
                     } else if let Some((at, expr)) = defs.constants.get(&slot)
                         && self.record(path, *at, "binding")?

@@ -118,6 +118,35 @@ impl<'g> Evaluation<'g> {
         Ok(true)
     }
 
+    pub(super) fn buffer_kind(
+        &mut self,
+        path: &str,
+        slot: u32,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Kind>, String> {
+        let m = &self.sites.modules[path];
+        if !m
+            .profile
+            .is_some_and(|p| p.standard_globals && p.standard_collections)
+        {
+            return Ok(None);
+        }
+        if let Some(&(span, ty)) = m.defs.flow.typed.get(&slot)
+            && self.record(path, span, "global")?
+        {
+            return Ok(Some(ty));
+        }
+        if let Some((span, method @ Term::Method(inner))) = m.defs.constants.get(&slot)
+            && matches!(inner.receiver, Term::Global(_, "typed_array"))
+            && self.record(path, *span, "binding")?
+        {
+            let kind = self.trace_value(path, method, &[Part::Numeric], frame, depth + 1)?;
+            return Ok((kind != UNKNOWN).then_some(kind));
+        }
+        Ok(None)
+    }
+
     pub(super) fn follow_binding(
         &mut self,
         path: &str,
@@ -133,12 +162,9 @@ impl<'g> Evaluation<'g> {
         let d = &m.defs;
         let f = &d.flow;
         if matches!(parts, [Part::Numeric])
-            && m.profile
-                .is_some_and(|p| p.standard_globals && p.standard_collections)
-            && let Some(&(span, ty)) = f.typed.get(&slot)
-            && self.record(path, span, "global")?
+            && let Some(kind) = self.buffer_kind(path, slot, frame, depth)?
         {
-            return Ok(ty);
+            return Ok(kind);
         }
         if !parts.is_empty() && m.imports.contains_key(&slot) {
             let Some((owner, id)) = self.sites.locate(path, slot, self.index, self.budget)? else {
@@ -212,6 +238,9 @@ impl<'g> Evaluation<'g> {
                     result = Some(k);
                 }
                 return Ok(result.unwrap_or(UNKNOWN));
+            }
+            if let Some(kind) = self.application_input(path, *owner, *index, slot, &chain, depth)? {
+                return Ok(kind);
             }
             return self.callback_input(path, *owner, *index, &chain, depth);
         }
@@ -312,6 +341,14 @@ impl<'g> Evaluation<'g> {
             return Ok(UNKNOWN);
         }
         match term {
+            Term::Global(span, "typed_array")
+                if matches!(parts, [Part::Numeric | Part::Each])
+                    && let Some(kind) = self.sites.modules[path].defs.flow.buffers.get(span)
+                    && self.record(path, *span, "global")?
+                    && self.record(path, *span, "collection")? =>
+            {
+                Ok(*kind)
+            }
             Term::Global(span, "array")
                 if matches!(step, Part::Each)
                     && let Some(exits) = self.sites.modules[path].defs.flow.sequences.get(span)

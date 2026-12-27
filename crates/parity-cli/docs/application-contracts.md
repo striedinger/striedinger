@@ -1089,3 +1089,58 @@ In models v37 and v38 the compiler starts at the write and asks for `item.price`
 - The existing budgets apply to each query, including 256 evaluation steps, depth 24, eight access steps and 64 source records. Forwarding through a chain of single-use JSX values is limited to eight links. Ambiguous links, opaque calls and exhausted local budgets can leave a result unsupported.
 
 The evidence depends on immutable data across aliases and callbacks, the closed sets of JSX and collection consumers, and standard host behavior where selected. The compiler rejects detected writes and escapes. It cannot prove general heap immutability or protect against an unindexed consumer. Lean checks preservation in the extracted state table. Rust remains responsible for resolving the source graph, deriving kinds and rejecting unsupported paths. The result says nothing about whether the displayed total is the right price.
+
+## Audit exported function callers
+
+An export can be called from another bundle or by a host. Seeing only numeric arguments in the repository cannot rule out a caller passing a string. The default verifier keeps that possibility open. Use `--closed-calls` for a separate conditional result when the emitted modules account for **every invocation of each traced export**. The option does not insert guards or use TypeScript annotations as evidence.
+
+For example, put this in `app/step.ts` inside a Git repository.
+
+```ts
+export function advance(step: number) {
+  let position = 0;
+  position += step;
+  return position;
+}
+```
+
+In `app/main.ts` import and call it.
+
+```ts
+import { advance as move } from "./step";
+
+move(2);
+```
+
+Run both policies on the same files.
+
+```sh
+parity verify --root app --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data > open.json
+parity verify --root app --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data --closed-calls > closed.json
+jq '.project.caller_graph["step.js"], (.project.modules["step.js"].checks[] |
+  select(.kind=="binding_state") | {status, state})' open.json closed.json
+```
+
+The first binding check is `UNSUPPORTED`. The second is `MODEL_CHECKED` under the recorded assumptions. Replace the call with `move("2")` to get a `VIOLATED` transition under the second policy. JavaScript produces the string `"02"`. Keeping both calls leaves the common input kind unresolved. A project verdict also includes all other checks. Use the JSON even when the command exits with 1 or 2.
+
+### Read the caller graph
+
+Each row groups one stable indexed exported function definition by emitted module. `definition` and each `[module, span]` pair in `calls` refer to half-open UTF-8 byte offsets in emitted code. Multiple export names for one binding share a row. The inventory excludes functions the frontend could not bind, such as anonymous default expressions. These rows are diagnostics and do not add to coverage totals.
+
+| Reason                | Interpretation                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `direct_calls`        | All indexed references passed the direct-call audit. Check each caller before relying on the closed-world assumption. |
+| `entry_point`         | The provider is a recognized framework entry, script or workspace package.                                            |
+| `opaque_module`       | Namespace access, a dynamic import, re-export from an open module or an indexing barrier prevents closure.            |
+| `arguments_access`    | The definition contains an access to `arguments`.                                                                     |
+| `untracked_reference` | An importer or the definition has an unsupported use, escape, declaration or local budget exhaustion.                 |
+| `call_limit`          | More than 32 calls across the collected bindings.                                                                     |
+| `no_calls`            | No call sites supplied evidence.                                                                                      |
+
+The [compiler pass](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/application.rs) checks Oxc symbol references, follows private constant aliases and links imports through the existing ESM resolver. It bounds each local walk to 16 bindings and 32 pending uses, each call to 16 arguments, and the combined caller set to 32 calls. It rejects spreads, optional invocation, indirect invocation and escaping aliases. Blocked rows omit partial caller lists. A direct-call row can still have unknown arguments.
+
+For a state or destructuring check, follow `application_argument` sources from the definition to the actual arguments. Each caller gets its own lexical environment. Missing arguments supply `undefined` for simple parameters, and defaults apply only to `undefined`. Record fields and array elements require the immutable-data rules. Recursive scalar dependencies use a bounded fixed point. Unseeded cycles, disagreements and incomplete paths cannot establish a kind. Numeric typed-array reads can also preserve the element kind through in-place operations, with `undefined` possible outside the buffer.
+
+Framework discovery is incomplete. Do not enable this option if another application, framework hook, plugin, reflection or generated loader can invoke a traced export outside the listed calls. Inspect entry conventions and resolved module identities before promoting a conditional result. The compiler, closure assumption and argument inference remain trusted. Lean checks the extracted state table. Regenerating the project with another policy changes the state binding and invalidates the artifact.
