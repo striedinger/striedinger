@@ -127,6 +127,33 @@ For `function show({ title }) { return title }` called as `show(input)`, the gen
 - The planner processes edits in source order. Overlaps exclude the conflicting site and all co-dependent shared edits. Inspect `conflicts[file]` for excluded site ranges. The plan is deterministic and may skip other possible combinations. The limit is 4,096 proposed edits across both kinds and 64 KiB per edited module.
 - The Lean artifact binds the plan digest. Its state theorems cover the extracted cells. Rust checks the argument edits and the correspondence between the two inventories. A partial certificate can coexist with unresolved checks and violations.
 
+### Trace nullable values and mutations
+
+Consider a counter that a callback updates through an alias.
+
+```ts
+const totals = new Map<string, number>();
+const counts = totals;
+for (const label of labels) {
+  counts.set(label, (counts.get(label) ?? 0) + 1);
+}
+let displayed = 0;
+displayed = totals.get("paid") ?? 0;
+```
+
+Run `parity verify --root app --application --standard-globals --standard-collections --closed-jsx --closed-collections --immutable-data` and inspect the `binding_state` check for `displayed`. The inferred kind comes from the writes. The type arguments have no effect. An empty [Map](https://tc39.es/ecma262/#sec-map.prototype.get) can return `undefined`. The first increment stores a number. Assuming that all existing values are numbers, the next increment also stores a number. Clearing the map or deleting a key preserves that result because a miss still takes the fallback. An additional `counts.set("other", "unknown")` blocks the conclusion even for the key `"paid"`. The analysis joins all keys.
+
+To audit the result, follow `state.sources`. The `allocation` and `binding` ranges identify the original storage and its aliases. The `field` ranges include initial values and possible updates. The `collection`, `global`, `argument` and `return` ranges identify operations and helper calls used in the derivation. All positions are byte ranges in emitted JavaScript.
+
+The compiler uses these rules in semantic models v41 and v42.
+
+- It tracks sets of up to six possible runtime kinds through branches, default parameters, normal returns, selected optional reads and callbacks. A default parameter consumes only `undefined`. [Nullish coalescing](https://tc39.es/ecma262/#sec-binary-logical-operators) consumes both `null` and `undefined`. For example, `x ?? 0` has kind number when every possible input is a number or either empty value. A possible string blocks this result. The final state contract still requires a single payload and at most one specific empty kind.
+- For a private literal record, a dense array or an initially empty Map or Set, the compiler groups stable local aliases by allocation. It joins possible writes to each existing record field, to array elements, and separately to Map keys and values. Captured writes count even when their callback might never run. Each iteration adds possible kinds until the set stops growing. An unknown effect, an escaping reference, or a failed audit blocks this inference. Indexed writes can introduce holes, so evidence for a numeric lookup with a fallback does not establish a dense iteration domain.
+- Selected [Array.from](https://tc39.es/ecma262/#sec-array.from) operations, copies, typed-array factories, element callbacks and read-only arguments transfer element facts. Typed-array `map` converts each result to the destination element type. For synchronous `reduce` and `reduceRight` with an explicit seed, the compiler includes the empty-input result and checks callback exits for each newly reached accumulator kind.
+- This is an upper bound on possible normal results. It omits ordering, key equality, exact lengths, relationships between fields, throwing paths and termination. A successful state check says nothing about the correct count, callback frequency, or effects. The Lean checker validates the extracted transition table. Oxc resolution, alias analysis, abstract interpretation and the configured host assumptions remain trusted.
+
+The private store audit visits at most 64 references per allocation and accepts at most 32 literal fields or elements. Larger inputs, unsupported calls, accessors, uncertain writes or exhausted value sets can leave a check unresolved. The analysis adds no runtime guards. Keep the existing policy requirements, including standard built-ins and immutability of data projected through other consumers.
+
 ### Track a nullable value across cache hits
 
 ```ts

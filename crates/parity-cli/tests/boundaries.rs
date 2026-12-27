@@ -3950,7 +3950,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v40");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v42");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -4398,10 +4398,13 @@ fn producer_defaults_are_selected_only_for_missing_or_undefined_inputs() {
         &["--application"],
     );
     assert_eq!(states.len(), 7);
-    for i in [0, 3, 4] {
+    for i in [0, 1, 3, 4] {
         assert_eq!(states[i]["status"], "MODEL_CHECKED", "{:?}", states[i]);
     }
-    for i in [1, 2, 5, 6] {
+    assert_eq!(states[1]["state"]["initial_empty"], "null");
+    assert_eq!(states[1]["state"]["initial_payload"], true);
+    assert_eq!(states[1]["state"]["invariant"], "number");
+    for i in [2, 5, 6] {
         assert_eq!(states[i]["status"], "UNSUPPORTED", "{:?}", states[i]);
     }
     assert_eq!(states[5]["state"]["initial_empty"], "null");
@@ -7179,4 +7182,135 @@ fn typed_buffer_paths_keep_element_kinds_across_own_mutation_and_calls() {
     )]);
     let report = run(dir.path(), DATA_FLAGS, 2);
     expect_record_checks(&report, "binding_state", &[0, 1, 2, 4]);
+}
+
+#[test]
+fn abstract_stores_join_aliases_callbacks_and_cyclic_updates() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0,j=0,k='';
+        const xs=[1,2]; const ys=xs;ys.push(3);a=xs.pop()??0;
+        xs.forEach(v=>{b+=v});for (const v of ys)c+=v;
+        const cache=new Map();cache.set('a',(cache.get('a')??0)+1);
+        d=cache.get('k')??0;
+        for (const v of cache.values())e+=v;
+        const obj={n:1};const alias=obj;alias.n++;f=obj.n;
+        const set=new Set();set.add(1);for(const v of set)g+=v;
+        const rec={a:0};[1,2].forEach(v=>{rec.a+=v});h=rec.a;
+        const sparse=[0];sparse[100]=1;i=sparse[2]??0;
+        for(const [key,value] of cache){j=value;k=key}
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 11);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+}
+
+#[test]
+fn abstract_stores_reject_leaks_holes_and_conflicting_writers() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0,j=0,k=0,l=0,m=0;
+        const xs=[1];const ys=xs;ys.push('s');a=xs.at(-1)??0;
+        const bad={a:1};leak(bad);bad.a++;b=bad.a;
+        const sparse=[0];sparse[100]=1;for(const v of sparse)c=v;
+        const mixed={a:1};if(test)mixed.a='s';d=mixed.a;
+        const data=[1];data.forEach((v,i,all)=>{all.push('bad')});e=data.pop()??0;
+        const cache=new Map();cache.set('a',0).set('b','bad');f=cache.get('b')??0;
+        const m1=new Map();m1.set(0,1);m1.forEach(function(){arguments[2].set(0,false)});g=m1.get(0)??0;
+        const item={n:1};const alias=item;alias[key()]='bad';h=item.n;
+        const hole={n:1};delete hole.n;i=hole.n;
+        const set=new Set();set.add(1);if(flag)set.add(false);for(const value of set)j=value;
+        const dyn=[1];dyn[external()]=2;k=dyn[1]??0;
+        const changing={n:0};later(()=>{changing.n=read()});l=changing.n;
+        const nested={n:0};[nested.n]=read();m=nested.n;
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 13);
+    expect_record_checks(&r, "binding_state", &[]);
+}
+
+#[test]
+fn abstract_values_cross_calls_and_keep_both_empty_kinds() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+        export function add(x){let n=0;n+=x??1}
+        export function mixed(x){let n=0;n+=x??1}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {add,mixed} from './lib';
+        add(null);add();add(1);mixed(1);mixed('x');
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0;
+        function read(v){a+=v??0}read(null);read(undefined);read(1);
+        function withDefault(v=2){b=v}withDefault(flag?undefined:1);
+        function keepNull(v=2){c=v}keepNull(flag?null:1);
+        const a1=flag?null:other?undefined:42;d=a1??0;
+        const a2=flag?null:other?undefined:unknown();e=a2??0;
+        const a3=flag?null:other?true:42;f=1+a3;
+        const a4=flag?null:other?'text':42;g=1+a4;
+    ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 9);
+    expect_record_checks(&r, "binding_state", &[0, 2, 3, 5, 7]);
+}
+
+#[test]
+fn abstract_sequences_track_borrowers_and_mapper_conversion() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0;
+        function sorted(input){return Float64Array.from(input).toSorted()}
+        function first(data){return data[0]}
+        const xs=Array.from(sorted(input));first(xs);first(xs);
+        for(const value of xs)a+=value;
+        const ys=[...Uint8Array.of(1,2)];for(const v of ys)b=v;
+        for(const v of Array.from([1,2],(x,i)=>x+i))c=v;
+        for(const v of Uint8Array.of(1).map(x=>'4'))d=v;
+        function change(data){data[0]='bad';return data[0]}
+        const zs=Array.from(sorted(input));change(zs);for(const v of zs)e=v;
+        function indirect(data){arguments[0][0]='bad';return data[0]}
+        const ws=Array.from(sorted(input));indirect(ws);for(const v of ws)f=v;
+        function shadow(Uint8Array){for(const x of Uint8Array.from(source))g=x}
+        for(const v of Array.from([1,,2]))h=v;
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 3]);
+}
+
+#[test]
+fn abstract_folds_and_optional_reads_join_all_reachable_results() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0,j=0,k=0;
+        a=[1,2].reduce((sum,v,i)=>sum+v+i,0);
+        b=[1,2].reduceRight((prev,v)=>prev??v,null)??0;
+        c=[1,2].reduce((sum,v)=>flag?sum:'bad',0);
+        d=[1,2].reduce((sum,v)=>{if(flag)return sum+v},0);
+        e=untrusted.reduce((sum,v)=>0,0);
+        function choose(x){if(flag)return null;if(other)return undefined;return {cost:x}}
+        f=choose(42)?.cost??0;
+        const item=flag?null:{cost:1};g=item?.cost??0;
+        const items=flag?[1,2]:null;h=items?.length??0;
+        const getter=flag?null:{get cost(){return 's'}};i=getter?.cost??0;
+        const unknown=flag?{cost:1}:otherValue;j=unknown?.cost??0;
+        const written=flag?null:{cost:1};if(written)written.cost='s';k=written?.cost??0;
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 11);
+    expect_record_checks(&r, "binding_state", &[0, 1, 5, 6, 7]);
 }

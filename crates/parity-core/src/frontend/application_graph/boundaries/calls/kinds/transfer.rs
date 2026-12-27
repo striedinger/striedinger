@@ -41,6 +41,11 @@ impl<'g> Evaluation<'g> {
         depth: u8,
     ) -> Result<Kind, String> {
         match term {
+            Term::Optional(span, receiver, key) => Ok(self
+                .optional_field(path, *span, receiver, key, frame, depth)?
+                .domain()
+                .only()
+                .unwrap_or(UNKNOWN)),
             Term::Projection(object, key) => {
                 let start = self.trace.len();
                 let kind = self.project_result(path, object, key, None, frame, depth)?;
@@ -52,6 +57,9 @@ impl<'g> Evaluation<'g> {
             }
             Term::Read(slot, key) => {
                 let start = self.trace.len();
+                if let Some(v) = self.stored(path, *slot, "record", key, depth)? {
+                    return Ok(v.domain().only().unwrap_or(UNKNOWN));
+                }
                 let kind = self.project(path, *slot, key, frame, depth)?;
                 if kind != UNKNOWN {
                     return Ok(kind);
@@ -175,21 +183,13 @@ impl<'g> Evaluation<'g> {
             }
             return self.follow_binding(owner, id, parts, &Frame::default(), depth + 1);
         }
+        if let Some(k) = self.stored_element(path, slot, parts, depth)? {
+            return Ok(k);
+        }
         if !parts.is_empty() && d.builders.contains_key(&slot) {
             return self.built(path, slot, frame, depth, parts);
         }
-        if !parts.is_empty()
-            && (!m
-                .profile
-                .is_some_and(|p| p.standard_collections && p.policy.immutable_data)
-                || d.rows.escaped.contains(&slot)
-                    && !f.single_inputs.contains(&slot)
-                    && !f.forwarded.contains(&slot)
-                || d.rows.written.contains(&slot)
-                || f.receivers
-                    .get(&slot)
-                    .is_some_and(|calls| calls.len() > 32 || !calls.is_subset(&f.traversals)))
-        {
+        if !parts.is_empty() && !self.path_allowed(path, slot, parts, depth)? {
             return Ok(UNKNOWN);
         }
         if !parts.is_empty()
@@ -349,6 +349,14 @@ impl<'g> Evaluation<'g> {
             {
                 Ok(*kind)
             }
+            Term::Global(span, "array") | Term::FreshArray(span, _)
+                if matches!(step, Part::Each)
+                    && let Some(src) = self.sites.modules[path].defs.flow.copied.get(span)
+                    && self.record(path, *span, "global")?
+                    && self.record(path, *span, "collection")? =>
+            {
+                self.trace_value(path, src, parts, frame, depth + 1)
+            }
             Term::Global(span, "array")
                 if matches!(step, Part::Each)
                     && let Some(exits) = self.sites.modules[path].defs.flow.sequences.get(span)
@@ -379,20 +387,7 @@ impl<'g> Evaluation<'g> {
                 if self.record(path, *span, "immutable_data")?
                     && self.record(path, *span, "collection")? =>
             {
-                match step {
-                    Part::Field(key)
-                        if let Ok(i) = key.parse::<usize>()
-                            && i.to_string() == *key
-                            && let Some(value) = items.get(i) =>
-                    {
-                        self.trace_value(path, value, tail, frame, depth + 1)
-                    }
-                    Part::Index(i) if let Some(value) = items.get(*i) => {
-                        self.trace_value(path, value, tail, frame, depth + 1)
-                    }
-                    Part::Each => self.same_path(path, items, tail, frame, depth),
-                    _ => Ok(UNKNOWN),
-                }
+                self.array_path(path, items, parts, frame, depth)
             }
             Term::Operator("join" | "&&" | "||", p) => {
                 let first = self.trace_value(path, &p.0, parts, frame, depth + 1)?;
@@ -493,5 +488,62 @@ impl<'g> Evaluation<'g> {
             result = Some(k);
         }
         Ok(result.unwrap_or(UNKNOWN))
+    }
+}
+
+impl Evaluation<'_> {
+    fn stored_element(
+        &mut self,
+        path: &str,
+        slot: u32,
+        parts: &[Part],
+        depth: u8,
+    ) -> Result<Option<Kind>, String> {
+        if matches!(parts, [Part::Each | Part::Numeric])
+            && let Some(v) = self.stored(
+                path,
+                slot,
+                if matches!(parts, [Part::Each]) {
+                    "dense"
+                } else {
+                    "array"
+                },
+                "value",
+                depth,
+            )?
+        {
+            return Ok(Some(v.domain().only().unwrap_or(UNKNOWN)));
+        }
+
+        Ok(None)
+    }
+}
+
+impl Evaluation<'_> {
+    fn array_path(
+        &mut self,
+        path: &str,
+        items: &[Term],
+        parts: &[Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let Some((step, tail)) = parts.split_first() else {
+            return Ok(UNKNOWN);
+        };
+        match step {
+            Part::Field(key)
+                if let Ok(i) = key.parse::<usize>()
+                    && i.to_string() == *key
+                    && let Some(value) = items.get(i) =>
+            {
+                self.trace_value(path, value, tail, frame, depth + 1)
+            }
+            Part::Index(i) if let Some(value) = items.get(*i) => {
+                self.trace_value(path, value, tail, frame, depth + 1)
+            }
+            Part::Each => self.same_path(path, items, tail, frame, depth),
+            _ => Ok(UNKNOWN),
+        }
     }
 }

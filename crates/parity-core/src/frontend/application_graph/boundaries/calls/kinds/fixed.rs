@@ -1,4 +1,4 @@
-use super::{BTreeMap, Evaluation, Kind, Term, UNKNOWN, state};
+use super::{BTreeMap, Evaluation, Kind, Term, UNKNOWN, values::Values};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -21,28 +21,11 @@ struct Graph<'a> {
 }
 
 impl Expr<'_> {
-    fn apply(&self, facts: &BTreeMap<Cell<'_>, Kind>) -> Option<Kind> {
+    fn apply(&self, facts: &BTreeMap<Cell<'_>, Values>) -> Values {
         match self {
-            Self::Data(k) => Some(k),
-            Self::Read(cell) => facts.get(cell).copied(),
-            Self::Binary(op, pair) => {
-                let (a, b) = (pair.0.apply(facts), pair.1.apply(facts));
-                if *op == "join" && (a.is_none() || b.is_none()) {
-                    return a.or(b);
-                }
-                let (a, b) = (a?, b?);
-                if a == UNKNOWN || b == UNKNOWN {
-                    return Some(UNKNOWN);
-                }
-                Some(match *op {
-                    "join" | "||" | "&&" if a == b => a,
-                    "??" if matches!(a, "undefined" | "null") => b,
-                    "??" => a,
-                    "||" if matches!(a, "undefined" | "null") => b,
-                    "&&" if matches!(a, "undefined" | "null") => a,
-                    _ => state::binary(op, a, b),
-                })
-            }
+            Self::Data(k) => Values::one(k),
+            Self::Read(cell) => facts.get(cell).copied().unwrap_or(Values::BOTTOM),
+            Self::Binary(op, pair) => pair.0.apply(facts).apply(op, pair.1.apply(facts)),
         }
     }
 }
@@ -60,24 +43,20 @@ impl<'a> Graph<'a> {
         let mut facts = BTreeMap::new();
         let mut queue = self.rules.keys().copied().collect::<BTreeSet<_>>();
         while let Some(node) = queue.pop_first() {
-            let mut value = None;
+            let prior = facts.get(&node).copied().unwrap_or(Values::BOTTOM);
+            let mut value = prior;
             for expr in &self.rules[&node] {
                 *budget = budget
                     .checked_sub(1)
                     .ok_or("call graph propagation budget exceeded")?;
-                if let Some(next) = expr.apply(&facts) {
-                    if next == UNKNOWN || value.is_some_and(|k| k != next) {
-                        return Ok(UNKNOWN);
-                    }
-                    value = Some(next);
+                value = value.join(expr.apply(&facts));
+                if value == Values::Top {
+                    return Ok(UNKNOWN);
                 }
             }
-            if let Some(k) = value {
-                if let Some(old) = facts.insert(node, k) {
-                    if old != k {
-                        return Ok(UNKNOWN);
-                    }
-                } else if let Some(users) = self.users.get(&node) {
+            if prior != value {
+                facts.insert(node, value);
+                if let Some(users) = self.users.get(&node) {
                     queue.extend(users);
                 }
             }
@@ -85,7 +64,7 @@ impl<'a> Graph<'a> {
         if facts.len() != self.rules.len() {
             return Ok(UNKNOWN);
         }
-        Ok(facts[&root])
+        Ok(facts[&root].domain().only().unwrap_or(UNKNOWN))
     }
 }
 

@@ -408,6 +408,13 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
+        if matches!(method.name.as_str(), "reduce" | "reduceRight") {
+            return Ok(self
+                .fold_values(path, method, frame, depth)?
+                .domain()
+                .only()
+                .unwrap_or(UNKNOWN));
+        }
         let receiver = self.receiver_kind(path, &method.receiver, frame, depth)?;
         if receiver == "promise"
             && matches!(method.name.as_str(), "then" | "catch" | "finally")
