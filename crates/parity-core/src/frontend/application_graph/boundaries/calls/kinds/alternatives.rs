@@ -84,6 +84,13 @@ impl Evaluation<'_> {
             return Ok(v.domain());
         }
         match term {
+            Term::Method(m) if matches!(m.name.as_str(), "match" | "exec") => {
+                self.optional_result(path, term, frame, depth)
+            }
+            Term::BrowserMaybe(..)
+            | Term::Projection(..)
+            | Term::OptionalJoin(..)
+            | Term::Optional(..) => self.optional_result(path, term, frame, depth),
             Term::Await(inner) => self.settle(path, inner, frame, depth + 1),
             Term::Method(m)
                 if self.sites.modules[path]
@@ -95,21 +102,6 @@ impl Evaluation<'_> {
                 self.method_result(path, m.span)
             }
             Term::Reference(slot) => self.binding_results(path, *slot, frame, depth),
-            Term::Method(m)
-                if m.name == "exec"
-                    && self.sites.modules[path]
-                        .defs
-                        .patterns
-                        .exec
-                        .contains(&m.span)
-                    && self.record(path, m.span, "immutable_data")?
-                    && self.record(path, m.span, "global")? =>
-            {
-                Ok(Domain {
-                    payload: Some("array"),
-                    empty: Some("null"),
-                })
-            }
             Term::Method(m)
                 if matches!(m.name.as_str(), "at" | "find" | "findLast")
                     && let Term::Reference(slot) | Term::Local(slot, _) = &m.receiver
@@ -172,6 +164,99 @@ impl Evaluation<'_> {
         }
     }
 
+    fn string_match(
+        &mut self,
+        path: &str,
+        m: &super::lower::Method,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<bool, String> {
+        Ok(m.name == "match"
+            && m.plain_search
+            && self.sites.modules[path]
+                .profile
+                .is_some_and(|p| p.standard_globals && p.standard_collections)
+            && self.receiver_kind(path, &m.receiver, frame, depth)? == "string"
+            && self.record(path, m.span, "global")?)
+    }
+
+    fn optional_result(
+        &mut self,
+        path: &str,
+        term: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Domain, String> {
+        match term {
+            Term::Method(m)
+                if m.name == "exec"
+                    && self.sites.modules[path]
+                        .defs
+                        .patterns
+                        .exec
+                        .contains(&m.span)
+                    && self.record(path, m.span, "immutable_data")?
+                    && self.record(path, m.span, "global")? =>
+            {
+                Ok(Domain {
+                    payload: Some("array"),
+                    empty: Some("null"),
+                })
+            }
+            Term::BrowserMaybe(source, call, kind)
+                if self.sites.modules[path]
+                    .profile
+                    .is_some_and(|p| p.browser_globals)
+                    && self.record(path, *source, "browser")?
+                    && self.record(path, *call, "browser")? =>
+            {
+                Ok(Domain {
+                    payload: Some(kind),
+                    empty: Some("null"),
+                })
+            }
+            Term::Projection(receiver, key)
+                if let Term::Method(m) = receiver.as_ref()
+                    && matches!(
+                        m.name.as_str(),
+                        "getTracks" | "getVideoTracks" | "getAudioTracks"
+                    )
+                    && key
+                        .parse::<u32>()
+                        .is_ok_and(|n| n.to_string() == *key && n < u32::MAX)
+                    && self.sites.modules[path]
+                        .profile
+                        .is_some_and(|p| p.browser_globals && p.standard_collections)
+                    && self.receiver_kind(path, &m.receiver, frame, depth)? == "media_stream"
+                    && self.record(path, m.span, "browser")?
+                    && self.record(path, m.span, "collection")? =>
+            {
+                Ok(Domain {
+                    payload: Some("media_track"),
+                    empty: Some("undefined"),
+                })
+            }
+            Term::OptionalJoin(at, receiver)
+                if let Term::Method(m) = receiver.as_ref()
+                    && self.string_match(path, m, frame, depth)?
+                    && self.record(path, *at, "collection")? =>
+            {
+                Ok(Domain {
+                    payload: Some("string"),
+                    empty: Some("undefined"),
+                })
+            }
+            Term::Optional(span, receiver, key) => Ok(self
+                .optional_field(path, *span, receiver, key, frame, depth + 1)?
+                .domain()),
+            Term::Method(m) if self.string_match(path, m, frame, depth)? => Ok(Domain {
+                payload: Some("array"),
+                empty: Some("null"),
+            }),
+            _ => Ok(Domain::single(self.eval(path, term, frame, depth + 1)?)),
+        }
+    }
+
     fn binding_results(
         &mut self,
         path: &str,
@@ -184,6 +269,16 @@ impl Evaluation<'_> {
             && self.record(path, span, "state")?
         {
             return Ok(domain);
+        }
+        if let Some((at, source, fields)) = defs.flow.destructured.get(&id)
+            && matches!(fields.as_slice(), [super::origins::Part::Index(_)])
+            && self.record(path, *at, "binding")?
+            && self.file_element(path, id, &defs.flow.initializers[source], frame, depth)?
+        {
+            return Ok(Domain {
+                payload: Some("file"),
+                empty: Some("undefined"),
+            });
         }
         if let Some((at, inner)) = defs
             .flow

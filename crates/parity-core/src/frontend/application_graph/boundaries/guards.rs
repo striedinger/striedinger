@@ -224,7 +224,7 @@ pub(super) fn nonnull(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> Optio
     .map(|((), span)| span)
 }
 
-fn comparison(
+pub(super) fn comparison(
     sem: &Semantic<'_>,
     test: &Expression<'_>,
     positive: bool,
@@ -537,31 +537,64 @@ pub(super) fn exclusion(
         if establishes(sem, test, positive, slot, 0) {
             return Some("both");
         }
-        let Expression::BinaryExpression(b) = test.without_parentheses() else {
-            return None;
-        };
-        if !matches!(
-            (b.operator.as_str(), positive),
-            ("!==", true) | ("===", false)
-        ) {
+        excluded(sem, test, positive, slot, 0)
+    })
+}
+
+fn excluded(
+    sem: &Semantic<'_>,
+    test: &Expression<'_>,
+    positive: bool,
+    slot: u32,
+    depth: u8,
+) -> Option<&'static str> {
+    if depth >= 8 {
+        return None;
+    }
+    match test.without_parentheses() {
+        Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
+            return excluded(sem, &u.argument, !positive, slot, depth + 1);
+        }
+        Expression::LogicalExpression(l)
+            if matches!(
+                (l.operator.as_str(), positive),
+                ("&&", true) | ("||", false)
+            ) =>
+        {
+            let a = excluded(sem, &l.left, positive, slot, depth + 1);
+            let b = excluded(sem, &l.right, positive, slot, depth + 1);
+            return if a.is_some() && b.is_some() && a != b {
+                Some("both")
+            } else {
+                a.or(b)
+            };
+        }
+        _ => (),
+    }
+    let Expression::BinaryExpression(b) = test.without_parentheses() else {
+        return None;
+    };
+    if !matches!(
+        (b.operator.as_str(), positive),
+        ("!==", true) | ("===", false)
+    ) {
+        return None;
+    }
+    let check = |a: &Expression<'_>, v: &Expression<'_>| {
+        if read(sem.scoping(), a) != Some(slot) {
             return None;
         }
-        let check = |a: &Expression<'_>, v: &Expression<'_>| {
-            if read(sem.scoping(), a) != Some(slot) {
-                return None;
+        match v.without_parentheses() {
+            Expression::NullLiteral(_) => Some("null"),
+            Expression::Identifier(name)
+                if name.name == "undefined" && read(sem.scoping(), v).is_none() =>
+            {
+                Some("undefined")
             }
-            match v.without_parentheses() {
-                Expression::NullLiteral(_) => Some("null"),
-                Expression::Identifier(name)
-                    if name.name == "undefined" && read(sem.scoping(), v).is_none() =>
-                {
-                    Some("undefined")
-                }
-                _ => None,
-            }
-        };
-        check(&b.left, &b.right).or_else(|| check(&b.right, &b.left))
-    })
+            _ => None,
+        }
+    };
+    check(&b.left, &b.right).or_else(|| check(&b.right, &b.left))
 }
 
 pub(super) fn predicate(

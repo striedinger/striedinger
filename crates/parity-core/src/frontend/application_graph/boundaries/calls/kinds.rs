@@ -18,6 +18,7 @@ mod cache;
 mod callbacks;
 mod closed;
 mod completion;
+mod consumers;
 mod containers;
 mod dictionary;
 mod dominance;
@@ -43,6 +44,7 @@ mod streams;
 mod transfer;
 mod values;
 mod variants;
+mod web;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use alternatives::Domain;
@@ -55,6 +57,7 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     stores: store::Stores,
+    consumers: consumers::Consumers,
     flow: origins::Origins,
     application: application::Application,
     callbacks: callbacks::Callbacks,
@@ -225,6 +228,9 @@ impl Bindings {
         if p.policy.immutable_data && p.standard_collections {
             self.rows(sem);
             if p.standard_globals {
+                if p.policy.closed_calls {
+                    self.factory_parameters();
+                }
                 self.closed_receivers(sem);
                 self.stores(sem, &flow);
                 self.borrows(sem);
@@ -264,6 +270,9 @@ impl Bindings {
         }
         if p.react && p.closed_jsx && p.standard_collections && p.policy.immutable_data {
             self.relay(sem, d);
+            if p.browser_globals && p.react_events {
+                self.defs.hosts.unpack(sem, d);
+            }
         }
         if p.policy.immutable_data {
             self.variant(sem, d);
@@ -662,6 +671,9 @@ impl Evaluation<'_> {
             (path, slot)
         };
         let defs = &self.sites.modules[owner].defs;
+        if defs.consumers.params.contains_key(&id) {
+            return self.method_input(owner, id, depth);
+        }
         if defs.relays.uses.contains_key(&id) {
             let start = self.trace.len();
             let k = self.relay_kind(owner, id, depth)?;
@@ -695,29 +707,7 @@ impl Evaluation<'_> {
             return self.prop(owner, *component, key, None, depth);
         }
         if let Some(inputs) = defs.inputs.get(&id) {
-            if inputs.len() > 1 && defs.flow.formals.contains_key(&id) {
-                let k = self.invariant(owner, id, false)?;
-                if k != UNKNOWN {
-                    return Ok(k);
-                }
-            }
-            let mut result = None;
-            for (span, term) in inputs {
-                if !self.record(owner, *span, "argument")? {
-                    return Ok(UNKNOWN);
-                }
-                let hypothesis = Frame {
-                    previous: result.map(|kind| (id, kind)),
-                    ..Frame::default()
-                };
-                let ty = self.eval(owner, term, &hypothesis, depth + 1)?;
-                let ty = self.argument(owner, id, ty, &Frame::default(), depth)?;
-                if ty == UNKNOWN || result.is_some_and(|k| k != ty) {
-                    return Ok(UNKNOWN);
-                }
-                result = Some(ty);
-            }
-            return Ok(result.unwrap_or(UNKNOWN));
+            return self.join_arguments(owner, id, inputs, depth);
         }
         if let Some(&(function, index)) = defs.application.defaults.get(&id)
             && let Some(kind) = self.application_input(owner, function, index, id, &[], depth)?
@@ -735,6 +725,39 @@ impl Evaluation<'_> {
         } else {
             self.eval(owner, expr, &Frame::default(), depth + 1)
         }
+    }
+
+    fn join_arguments(
+        &mut self,
+        owner: &str,
+        id: u32,
+        inputs: &[(Range, Term)],
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let defs = &self.sites.modules[owner].defs;
+        if inputs.len() > 1 && defs.flow.formals.contains_key(&id) {
+            let k = self.invariant(owner, id, false)?;
+            if k != UNKNOWN {
+                return Ok(k);
+            }
+        }
+        let mut result = None;
+        for (span, term) in inputs {
+            if !self.record(owner, *span, "argument")? {
+                return Ok(UNKNOWN);
+            }
+            let hypothesis = Frame {
+                previous: result.map(|kind| (id, kind)),
+                ..Frame::default()
+            };
+            let ty = self.eval(owner, term, &hypothesis, depth + 1)?;
+            let ty = self.argument(owner, id, ty, &Frame::default(), depth)?;
+            if ty == UNKNOWN || result.is_some_and(|k| k != ty) {
+                return Ok(UNKNOWN);
+            }
+            result = Some(ty);
+        }
+        Ok(result.unwrap_or(UNKNOWN))
     }
 
     fn incoming(
@@ -821,6 +844,8 @@ impl Evaluation<'_> {
         let Some((provider, span, _, Some(summary))) = target else {
             return if matches!(term, Term::Initializer(_) | Term::Action(_)) {
                 self.reference(path, slot, frame, depth)
+            } else if !awaited && matches!(term, Term::Call(_, args) if args.is_empty()) {
+                self.factory_output(path, slot, depth)
             } else {
                 Ok(UNKNOWN)
             };
@@ -1047,6 +1072,20 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
+        if let Term::Method(m) = inner
+            && matches!(m.name.as_str(), "text" | "arrayBuffer")
+            && self.file_receiver(path, &m.receiver, frame, depth)?
+        {
+            return self.web_result(
+                path,
+                m.span,
+                if m.name == "text" {
+                    "string"
+                } else {
+                    "array_buffer"
+                },
+            );
+        }
         if let Term::WebPromise(span, kind) = inner {
             return self.web_result(path, *span, kind);
         }
@@ -1072,7 +1111,18 @@ impl Evaluation<'_> {
         let module = &self.sites.modules[path];
         match term {
             Term::MemberOf(span, slot, test) => {
-                if self.membership(path, *span, *test, depth)?.is_some() {
+                if let Some((owner, id)) = self.callee(path, *test, depth)?
+                    && let Some(&(at, kind)) = self.sites.modules[owner]
+                        .defs
+                        .membership
+                        .primitives
+                        .get(&id)
+                    && !self.sites.modules[owner].effects.dynamic
+                    && self.record(path, *span, "guard")?
+                    && self.record(owner, at, "return")?
+                {
+                    Ok(kind)
+                } else if self.membership(path, *span, *test, depth)?.is_some() {
                     Ok("string")
                 } else {
                     self.reference(path, *slot, frame, depth)
@@ -1118,8 +1168,8 @@ impl Evaluation<'_> {
             Term::Value(k) | Term::Local(_, k) => Ok(k),
             Term::Text(_) => Ok("string"),
             Term::Construct(span, slot) => self.instance(path, *slot, *span),
-            Term::Transform(..) => Ok(UNKNOWN),
-            Term::StreamItem(span, src) => self.stream_item(path, *span, src),
+            Term::Transform(..) | Term::BrowserMaybe(..) | Term::OptionalJoin(..) => Ok(UNKNOWN),
+            Term::StreamItem(span, src) => self.stream_item(path, *span, src, frame, depth),
             Term::Host(span) => self.host_read(path, *span),
             Term::FreshArray(..) => Ok("array"),
             Term::FreshRecord(..) | Term::PartialRecord(..) | Term::Factory(_) => Ok("record"),

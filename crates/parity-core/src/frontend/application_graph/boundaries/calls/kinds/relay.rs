@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Relays {
     sources: BTreeMap<u32, Range>,
+    deferred: std::collections::BTreeSet<u32>,
     pub(super) uses: BTreeMap<u32, (Range, u32, u32)>,
     outputs: BTreeMap<u32, Range>,
 }
@@ -38,10 +39,16 @@ impl Bindings {
         if let BindingPattern::BindingIdentifier(id) = &d.id {
             let input = read(scope, first)?;
             if self.defs.relays.sources.get(&input) == Some(&span) {
-                self.defs.relays.uses.insert(
-                    stable(scope, id)?,
-                    (bytes(c.span), read(scope, &c.callee)?, input),
-                );
+                let slot = stable(scope, id)?;
+                if c.arguments.len() == 1
+                    && imported(sem, &c.callee) == Some(("react", "useDeferredValue"))
+                {
+                    self.defs.relays.deferred.insert(slot);
+                }
+                self.defs
+                    .relays
+                    .uses
+                    .insert(slot, (bytes(c.span), read(scope, &c.callee)?, input));
             }
             return Some(());
         }
@@ -111,6 +118,12 @@ impl Evaluation<'_> {
         };
         if !matches!(kind, "string" | "number" | "boolean" | "bigint") {
             return Ok(UNKNOWN);
+        }
+        if defs.relays.deferred.contains(&id)
+            && self.record(path, call, "binding")?
+            && self.record(path, state, "state")?
+        {
+            return Ok(kind);
         }
         let Some((owner, function)) = self.callee(path, target, depth)? else {
             return Ok(UNKNOWN);

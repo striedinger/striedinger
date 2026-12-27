@@ -60,6 +60,16 @@ impl<'g> Evaluation<'g> {
             }
             Term::Read(slot, key) => {
                 let start = self.trace.len();
+                if matches!(key.as_str(), "name" | "type" | "lastModified")
+                    && self.file_receiver(path, &Term::Reference(*slot), frame, depth)?
+                {
+                    return Ok(if key == "lastModified" {
+                        "number"
+                    } else {
+                        "string"
+                    });
+                }
+                self.trace.truncate(start);
                 if let Some(v) = self.stored(path, *slot, "record", key, depth)? {
                     return Ok(v.domain().only().unwrap_or(UNKNOWN));
                 }
@@ -304,7 +314,7 @@ impl<'g> Evaluation<'g> {
         Ok(None)
     }
 
-    fn input_path(
+    pub(super) fn input_path(
         &mut self,
         path: &str,
         inputs: &[(Range, Term)],
@@ -351,6 +361,11 @@ impl<'g> Evaluation<'g> {
                     && self.record(path, *span, "collection")? =>
             {
                 Ok(*kind)
+            }
+            Term::Global(span, "array")
+                if matches!(parts, [Part::Each]) && self.file_copy(path, *span)? =>
+            {
+                Ok("file")
             }
             Term::Global(span, "array") | Term::FreshArray(span, _)
                 if matches!(step, Part::Each)

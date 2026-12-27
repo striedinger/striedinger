@@ -105,8 +105,9 @@ impl Effects {
     }
 }
 
-pub(super) fn explicit<'a>(
+pub(in super::super) fn explicit<'a>(
     obj: &'a ObjectExpression<'a>,
+    host: bool,
 ) -> Option<BTreeMap<&'a str, &'a Expression<'a>>> {
     if obj.properties.len() > 64 {
         return None;
@@ -140,7 +141,9 @@ pub(super) fn explicit<'a>(
                     }
                     variants.extend(map.into_keys());
                 }
-                if !variants.into_iter().all(|key| keys.insert(key)) {
+                if host && variants.contains("is")
+                    || !variants.into_iter().all(|key| keys.insert(key))
+                {
                     return None;
                 }
             }

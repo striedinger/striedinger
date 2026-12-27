@@ -8,6 +8,7 @@ use oxc_ast::ast::{FormalParameters, Function, VariableDeclarator};
 #[derive(Default)]
 pub(super) struct Membership {
     tests: BTreeMap<u32, (Range, u32)>,
+    pub(super) primitives: BTreeMap<u32, (Range, super::Kind)>,
     fulfilled: BTreeMap<u32, (Range, Term)>,
 }
 
@@ -31,8 +32,13 @@ impl Membership {
         }
         let slot = stable(sem.scoping(), f.id.as_ref()?)?;
         let input = single(sem, &f.params)?;
-        let Expression::CallExpression(c) = returned(f.body.as_ref()?)?.without_parentheses()
-        else {
+        let expression = returned(f.body.as_ref()?)?.without_parentheses();
+        if let Some(kind) = super::super::super::guards::comparison(sem, expression, true, input, 0)
+        {
+            self.primitives.insert(slot, (bytes(f.span), kind));
+            return Some(());
+        }
+        let Expression::CallExpression(c) = expression else {
             return None;
         };
         let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {

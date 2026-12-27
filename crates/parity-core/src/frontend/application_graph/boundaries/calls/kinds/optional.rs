@@ -22,6 +22,19 @@ impl Evaluation<'_> {
         }
         self.remaining -= 1;
         match receiver {
+            Term::Method(m)
+                if m.name == "exec"
+                    && module.profile.is_some_and(|p| p.standard_globals)
+                    && (matches!(m.receiver, Term::Value("regexp"))
+                        || module.defs.patterns.exec.contains(&m.span))
+                    && key
+                        .parse::<u32>()
+                        .is_ok_and(|i| i.to_string() == key && i < u32::MAX)
+                    && self.record(path, m.span, "global")?
+                    && self.record(path, span, "collection")? =>
+            {
+                Ok(Values::one("string").join(Values::one("undefined")))
+            }
             Term::Value("null" | "undefined") => Ok(Values::one("undefined")),
             Term::Operator("join", pair) => {
                 let a = self.optional_field(path, span, &pair.0, key, frame, depth + 1)?;

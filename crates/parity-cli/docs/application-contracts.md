@@ -222,6 +222,65 @@ python3 crates/parity-cli/applications/state_corpus.py before/web-state.json aft
 
 The comparison follows each original check with one unresolved write, even if the number of pending writes changes. It rejects different snapshots, compiler settings, policies, assumptions or state and write identities. Supply two package-linked reports to compare a linked deployment configuration. Comparing a linked report with an unlinked one would conflate dependency changes with compiler changes.
 
+### Trace a write back to its producer
+
+Models v51 and v52 can follow a state write through a returned method. Run this two-file example in a directory named `src`.
+
+`src/meter.ts`
+
+```ts
+export function meter() {
+  let last = 0;
+  return {
+    sample(value) {
+      last = value;
+      return last;
+    },
+  };
+}
+```
+
+`src/run.ts`
+
+```ts
+import { meter } from "./meter";
+
+const instance = meter();
+instance.sample(Date.now());
+```
+
+```sh
+parity verify --root src --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data --closed-calls > report.json
+jq '.project.modules["meter.js"].checks[] | select(.kind == "binding_state")' report.json
+```
+
+Look for a numeric `state.invariant` and follow `state.sources` back to the allocation, calls and global. Add `instance.sample("later")` and the input kinds disagree. Pass the object to an untracked consumer and the argument evidence also disappears. A checked number can include NaN or either infinity. The result establishes no bound or monotonicity property for the timestamps.
+
+The analysis requires all of the following evidence.
+
+- The compiler can enumerate every call to the exported factory. It returns a fresh object literal with statically named methods that do not depend on `this` or `super`. The method parameter must be stable and have no default.
+- Each receiver is bound to a local constant. Every use is a direct method invocation or a supported forwarding call through a local function parameter. Extracting a method, changing the receiver, using reflective arguments or exporting the object blocks this route.
+- All relevant invocations supply an argument of the same established kind. For a callback parameter invoked without arguments, Parity can also follow the normal returns of inline synchronous zero-parameter functions supplied at every closed call.
+
+For a private cache, Parity can use induction over the stored values. An initially empty Map can return `undefined` or an earlier value. If every insertion stores the same local that was read and every assignment to it preserves the inferred kind, a later lookup still has that kind or is absent. An empty array with `push` or `unshift` and `at`, `pop` or `shift` follows the same rule. A final return can publish the cache after the last internal observation. Passing it to an unknown consumer, scheduling a reader that survives publication or adding another writer loses the guarantee.
+
+#### Browser and React results
+
+These rules require the existing host contracts. Use `--browser-globals` only with standard browser APIs, receivers and fulfillment values throughout the trace. Adding `--react-events` also requires genuine React dispatch. A method with a familiar name on an arbitrary argument supplies no evidence.
+
+| Source                                                                                                                                | What a completed operation can produce                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [TreeWalker traversal](https://dom.spec.whatwg.org/#interface-treewalker) from `document.createTreeWalker`                            | `dom_node` or `null`                                                                                                                                              |
+| [Canvas context](https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext) on a fresh HTML canvas with literal `"2d"` | `canvas_context_2d` or `null`                                                                                                                                     |
+| [MediaStream tracks](https://www.w3.org/TR/mediacapture-streams/#dom-mediastream-gettracks) from recognized capture results           | A numeric literal index can produce `media_track` or `undefined`                                                                                                  |
+| [Fetch](https://fetch.spec.whatwg.org/#fetch-method) and async iteration of its response body                                         | `fetch_response` on fulfillment and byte arrays on successful iteration. A body can be absent and a read can fail.                                                |
+| [FileList](https://w3c.github.io/FileAPI/#filelist-section) copied by `Array.from(event.currentTarget.files ?? [])`                   | Elements have kind `file`. Destructuring can also give `undefined`. Standard name and type getters give strings. Awaiting `text()` gives a string on fulfillment. |
+
+The compiler checks handlers and copies in the emitted graph. It can follow a synchronous input handler across a conditional spread when both sets of keys are known, disjoint from the explicit props and exclude `is`. A callback passed through JSX needs a closed delivery path. Unknown spreads, event escapes, mixed sources and later writes can block the analysis. Native drop listeners can receive synthetic events, so a property called `dataTransfer.files` alone is insufficient. For [useDeferredValue](https://react.dev/reference/react/useDeferredValue), one argument from a proven primitive state cell preserves its kind across renders. A separate initial value needs its own analysis.
+
+A strict check against `undefined` in a conjunction can exclude that outcome on the true path. A disjunction needs the corresponding false path. An imported predicate can establish a primitive kind when its single return expression implies a strict comparison on its stable parameter. Neither a type annotation nor a function name establishes this fact. Optional RegExp captures preserve `undefined` and optional joins of standard match arrays need a fallback before Parity can conclude a string result.
+
 ### Which writes can a read observe?
 
 Models v49 and v50 use execution order for writes to private records. Consider a counter initialized from a source Parity cannot inspect.
