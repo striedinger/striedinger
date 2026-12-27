@@ -85,6 +85,15 @@ impl Evaluation<'_> {
         }
         match term {
             Term::Await(inner) => self.settle(path, inner, frame, depth + 1),
+            Term::Method(m)
+                if self.sites.modules[path]
+                    .defs
+                    .closed
+                    .targets
+                    .contains_key(&m.span) =>
+            {
+                self.method_result(path, m.span)
+            }
             Term::Reference(slot) => self.binding_results(path, *slot, frame, depth),
             Term::Method(m)
                 if m.name == "exec"

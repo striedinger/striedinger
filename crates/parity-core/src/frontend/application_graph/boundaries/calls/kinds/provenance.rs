@@ -75,7 +75,8 @@ impl Evaluation<'_> {
             }
             ("split", [Part::Each])
                 if m.arguments.as_ref().is_some_and(|args| {
-                    args.is_empty()
+                    m.split_strings
+                        || args.is_empty()
                         || matches!(args.first(), Some(Term::Text(_) | Term::Value("string")))
                 }) && module.profile.is_some_and(|p| p.standard_globals)
                     && self.record(path, m.span, "global")?
@@ -105,6 +106,9 @@ impl Bindings {
             "at" | "includes" | "indexOf" | "slice" | "join" | "entries"
         ) {
             self.defs.flow.observers.insert(bytes(m.span));
+        }
+        if m.property.name == "includes" {
+            self.defs.flow.traversals.insert(bytes(m.span));
         }
         self.fold_callback(sem, call);
         let global = unbound(sem, &m.object);

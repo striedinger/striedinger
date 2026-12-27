@@ -9,6 +9,7 @@ use oxc_ast::ast::{
 use std::collections::BTreeSet;
 
 mod selection;
+mod tables;
 
 type Range = [u32; 2];
 
@@ -20,6 +21,7 @@ pub(super) struct Forwarded {
     escapes: BTreeSet<u32>,
     selected: BTreeMap<u32, BTreeMap<Range, bool>>,
     untracked: BTreeSet<String>,
+    tables: tables::Tables,
     inputs: BTreeMap<u32, Inputs>,
     immutable: BTreeMap<u32, Inputs>,
 }
@@ -177,21 +179,32 @@ impl Bindings {
         })
     }
 
-    pub(super) fn forwarded(&mut self, sem: &Semantic<'_>) {
-        if !self
-            .profile
-            .is_some_and(|p| p.closed_jsx || p.policy.closed_collections)
-        {
-            return;
-        }
-        let configs = (!self.effects.dynamic
+    fn forwarded_configs(&self) -> Option<BTreeMap<Range, bool>> {
+        (!self.effects.dynamic
             && self
                 .profile
                 .is_some_and(|p| p.closed_jsx && p.policy.immutable_data))
-        .then(|| self.host_configs());
+        .then(|| self.host_configs())
+    }
+
+    pub(super) fn forwarded(&mut self, sem: &Semantic<'_>) {
+        let Some(profile) = self.profile else { return };
+        if !profile.closed_jsx && !profile.policy.closed_collections {
+            return;
+        }
+        let configs = self.forwarded_configs();
         let mut budget = 4096usize;
         for n in sem.nodes().iter() {
             match n.kind() {
+                AstKind::VariableDeclarator(d)
+                    if let Some(configs) = &configs
+                        && profile.standard_globals
+                        && profile.standard_collections
+                        && profile.policy.closed_calls =>
+                {
+                    self.table(sem, d);
+                    self.render_table(sem, d, configs);
+                }
                 AstKind::ExportAllDeclaration(d) if d.exported.is_some() => {
                     if let Some(source) = d.source.value.as_str() {
                         self.forwarded.opaque.insert(source.to_owned());
@@ -225,9 +238,11 @@ impl Bindings {
                 {
                     if let Expression::StringLiteral(s) = &e.source
                         && let Some(spec) = s.value.as_str()
-                        && !self.tracked_import(spec, e.span)
                     {
-                        self.forwarded.untracked.insert(spec.to_owned());
+                        self.forwarded.tables.count(spec);
+                        if !self.tracked_import(spec, e.span) {
+                            self.forwarded.untracked.insert(spec.to_owned());
+                        }
                     }
                 }
                 AstKind::IdentifierReference(id) => {
@@ -339,12 +354,7 @@ impl Sites {
         seen
     }
 
-    pub(in crate::frontend::application_graph::boundaries) fn connect_props(
-        &mut self,
-        index: &Index,
-        budget: &mut usize,
-        lazy: bool,
-    ) -> Result<(), String> {
+    fn prop_targets(&self) -> BTreeMap<(&str, u32), Inputs> {
         let mut table = BTreeMap::<(&str, u32), Inputs>::new();
         for (path, m) in &self.modules {
             for &slot in m
@@ -358,12 +368,35 @@ impl Sites {
                 table.entry((path, slot)).or_default();
             }
         }
+        table
+    }
+
+    pub(in crate::frontend::application_graph::boundaries) fn connect_props(
+        &mut self,
+        index: &Index,
+        budget: &mut usize,
+        lazy: bool,
+    ) -> Result<(), String> {
+        let routes = if lazy {
+            self.routes(index, budget)?
+        } else {
+            vec![]
+        };
+        let mut table = self.prop_targets();
         if table.is_empty() {
             return Ok(());
         }
         let opaque = self.opaque_modules(index, |m, spec, _| {
-            lazy && !m.forwarded.untracked.contains(spec)
+            lazy && (!m.forwarded.untracked.contains(spec)
+                || m.forwarded.tables.linked.contains(spec))
         });
+        for route in &routes {
+            if let Some(inputs) = table.get_mut(&(route.target.as_str(), route.component)) {
+                inputs.indirect = true;
+                inputs.children = true;
+                inputs.callers.push((route.caller.clone(), route.site));
+            }
+        }
         let resolve = |path: &str, slot, budget: &mut usize| -> Result<_, String> {
             let path = self
                 .modules

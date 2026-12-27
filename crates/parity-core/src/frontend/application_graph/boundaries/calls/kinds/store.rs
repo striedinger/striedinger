@@ -153,6 +153,13 @@ impl Allocation {
         {
             return self.call(sem, call, name, traversals.contains(&bytes(span)));
         }
+        if self.kind == "array"
+            && name == "length"
+            && index.is_none()
+            && matches!(parent,AstKind::AssignmentExpression(a) if a.left.span()==span && a.operator.as_str()=="=" && matches!(a.right.without_parentheses(),Expression::NumericLiteral(n) if n.value==0.0))
+        {
+            return Some(());
+        }
         if heap::read_only(parent, span) {
             return match (self.kind, name) {
                 ("record", k) if self.cells.contains_key(k) => Some(()),
@@ -212,6 +219,12 @@ impl Allocation {
                 budget = budget.checked_sub(1)?;
                 let span = nodes.kind(r.node_id()).span();
                 match nodes.parent_kind(r.node_id()) {
+                    AstKind::SpreadElement(e)
+                        if self.kind == "array"
+                            && matches!(
+                                nodes.parent_kind(e.node_id.get()),
+                                AstKind::ArrayExpression(_)
+                            ) => {}
                     AstKind::VariableDeclarator(alias) if alias.init.as_ref()?.span() == span => {
                         pending.push(alias);
                     }

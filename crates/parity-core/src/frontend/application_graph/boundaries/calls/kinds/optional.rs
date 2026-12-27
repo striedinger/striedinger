@@ -28,7 +28,7 @@ impl Evaluation<'_> {
                 let b = self.optional_field(path, span, &pair.1, key, frame, depth + 1)?;
                 Ok(a.join(b))
             }
-            Term::FreshRecord(allocation, fields) => {
+            Term::FreshRecord(allocation, fields) | Term::PartialRecord(allocation, fields) => {
                 let Some((at, value)) = fields.get(key) else {
                     return Ok(Values::Top);
                 };

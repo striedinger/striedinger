@@ -27,6 +27,13 @@ impl Evaluation<'_> {
             {
                 self.returned_names(path, input, Some(which), frame, depth)
             }
+            Term::MemberOf(span, _, test) => self.membership(path, *span, *test, depth),
+            Term::Await(inner)
+                if m.profile
+                    .is_some_and(|p| p.standard_globals && p.policy.immutable_data) =>
+            {
+                self.returned_names(path, inner, Some("await"), frame, depth)
+            }
             Term::Call(..) => self.returned_names(path, term, None, frame, depth),
             Term::Operator("join", pair) => {
                 let Some(mut a) = self.names(path, &pair.0, frame, depth + 1)? else {
@@ -55,8 +62,11 @@ impl Evaluation<'_> {
                 {
                     return self.names(path, inner, frame, depth + 1);
                 }
+                if let Some((component, key)) = m.defs.props.get(slot) {
+                    return self.prop_names(path, *component, key, depth);
+                }
                 let Some(inputs) = m.defs.inputs.get(slot) else {
-                    return Ok(None);
+                    return self.fulfilled_names(path, *slot, depth);
                 };
                 if m.defs.defaults.contains_key(slot) {
                     return Ok(None);
@@ -114,7 +124,11 @@ impl Evaluation<'_> {
         let Some(summary) = provider.defs.functions.get(&id) else {
             return Ok(None);
         };
-        if summary.asynchronous || !self.record(owner, provider.functions[&id].0, "return")? {
+        if summary.asynchronous != (exclude == Some("await"))
+            || (summary.asynchronous
+                && !self.record(owner, provider.functions[&id].0, "async_return")?)
+            || !self.record(owner, provider.functions[&id].0, "return")?
+        {
             return Ok(None);
         }
         let child = Self::call_frame(path, summary, input, frame);

@@ -411,6 +411,17 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
+        if self.sites.modules[path]
+            .defs
+            .closed
+            .targets
+            .contains_key(&method.span)
+        {
+            return Ok(self
+                .method_result(path, method.span)?
+                .only()
+                .unwrap_or(UNKNOWN));
+        }
         if let Some(kind) = self.container_read(path, method.span)? {
             return Ok(kind);
         }
