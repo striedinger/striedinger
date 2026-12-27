@@ -20,6 +20,8 @@ When an update reads a helper result such as `width = dimensions(compact, 32).wi
 
 To understand how Parity checks state without editing the application, [trace a private caller, two related bindings and a nullable React updater](docs/application-contracts.md#check-state-across-callers-and-callbacks).
 
+If a setter runs inside a callback, [trace the value across an `await`](docs/application-contracts.md#trace-a-write-across-an-await). The example shows why a catch block that falls through can invalidate a state check.
+
 For an update such as `count = totals.get(key) ?? 0`, [trace the allocation and its writes](docs/application-contracts.md#trace-nullable-values-and-mutations). See how an alias, a missing key or a callback that writes a different type affects the result.
 
 For a write inside an exported helper, [audit every caller](docs/application-contracts.md#audit-exported-function-callers). The optional closed-caller analysis follows named imports, aliases and re-exports. Use it only when you can account for callers outside the repository.

@@ -145,6 +145,7 @@ impl Rows {
         member: Option<&str>,
         traversals: &BTreeSet<Range>,
     ) {
+        let node = super::heap::access(sem, node);
         let span = sem.nodes().kind(node).span();
         let mutated = match sem.nodes().parent_kind(node) {
             AstKind::AssignmentExpression(a) => a.left.span() == span,

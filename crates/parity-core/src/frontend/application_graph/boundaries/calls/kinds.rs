@@ -17,7 +17,9 @@ mod builders;
 mod cache;
 mod callbacks;
 mod completion;
+mod containers;
 mod dictionary;
+mod dominance;
 mod fixed;
 mod heap;
 mod host;
@@ -32,6 +34,7 @@ mod origins;
 mod parameters;
 mod props;
 mod provenance;
+mod relay;
 mod rows;
 mod store;
 mod streams;
@@ -52,7 +55,10 @@ pub(super) struct Definitions {
     flow: origins::Origins,
     application: application::Application,
     callbacks: callbacks::Callbacks,
+    relays: relay::Relays,
     methods: methods::Methods,
+    container_reads: BTreeMap<Range, (Range, Kind)>,
+    classes: BTreeMap<u32, Range>,
     constructors: std::collections::BTreeSet<Range>,
     builders: BTreeMap<u32, builders::Builder>,
     rows: rows::Rows,
@@ -179,6 +185,9 @@ impl Bindings {
                             .insert(slot, (bytes(p.span), Term::Value("array")));
                     }
                 }
+                AstKind::Class(c) => {
+                    self.base_class(sem, c);
+                }
                 AstKind::NewExpression(n) => self.constructor(sem, n),
                 AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
                 AstKind::ForOfStatement(f)
@@ -189,22 +198,17 @@ impl Bindings {
                 {
                     self.defs.async_iteration(sem, f);
                 }
-                AstKind::CallExpression(call)
-                    if self.profile.is_some_and(|p| p.standard_collections) =>
-                {
+                AstKind::CallExpression(call) if p.standard_collections => {
                     self.iteration_callback(sem, call);
                     if p.policy.immutable_data && p.standard_globals {
                         self.sequence(sem, call);
                     }
                     self.then_input(sem, call);
+                    if p.standard_globals {
+                        self.inline_arguments(sem, call);
+                    }
                 }
                 AstKind::VariableDeclarator(d) => {
-                    self.defs.flow.local(sem, d);
-                    self.builder(sem, d);
-                    self.receiver(sem, d);
-                    self.pattern(sem, d);
-                    self.chain(sem, d);
-                    self.cache(sem, d);
                     self.variable(sem, d, &exports, &mut flow);
                 }
                 _ => (),
@@ -215,6 +219,7 @@ impl Bindings {
             if p.standard_globals {
                 self.stores(sem);
                 self.borrows(sem);
+                self.containers(sem, p.react);
             }
         }
         flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
@@ -227,6 +232,19 @@ impl Bindings {
         exports: &std::collections::BTreeSet<u32>,
         flow: &mut heap::Flow<'a>,
     ) {
+        let Some(p) = self.profile else { return };
+        if p.standard_globals {
+            self.defs.flow.assignment(sem, d);
+        }
+        if p.react && p.closed_jsx && p.standard_collections && p.policy.immutable_data {
+            self.relay(sem, d);
+        }
+        self.defs.flow.local(sem, d);
+        self.builder(sem, d);
+        self.receiver(sem, d);
+        self.pattern(sem, d);
+        self.chain(sem, d);
+        self.cache(sem, d);
         let BindingPattern::BindingIdentifier(id) = &d.id else {
             return;
         };
@@ -590,6 +608,19 @@ impl Evaluation<'_> {
             (path, slot)
         };
         let defs = &self.sites.modules[owner].defs;
+        if defs.relays.uses.contains_key(&id) {
+            let start = self.trace.len();
+            let k = self.relay_kind(owner, id, depth)?;
+            if k != UNKNOWN {
+                return Ok(k);
+            }
+            self.trace.truncate(start);
+        }
+        if let Some((span, t)) = defs.flow.assigned.get(&id)
+            && self.record(owner, *span, "binding")?
+        {
+            return self.eval(owner, t, frame, depth + 1);
+        }
         if let Some(&(span, kind)) = defs.established.get(&id) {
             return Ok(if self.record(owner, span, "state")? {
                 kind
@@ -659,6 +690,14 @@ impl Evaluation<'_> {
         parts: &[origins::Part],
         depth: u8,
     ) -> Result<Kind, String> {
+        if let Some(route) = self.sites.modules[path].defs.callbacks.inline.get(&span) {
+            let start = self.trace.len();
+            let k = self.routes(path, std::slice::from_ref(route), 0, parts, depth)?;
+            if k != UNKNOWN {
+                return Ok(k);
+            }
+            self.trace.truncate(start);
+        }
         let writes = self
             .sites
             .dispatch(path, span, None, self.index, self.budget, self.trace)?;
@@ -988,6 +1027,7 @@ impl Evaluation<'_> {
         match term {
             Term::Value(k) | Term::Local(_, k) => Ok(k),
             Term::Text(_) => Ok("string"),
+            Term::Construct(span, slot) => self.instance(path, *slot, *span),
             Term::Transform(..) => Ok(UNKNOWN),
             Term::StreamItem(span, src) => self.stream_item(path, *span, src),
             Term::Host(span) => self.host_read(path, *span),
@@ -1014,7 +1054,7 @@ impl Evaluation<'_> {
             {
                 Ok("number")
             }
-            Term::Read(..) | Term::Projection(..) | Term::Optional(..) => {
+            Term::Read(..) | Term::Projection(..) | Term::Optional(..) | Term::Tuple(..) => {
                 self.read_field(path, term, frame, depth)
             }
             Term::LastIndex(_, slot) => self.project(path, *slot, "lastIndex", frame, depth),

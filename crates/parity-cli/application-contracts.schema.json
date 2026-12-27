@@ -64,7 +64,9 @@
         "compiled-application-contracts-v39",
         "compiled-application-contracts-v40",
         "compiled-application-contracts-v41",
-        "compiled-application-contracts-v42"
+        "compiled-application-contracts-v42",
+        "compiled-application-contracts-v43",
+        "compiled-application-contracts-v44"
       ]
     },
     "status": { "enum": ["MODEL_CHECKED", "VIOLATED", "UNSUPPORTED", "INCONCLUSIVE", "TIMEOUT"] },
@@ -1266,7 +1268,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -1385,7 +1389,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -1463,7 +1469,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -1604,7 +1612,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -1704,7 +1714,8 @@
                                     "dom_element",
                                     "intl_date_time_format",
                                     "intl_list_format",
-                                    "intl_segmenter"
+                                    "intl_segmenter",
+                                    "class_instance"
                                   ]
                                 }
                               },
@@ -1735,7 +1746,8 @@
                                           "dom_element",
                                           "intl_date_time_format",
                                           "intl_list_format",
-                                          "intl_segmenter"
+                                          "intl_segmenter",
+                                          "class_instance"
                                         ]
                                       }
                                     },
@@ -1766,7 +1778,8 @@
                                                 "dom_element",
                                                 "intl_date_time_format",
                                                 "intl_list_format",
-                                                "intl_segmenter"
+                                                "intl_segmenter",
+                                                "class_instance"
                                               ]
                                             }
                                           }
@@ -2005,7 +2018,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -2305,7 +2320,9 @@
                   "compiled-application-contracts-v39",
                   "compiled-application-contracts-v40",
                   "compiled-application-contracts-v41",
-                  "compiled-application-contracts-v42"
+                  "compiled-application-contracts-v42",
+                  "compiled-application-contracts-v43",
+                  "compiled-application-contracts-v44"
                 ]
               },
               "policy": { "required": ["dependency_startup"] }
@@ -2404,7 +2421,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "project": { "required": ["react_runtime"] }
@@ -2473,7 +2492,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -2525,7 +2546,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -2746,7 +2769,9 @@
                 "compiled-application-contracts-v39",
                 "compiled-application-contracts-v40",
                 "compiled-application-contracts-v41",
-                "compiled-application-contracts-v42"
+                "compiled-application-contracts-v42",
+                "compiled-application-contracts-v43",
+                "compiled-application-contracts-v44"
               ]
             },
             "policy": {
@@ -2827,7 +2852,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -2891,7 +2918,9 @@
                 "compiled-application-contracts-v39",
                 "compiled-application-contracts-v40",
                 "compiled-application-contracts-v41",
-                "compiled-application-contracts-v42"
+                "compiled-application-contracts-v42",
+                "compiled-application-contracts-v43",
+                "compiled-application-contracts-v44"
               ]
             }
           }
@@ -2970,7 +2999,9 @@
                 "compiled-application-contracts-v39",
                 "compiled-application-contracts-v40",
                 "compiled-application-contracts-v41",
-                "compiled-application-contracts-v42"
+                "compiled-application-contracts-v42",
+                "compiled-application-contracts-v43",
+                "compiled-application-contracts-v44"
               ]
             },
             "policy": {
@@ -3053,7 +3084,9 @@
                 "compiled-application-contracts-v39",
                 "compiled-application-contracts-v40",
                 "compiled-application-contracts-v41",
-                "compiled-application-contracts-v42"
+                "compiled-application-contracts-v42",
+                "compiled-application-contracts-v43",
+                "compiled-application-contracts-v44"
               ]
             },
             "policy": {
@@ -3138,7 +3171,9 @@
                 "compiled-application-contracts-v39",
                 "compiled-application-contracts-v40",
                 "compiled-application-contracts-v41",
-                "compiled-application-contracts-v42"
+                "compiled-application-contracts-v42",
+                "compiled-application-contracts-v43",
+                "compiled-application-contracts-v44"
               ]
             }
           }
@@ -3225,7 +3260,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "proof_artifacts": { "items": { "required": ["guard_digest"] } }
@@ -3272,7 +3309,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -3374,7 +3413,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "policy": {
@@ -3488,7 +3529,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "policy": {
@@ -3618,7 +3661,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "policy": {
@@ -3802,7 +3847,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "policy": {
@@ -3912,7 +3959,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "policy": {
@@ -4137,7 +4186,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -4396,7 +4447,8 @@
               "compiled-application-contracts-v36",
               "compiled-application-contracts-v38",
               "compiled-application-contracts-v40",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -4531,7 +4583,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -4591,7 +4645,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -4723,7 +4779,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           },
           "state_guards": false
@@ -4757,7 +4815,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -4829,6 +4889,77 @@
                   "items": {
                     "properties": {
                       "check": { "properties": { "state": { "$ref": "#/$defs/noHostRef" } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_model": {
+            "enum": ["compiled-application-contracts-v43", "compiled-application-contracts-v44"]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "project": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "checks": {
+                      "items": { "properties": { "state": { "$ref": "#/$defs/noInstance" } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "state_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "properties": {
+                    "sites": {
+                      "items": {
+                        "properties": {
+                          "candidate": {
+                            "properties": { "state": { "$ref": "#/$defs/noInstance" } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "parameter_analysis": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "properties": {
+                      "check": { "properties": { "state": { "$ref": "#/$defs/noInstance" } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "input_guards": {
+            "properties": {
+              "modules": {
+                "additionalProperties": {
+                  "items": {
+                    "properties": {
+                      "check": { "properties": { "state": { "$ref": "#/$defs/noInstance" } } }
                     }
                   }
                 }
@@ -4928,7 +5059,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -5044,7 +5177,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -5116,7 +5251,9 @@
                   "compiled-application-contracts-v39",
                   "compiled-application-contracts-v40",
                   "compiled-application-contracts-v41",
-                  "compiled-application-contracts-v42"
+                  "compiled-application-contracts-v42",
+                  "compiled-application-contracts-v43",
+                  "compiled-application-contracts-v44"
                 ]
               }
             }
@@ -5226,7 +5363,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -5261,7 +5400,9 @@
               "compiled-application-contracts-v39",
               "compiled-application-contracts-v40",
               "compiled-application-contracts-v41",
-              "compiled-application-contracts-v42"
+              "compiled-application-contracts-v42",
+              "compiled-application-contracts-v43",
+              "compiled-application-contracts-v44"
             ]
           }
         }
@@ -5455,7 +5596,8 @@
                 "dom_element",
                 "intl_date_time_format",
                 "intl_list_format",
-                "intl_segmenter"
+                "intl_segmenter",
+                "class_instance"
               ]
             },
             "initial_boolean": { "type": ["null", "boolean"] },
@@ -5498,7 +5640,8 @@
                       "dom_element",
                       "intl_date_time_format",
                       "intl_list_format",
-                      "intl_segmenter"
+                      "intl_segmenter",
+                      "class_instance"
                     ]
                   },
                   "boolean_successors": {
@@ -5777,7 +5920,8 @@
             "dom_element",
             "intl_date_time_format",
             "intl_list_format",
-            "intl_segmenter"
+            "intl_segmenter",
+            "class_instance"
           ]
         },
         "via": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/hop" } },
@@ -6362,6 +6506,21 @@
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "noInstance": {
+      "properties": {
+        "invariant": { "not": { "const": "class_instance" } },
+        "transitions": {
+          "items": {
+            "properties": {
+              "output": { "not": { "const": "class_instance" } },
+              "dispatch": {
+                "items": { "properties": { "output": { "not": { "const": "class_instance" } } } }
               }
             }
           }

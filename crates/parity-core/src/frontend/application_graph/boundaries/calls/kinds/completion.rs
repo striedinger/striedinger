@@ -55,6 +55,35 @@ impl Evaluation<'_> {
         Ok(out.unwrap_or_default())
     }
 
+    fn settle_call(
+        &mut self,
+        path: &str,
+        slot: u32,
+        t: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Domain, String> {
+        let Some((owner, id)) = self.called(path, slot, frame, depth)? else {
+            return Ok(Domain::default());
+        };
+        let provider = &self.sites.modules[owner];
+        let Some(summary) = provider.defs.functions.get(&id) else {
+            return Ok(Domain::default());
+        };
+        if !self.record(
+            owner,
+            provider.functions[&id].0,
+            if summary.asynchronous {
+                "async_return"
+            } else {
+                "return"
+            },
+        )? {
+            return Ok(Domain::default());
+        }
+        let child = Self::call_frame(path, summary, t, frame);
+        self.settlements(owner, &summary.exits, &child, depth)
+    }
     pub(super) fn settle(
         &mut self,
         path: &str,
@@ -72,29 +101,15 @@ impl Evaluation<'_> {
             .ok_or("async result budget exceeded")?;
         let m = &self.sites.modules[path];
         let standard = m.profile.is_some_and(|p| p.standard_globals);
+        if standard
+            && let Term::Reference(id) = t
+            && let Some((caller, arg, owner)) = frame.awaited(m, *id)
+            && self.record(path, owner, "argument")?
+        {
+            return self.settle(caller.path, arg, caller.parent, depth + 1);
+        }
         match t {
-            Term::Call(slot, _) => {
-                let Some((owner, id)) = self.called(path, *slot, frame, depth)? else {
-                    return Ok(Domain::default());
-                };
-                let provider = &self.sites.modules[owner];
-                let Some(summary) = provider.defs.functions.get(&id) else {
-                    return Ok(Domain::default());
-                };
-                if !self.record(
-                    owner,
-                    provider.functions[&id].0,
-                    if summary.asynchronous {
-                        "async_return"
-                    } else {
-                        "return"
-                    },
-                )? {
-                    return Ok(Domain::default());
-                }
-                let child = Self::call_frame(path, summary, t, frame);
-                self.settlements(owner, &summary.exits, &child, depth)
-            }
+            Term::Call(slot, _) => self.settle_call(path, *slot, t, frame, depth),
             Term::Operator("join", p) => {
                 let a = self.settle(path, &p.0, frame, depth + 1)?;
                 if !a.known() {
@@ -137,7 +152,12 @@ impl Evaluation<'_> {
             {
                 Ok(Domain::single(self.eval(path, t, frame, depth + 1)?))
             }
-            Term::FreshRecord(span, _) if standard && self.record(path, *span, "global")? => {
+            Term::FreshRecord(span, _) | Term::Factory(span)
+                if standard
+                    && (matches!(t, Term::FreshRecord(..))
+                        || m.defs.methods.plain.contains(span))
+                    && self.record(path, *span, "global")? =>
+            {
                 Ok(Domain::single("record"))
             }
             Term::FreshArray(span, _)
@@ -155,5 +175,18 @@ impl Evaluation<'_> {
                 depth + 1,
             )?))),
         }
+    }
+}
+
+impl<'a> Frame<'a> {
+    fn awaited(
+        &self,
+        m: &super::Bindings,
+        id: u32,
+    ) -> Option<(&super::origins::Caller<'a>, &Term, Range)> {
+        let (owner, index, parts) = m.defs.flow.formals.get(&id)?;
+        let caller = self.caller.as_ref()?;
+        (m.defs.callbacks.awaited.contains(&id) && parts.is_empty() && caller.function == *owner)
+            .then_some((caller, caller.args.get(*index)?, m.functions[owner].0))
     }
 }

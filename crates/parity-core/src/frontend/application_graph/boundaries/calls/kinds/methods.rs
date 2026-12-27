@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 #[derive(Default)]
 pub(super) struct Methods {
+    pub(super) plain: BTreeSet<Range>,
     uses: BTreeMap<u32, BTreeSet<String>>,
     receiver_sensitive: BTreeSet<u32>,
     functions: BTreeMap<Range, BTreeMap<String, Summary>>,
@@ -70,6 +71,18 @@ impl Bindings {
     ) -> Option<()> {
         if obj.properties.len() > 16 {
             return None;
+        }
+        if obj
+            .properties
+            .iter()
+            .any(|p| matches!(p, ObjectPropertyKind::MethodProperty(_)))
+            && obj.properties.iter().all(|p| match p {
+                ObjectPropertyKind::ObjectProperty(p) => name(&p.key).is_some_and(|s| s != "then"),
+                ObjectPropertyKind::MethodProperty(p) => name(&p.key).is_some_and(|s| s != "then"),
+                ObjectPropertyKind::SpreadProperty(_) => false,
+            })
+        {
+            self.defs.methods.plain.insert(bytes(obj.span));
         }
         let mut functions = BTreeMap::new();
         for prop in &obj.properties {

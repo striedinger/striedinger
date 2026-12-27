@@ -200,3 +200,57 @@ impl Bindings {
         Some(())
     }
 }
+
+impl Bindings {
+    pub(super) fn base_class(
+        &mut self,
+        sem: &Semantic<'_>,
+        class: &oxc_ast::ast::Class<'_>,
+    ) -> Option<()> {
+        use oxc_ast::ast::{ClassElement, ClassType, MethodDefinitionKind, Statement};
+        if class.r#type != ClassType::ClassDeclaration
+            || class.heritage.is_some()
+            || !class.decorators.is_empty()
+        {
+            return None;
+        }
+        let slot = stable(sem.scoping(), class.id.as_ref()?)?;
+        for element in &class.body.body {
+            if let ClassElement::MethodDefinition(method) = element
+                && method.kind == MethodDefinitionKind::Constructor
+                && !method.value.body.as_ref()?.statements.iter().all(|s| {
+                    matches!(
+                        s,
+                        Statement::ExpressionStatement(_)
+                            | Statement::VariableDeclaration(_)
+                            | Statement::ThrowStatement(_)
+                    )
+                })
+            {
+                return None;
+            }
+        }
+        self.defs.classes.insert(slot, bytes(class.span));
+        Some(())
+    }
+}
+impl super::Evaluation<'_> {
+    pub(super) fn instance(&mut self, path: &str, slot: u32, span: Range) -> Result<Kind, String> {
+        let m = &self.sites.modules[path];
+        let (owner, id) = if m.imports.contains_key(&slot) {
+            let Some(pair) = self.sites.locate(path, slot, self.index, self.budget)? else {
+                return Ok(super::UNKNOWN);
+            };
+            pair
+        } else {
+            (path, slot)
+        };
+        if let Some(&origin) = self.sites.modules[owner].defs.classes.get(&id)
+            && self.record(path, span, "binding")?
+            && self.record(owner, origin, "binding")?
+        {
+            return Ok("class_instance");
+        }
+        Ok(super::UNKNOWN)
+    }
+}

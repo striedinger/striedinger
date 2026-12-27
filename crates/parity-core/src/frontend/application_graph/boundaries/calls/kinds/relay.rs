@@ -1,0 +1,129 @@
+use super::{
+    AstKind, BindingPattern, Bindings, Evaluation, Expression, GetSpan, Kind, Range, Semantic,
+    Term, UNKNOWN, VariableDeclarationKind, bytes, read, stable,
+};
+use crate::frontend::emitted_jsx::imported;
+use oxc_ast::ast::VariableDeclarator;
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+pub(super) struct Relays {
+    sources: BTreeMap<u32, Range>,
+    pub(super) uses: BTreeMap<u32, (Range, u32, u32)>,
+    outputs: BTreeMap<u32, Range>,
+}
+
+impl Bindings {
+    pub(super) fn relay(&mut self, sem: &Semantic<'_>, d: &VariableDeclarator<'_>) -> Option<()> {
+        let Expression::CallExpression(c) = d.init.as_ref()? else {
+            return None;
+        };
+        let nodes = sem.nodes();
+        let scope = sem.scoping();
+        let AstKind::VariableDeclaration(v) = nodes.parent_kind(d.node_id.get()) else {
+            return None;
+        };
+        let AstKind::FunctionBody(body) = nodes.parent_kind(v.node_id.get()) else {
+            return None;
+        };
+        if v.kind != VariableDeclarationKind::Const
+            || c.optional
+            || c.arguments.len() > 16
+            || c.arguments.iter().any(|a| a.as_expression().is_none())
+        {
+            return None;
+        }
+        let span = bytes(body.span);
+        let first = c.arguments.first()?.as_expression()?;
+        if let BindingPattern::BindingIdentifier(id) = &d.id {
+            let input = read(scope, first)?;
+            if self.defs.relays.sources.get(&input) == Some(&span) {
+                self.defs.relays.uses.insert(
+                    stable(scope, id)?,
+                    (bytes(c.span), read(scope, &c.callee)?, input),
+                );
+            }
+            return Some(());
+        }
+        let BindingPattern::ArrayPattern(pair) = &d.id else {
+            return None;
+        };
+        let [
+            Some(BindingPattern::BindingIdentifier(value)),
+            Some(BindingPattern::BindingIdentifier(setter)),
+        ] = pair.elements.as_slice()
+        else {
+            return None;
+        };
+        if pair.rest.is_some()
+            || c.arguments.len() != 1
+            || imported(sem, &c.callee) != Some(("react", "useState"))
+        {
+            return None;
+        }
+        let value = stable(scope, value)?;
+        self.defs.relays.sources.insert(value, span);
+        let AstKind::Function(f) = nodes.parent_kind(body.node_id.get()) else {
+            return None;
+        };
+        let owner = stable(scope, f.id.as_ref()?)?;
+        let input = read(scope, first)?;
+        let summary = self.defs.functions.get(&owner)?;
+        if summary.asynchronous
+            || summary.params.first() != Some(&Some(input))
+            || self.defs.defaults.contains_key(&input)
+            || !matches!(summary.exits.as_slice(),[Term::Reference(id)] if *id==value)
+            || self
+                .effects
+                .arguments
+                .range(f.span.start..f.span.end)
+                .next()
+                .is_some()
+        {
+            return None;
+        }
+        stable(scope, setter)?;
+        for r in scope.get_resolved_references(setter.symbol_id.get()?) {
+            let AstKind::CallExpression(call) = nodes.parent_kind(r.node_id()) else {
+                return None;
+            };
+            if call.optional
+                || call.callee.span() != nodes.kind(r.node_id()).span()
+                || call.arguments.len() != 1
+                || read(scope, call.arguments[0].as_expression()?) != Some(input)
+            {
+                return None;
+            }
+        }
+        self.defs.relays.outputs.insert(owner, bytes(c.span));
+        Some(())
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn relay_kind(&mut self, path: &str, id: u32, depth: u8) -> Result<Kind, String> {
+        let defs = &self.sites.modules[path].defs;
+        let Some(&(call, target, input)) = defs.relays.uses.get(&id) else {
+            return Ok(UNKNOWN);
+        };
+        let Some(&(state, kind)) = defs.established.get(&input) else {
+            return Ok(UNKNOWN);
+        };
+        if !matches!(kind, "string" | "number" | "boolean" | "bigint") {
+            return Ok(UNKNOWN);
+        }
+        let Some((owner, function)) = self.callee(path, target, depth)? else {
+            return Ok(UNKNOWN);
+        };
+        let provider = &self.sites.modules[owner];
+        if let Some(&hook) = provider.defs.relays.outputs.get(&function)
+            && self.record(path, call, "binding")?
+            && self.record(path, state, "state")?
+            && self.record(owner, provider.functions[&function].0, "return")?
+            && self.record(owner, hook, "argument")?
+        {
+            return Ok(kind);
+        }
+        Ok(UNKNOWN)
+    }
+}

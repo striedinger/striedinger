@@ -46,6 +46,9 @@ impl<'g> Evaluation<'g> {
                 .domain()
                 .only()
                 .unwrap_or(UNKNOWN)),
+            Term::Tuple(span, value, index) if self.record(path, *span, "collection")? => {
+                self.trace_value(path, value, &[Part::Index(*index)], frame, depth + 1)
+            }
             Term::Projection(object, key) => {
                 let start = self.trace.len();
                 let kind = self.project_result(path, object, key, None, frame, depth)?;
