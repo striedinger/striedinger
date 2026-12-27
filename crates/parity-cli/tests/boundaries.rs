@@ -8326,7 +8326,7 @@ fn provenance_guards_and_optional_results_keep_absent_matches() {
         import {hasText,either,pending} from './guards';
         function value(x){if(x)return 2;return undefined}
         export function test(x){
-            let a='',b='',c='',d=0,e=0,f='',g='',h='',i='';
+            let a='',b='',c='',d=0,e=0,f='',g='',h='',i='',j='',k='',l='';
             const n=value(x);
             if(hasText(x))a=x;
             if(either(x))b=x;
@@ -8337,12 +8337,19 @@ fn provenance_guards_and_optional_results_keep_absent_matches() {
             g=x.match(/./g)?.join('-')??'';
             h=/(x)?/.exec(x)?.[1]??'';
             i=x.exec(x)?.[1]??'';
+            const arr=[];
+            arr.join=()=>7;
+            j=arr?.join()??'';
+            const result='s'.match(/./g);
+            if(result)result.join=()=>7;
+            k=result?.join()??'';
+            l='s'.match(x)?.join()??'';
         }
         ",
         ),
     ]);
     let report = closed_calls(dir.path(), 2);
-    assert_eq!(checks(&report, "binding_state").len(), 9);
+    assert_eq!(checks(&report, "binding_state").len(), 12);
     expect_record_checks(&report, "binding_state", &[0, 3, 5, 7]);
 }
 

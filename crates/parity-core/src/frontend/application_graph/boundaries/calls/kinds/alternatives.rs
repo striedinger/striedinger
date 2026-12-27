@@ -164,6 +164,22 @@ impl Evaluation<'_> {
         }
     }
 
+    fn string_match(
+        &mut self,
+        path: &str,
+        m: &super::lower::Method,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<bool, String> {
+        Ok(m.name == "match"
+            && m.plain_search
+            && self.sites.modules[path]
+                .profile
+                .is_some_and(|p| p.standard_globals && p.standard_collections)
+            && self.receiver_kind(path, &m.receiver, frame, depth)? == "string"
+            && self.record(path, m.span, "global")?)
+    }
+
     fn optional_result(
         &mut self,
         path: &str,
@@ -221,35 +237,22 @@ impl Evaluation<'_> {
                 })
             }
             Term::OptionalJoin(at, receiver)
-                if self.sites.modules[path]
-                    .profile
-                    .is_some_and(|p| p.standard_collections)
-                    && let source = self.results(path, receiver, frame, depth + 1)?
-                    && source.payload == Some("array")
+                if let Term::Method(m) = receiver.as_ref()
+                    && self.string_match(path, m, frame, depth)?
                     && self.record(path, *at, "collection")? =>
             {
                 Ok(Domain {
                     payload: Some("string"),
-                    empty: source.empty.map(|_| "undefined"),
+                    empty: Some("undefined"),
                 })
             }
             Term::Optional(span, receiver, key) => Ok(self
                 .optional_field(path, *span, receiver, key, frame, depth + 1)?
                 .domain()),
-            Term::Method(m)
-                if m.name == "match"
-                    && m.plain_search
-                    && self.sites.modules[path]
-                        .profile
-                        .is_some_and(|p| p.standard_globals && p.standard_collections)
-                    && self.receiver_kind(path, &m.receiver, frame, depth)? == "string"
-                    && self.record(path, m.span, "global")? =>
-            {
-                Ok(Domain {
-                    payload: Some("array"),
-                    empty: Some("null"),
-                })
-            }
+            Term::Method(m) if self.string_match(path, m, frame, depth)? => Ok(Domain {
+                payload: Some("array"),
+                empty: Some("null"),
+            }),
             _ => Ok(Domain::single(self.eval(path, term, frame, depth + 1)?)),
         }
     }
