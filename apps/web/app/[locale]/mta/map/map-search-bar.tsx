@@ -3,8 +3,9 @@ import type * as React from "react";
 
 import { ChevronLeftIcon } from "@workspace/icons/chevron-left-icon";
 import { CloseIcon } from "@workspace/icons/close-icon";
+import { DirectionsIcon } from "@workspace/icons/directions-icon";
 import { MenuIcon } from "@workspace/icons/menu-icon";
-import { SearchIcon } from "@workspace/icons/search-icon";
+import { StarIcon } from "@workspace/icons/star-icon";
 import { TramIcon } from "@workspace/icons/tram-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
@@ -16,12 +17,15 @@ import type { MapStation, SubwayMapLabels } from "./types";
 import { useIosAppSwitcher } from "../../../../components/ios/ios-app-switcher-context";
 import { TrainIcon } from "../train-icon";
 import { findStations } from "./station-search";
+import { useSavedStations } from "./use-saved-stations";
 
 interface MapSearchBarProps {
   readonly labels: SubwayMapLabels;
   readonly stations: readonly MapStation[];
   readonly selectedName: string | null;
   readonly onSelectStation: (station: MapStation) => void;
+  readonly renderDepartures: (stationId: string) => React.ReactNode;
+  readonly onOpenDirections: () => void;
   readonly onClear: () => void;
   readonly readNearbyStations: () => readonly MapStation[];
 }
@@ -36,6 +40,8 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
   selectedName,
   onSelectStation,
   onClear,
+  onOpenDirections,
+  renderDepartures,
   readNearbyStations,
 }: Readonly<Props>): React.JSX.Element {
   const listboxId = useId();
@@ -46,9 +52,23 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
   const [nearbyStations, setNearbyStations] = useState<readonly MapStation[]>([]);
   const displayedValue = isEditing ? query : (selectedName ?? query);
   const hasQuery = query.trim().length > 0;
-  const matches = hasQuery ? findStations(stations, query) : nearbyStations;
+  const [savedIds] = useSavedStations();
+  const savedStations = savedIds.flatMap(function findSaved(id) {
+    const station = stations.find(function isSaved(candidate) {
+      return candidate.id === id;
+    });
+    return station ? [station] : [];
+  });
+  const matches = hasQuery
+    ? findStations(stations, query)
+    : [
+        ...savedStations,
+        ...nearbyStations.filter(function isUnsaved(station) {
+          return !savedIds.includes(station.id);
+        }),
+      ];
   const suggestions = isEditing ? matches : [];
-  const isExpanded = isEditing && (hasQuery || nearbyStations.length > 0);
+  const isExpanded = isEditing && (hasQuery || matches.length > 0);
 
   function chooseStation(station: MapStation) {
     setIsEditing(false);
@@ -160,9 +180,14 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
             <CloseIcon />
           </button>
         ) : (
-          <span className="flex size-10 shrink-0 items-center justify-center text-ios-tint [&_svg]:size-5.5">
-            <SearchIcon />
-          </span>
+          <button
+            type="button"
+            aria-label={labels.directions}
+            className="flex size-10 shrink-0 items-center justify-center rounded-full text-ios-tint outline-none hover:bg-ios-tertiary-fill focus-visible:ring-2 focus-visible:ring-ios-tint/50 [&_svg]:size-6"
+            onClick={onOpenDirections}
+          >
+            <DirectionsIcon />
+          </button>
         )}
       </div>
       {isExpanded ? (
@@ -170,67 +195,76 @@ export function MapSearchBar<Props extends MapSearchBarProps>({
           id={listboxId}
           role="grid"
           aria-label={labels.searchPlaceholder}
-          className="absolute inset-x-0 top-full max-h-[60dvh] overflow-y-auto rounded-b-ios-xl border-t border-ios-separator bg-ios-grouped-cell pb-2 shadow-ios-raised"
+          className="absolute inset-x-0 top-full overflow-hidden rounded-b-ios-xl border-t border-ios-separator bg-ios-grouped-cell shadow-ios-raised"
         >
-          {hasQuery ? null : (
-            <Text className="px-4 pt-3 pb-1 text-ios-footnote font-semibold text-ios-secondary-label">
-              {labels.nearbyStations}
-            </Text>
-          )}
-          <table className="block">
-            <tbody className="block">
-              {suggestions.map(function renderSuggestion(station, index) {
-                const isHighlighted = index === activeIndex;
-                return (
-                  <tr key={station.id} className="block">
-                    <td
-                      id={`${listboxId}-option-${index}`}
-                      aria-selected={isHighlighted}
-                      aria-label={station.name}
-                      className="block"
-                    >
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        data-highlighted={isHighlighted || undefined}
-                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-ios-tertiary-fill data-highlighted:bg-ios-tertiary-fill"
-                        onPointerDown={keepInputFocus}
-                        onPointerEnter={function highlightSuggestion() {
-                          setActiveIndex(index);
-                        }}
-                        onClick={function selectSuggestion() {
-                          chooseStation(station);
-                        }}
+          <div className="max-h-[60dvh] overflow-y-auto overscroll-contain pb-2">
+            <table className="block">
+              <tbody className="block">
+                {suggestions.map(function renderSuggestion(station, index) {
+                  const isHighlighted = index === activeIndex;
+                  const isSaved = !hasQuery && index < savedStations.length;
+                  const heading = isSaved ? labels.savedStations : labels.nearbyStations;
+                  const hasHeading = !hasQuery && (index === 0 || index === savedStations.length);
+                  return (
+                    <tr key={station.id} className="block">
+                      <td
+                        id={`${listboxId}-option-${index}`}
+                        aria-selected={isHighlighted}
+                        aria-label={station.name}
+                        className="block"
                       >
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ios-tertiary-fill text-ios-secondary-label [&_svg]:size-4.5">
-                          <TramIcon />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col gap-1">
-                          <Text
-                            as="span"
-                            numberOfLines={1}
-                            className="block text-ios-subheadline text-ios-label"
-                          >
-                            {station.name}
+                        {hasHeading ? (
+                          <Text className="px-4 pt-3 pb-1 text-ios-footnote font-semibold text-ios-secondary-label">
+                            {heading}
                           </Text>
-                          <span className="flex flex-wrap gap-0.5">
-                            {station.routes.map(function renderRoute(route) {
-                              return <TrainIcon key={route} route={route} size="small" />;
-                            })}
+                        ) : null}
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          data-highlighted={isHighlighted || undefined}
+                          className="flex w-full items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-ios-tertiary-fill data-highlighted:bg-ios-tertiary-fill"
+                          onPointerDown={keepInputFocus}
+                          onPointerEnter={function highlightSuggestion() {
+                            setActiveIndex(index);
+                          }}
+                          onClick={function selectSuggestion() {
+                            chooseStation(station);
+                          }}
+                        >
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ios-tertiary-fill text-ios-secondary-label [&_svg]:size-4.5">
+                            {isSaved ? <StarIcon /> : <TramIcon />}
                           </span>
-                        </span>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {suggestions.length === 0 ? (
-            <Text className="px-4 py-3 text-ios-subheadline text-ios-secondary-label">
-              {labels.noResults}
-            </Text>
-          ) : null}
+                          <span className="flex min-w-0 flex-1 flex-col gap-1">
+                            <Text
+                              as="span"
+                              numberOfLines={1}
+                              className="block text-ios-subheadline text-ios-label"
+                            >
+                              {station.name}
+                            </Text>
+                            {isSaved ? (
+                              renderDepartures(station.id)
+                            ) : (
+                              <span className="flex flex-wrap gap-0.5">
+                                {station.routes.map(function renderRoute(route) {
+                                  return <TrainIcon key={route} route={route} size="small" />;
+                                })}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {suggestions.length === 0 ? (
+              <Text className="px-4 py-3 text-ios-subheadline text-ios-secondary-label">
+                {labels.noResults}
+              </Text>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>

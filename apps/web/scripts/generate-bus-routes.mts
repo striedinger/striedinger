@@ -103,7 +103,7 @@ function measureUniqueMeters(
 }
 
 const colors = new Map<string, string>();
-const stopNames = new Map<string, string>();
+const stopDetails = new Map<string, string>();
 const shapes = new Map<string, Point[]>();
 const usages = new Map<string, ShapeUsage>();
 
@@ -111,7 +111,14 @@ for (const directory of sourceDirectories) {
   for (const row of readRows(`${directory}/routes.txt`))
     colors.set(row["route_id"] ?? "", row["route_color"] ?? "");
   for (const row of readRows(`${directory}/stops.txt`))
-    stopNames.set(row["stop_id"] ?? "", formatName(row["stop_name"] ?? ""));
+    stopDetails.set(
+      row["stop_id"] ?? "",
+      [
+        formatName(row["stop_name"] ?? ""),
+        Number(row["stop_lon"]).toFixed(5),
+        Number(row["stop_lat"]).toFixed(5),
+      ].join("\t"),
+    );
   for (const row of readRows(`${directory}/shapes.txt`)) {
     const key = `${directory}:${row["shape_id"]}`;
     const points = shapes.get(key) ?? [];
@@ -169,11 +176,11 @@ for (const usage of orderedUsages) {
   routes.set(usage.route, route);
 }
 
-const stops = [...stopNames]
+const stops = [...stopDetails]
   .map(function toLine(entry: readonly [string, string]) {
     return entry.join("\t");
   })
   .toSorted()
   .join("\n");
 writeFileSync(outputPath, `${JSON.stringify({ routes: Object.fromEntries(routes), stops })}\n`);
-process.stdout.write(`${routes.size} routes, ${stopNames.size} stops\n`);
+process.stdout.write(`${routes.size} routes, ${stopDetails.size} stops\n`);

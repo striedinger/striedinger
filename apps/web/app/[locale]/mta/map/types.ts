@@ -33,6 +33,48 @@ export interface LiveBus {
   readonly path: string;
 }
 
+export interface BusStop {
+  readonly id: string;
+  readonly name: string;
+  readonly longitude: number;
+  readonly latitude: number;
+}
+
+export interface BusArrival {
+  readonly busId: string;
+  readonly route: string;
+  readonly color: string;
+  readonly headsign: string;
+  readonly arrivalSeconds: number;
+}
+
+export interface BusStopArrivals {
+  readonly stop: BusStop;
+  readonly arrivals: readonly BusArrival[];
+}
+
+export interface ServiceAlert {
+  readonly id: string;
+  readonly routes: readonly string[];
+  readonly stationIds: readonly string[];
+  readonly isPlanned: boolean;
+  readonly title: string;
+  readonly details: string;
+}
+
+export interface StationOutage {
+  readonly id: string;
+  readonly kind: "elevator" | "escalator";
+  readonly stationIds: readonly string[];
+  readonly place: string;
+  readonly returnsAt: string | null;
+}
+
+export interface ServiceStatus {
+  readonly alerts: readonly ServiceAlert[];
+  readonly outages: readonly StationOutage[];
+}
+
 export type WeatherKind =
   | "clear"
   | "partlyCloudy"
@@ -116,6 +158,9 @@ export interface LineGeometry {
 export type MapSelection =
   | { readonly kind: "station"; readonly id: string }
   | { readonly kind: "train"; readonly id: string }
+  | { readonly kind: "stop"; readonly id: string }
+  | { readonly kind: "alerts"; readonly id: string }
+  | { readonly kind: "trip"; readonly id: string }
   | { readonly kind: "bus"; readonly id: string; readonly route?: string }
   | { readonly kind: "ferry"; readonly id: string; readonly route?: string };
 
@@ -187,4 +232,31 @@ export interface SubwayMapLabels {
   readonly showLess: string;
   readonly northbound: string;
   readonly southbound: string;
+  readonly serviceAlerts: string;
+  readonly noAlerts: string;
+  readonly alertsUnavailable: string;
+  readonly plannedWork: string;
+  readonly elevatorOut: string;
+  readonly escalatorOut: string;
+  readonly expectedBack: string;
+  readonly save: string;
+  readonly saved: string;
+  readonly savedStations: string;
+  readonly busStop: string;
+  readonly noBuses: string;
+  readonly alertMe: string;
+  readonly getOffAt: string;
+  readonly keepOpen: string;
+  readonly cancelAlert: string;
+  readonly directions: string;
+  readonly chooseStart: string;
+  readonly chooseDestination: string;
+  readonly yourLocation: string;
+  readonly swapPlaces: string;
+  readonly noTrips: string;
+  readonly walk: string;
+  readonly changeTrains: string;
+  readonly stops: string;
+  readonly estimatedTime: string;
+  readonly tripNote: string;
 }

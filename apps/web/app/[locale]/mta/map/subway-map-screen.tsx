@@ -4,21 +4,24 @@ import type * as React from "react";
 import { cn } from "@workspace/ui/lib/utils";
 import { Suspense, useEffect, useEffectEvent, useState } from "react";
 
+import type { TripEnds } from "./trip-place";
+import type { Trip } from "./trip-planner";
 import type { MapSelection, MapStation, SubwayMapLabels } from "./types";
 
 import { triggerHapticFeedback } from "../../../../lib/haptics";
 import { decodePolyline } from "../../../../lib/mta/polyline";
 import { smallestBusZoom } from "./bus-placement";
 import { LiveMapContent } from "./live-map-content";
-import { MapCompass } from "./map-compass";
 import { MapOverlay } from "./map-overlay";
-import { MapSearchBar } from "./map-search-bar";
 import { getMapTheme } from "./map-theme";
-import { RouteChips } from "./route-chips";
+import { MapTopBar } from "./map-top-bar";
 import { SkyOverlay } from "./sky-overlay";
 import { findNearbyStations } from "./station-search";
-import { getRouteBounds, searchablePlaces, stationById, subwayRoutes } from "./subway-map-data";
+import { getRouteBounds, searchablePlaces, stationById } from "./subway-map-data";
+import { serializeTrip } from "./trip-place";
 import { useAdaptiveResolution } from "./use-adaptive-resolution";
+import { useBusArrivals } from "./use-bus-arrivals";
+import { useBusStops } from "./use-bus-stops";
 import { useCityWeather } from "./use-city-weather";
 import { useLinkedBus } from "./use-linked-bus";
 import { useLiveBuses } from "./use-live-buses";
@@ -26,10 +29,10 @@ import { useLiveFerries } from "./use-live-ferries";
 import { useLiveTrains } from "./use-live-trains";
 import { useMapSelection } from "./use-map-selection";
 import { useMapSky } from "./use-map-sky";
+import { useServiceStatus } from "./use-service-status";
 import { useSubwayMap } from "./use-subway-map";
 import { useUserLocation } from "./use-user-location";
 import { useVehicleFollow } from "./use-vehicle-follow";
-import { WeatherPill } from "./weather-pill";
 
 interface SubwayMapScreenProps {
   readonly labels: SubwayMapLabels;
@@ -39,6 +42,11 @@ interface SubwayMapScreenProps {
 
 const linkedVehicleZoom = 14.5;
 const linkedBusZoom = 16;
+const linkedStopZoom = 16.5;
+
+function ignoreUntilLoaded(): null {
+  return null;
+}
 
 function getPanelOffset(): [number, number] {
   return window.matchMedia("(min-width: 40rem)").matches
@@ -63,13 +71,40 @@ export function SubwayMapScreen({
   const weather = useCityWeather();
   const { sky, isDaytime } = useMapSky(weather, isSkyShown);
 
+  const [openTripId, setOpenTripId] = useState<string | null>(null);
+  const [bannerSlot, setBannerSlot] = useState<HTMLElement | null>(null);
+  const subwayStatus = useServiceStatus("subway", true);
+  const busStatus = useServiceStatus(
+    "buses",
+    selection?.kind === "bus" || selection?.kind === "stop",
+  );
+
   function select(nextSelection: MapSelection | null) {
     if (nextSelection) triggerHapticFeedback();
     setIsFollowing(true);
+    const leavesTrip = selection?.kind === "trip" && nextSelection !== null;
+    if (nextSelection === null && openTripId !== null && selection?.kind !== "trip") {
+      setOpenTripId(null);
+      setSelection({ kind: "trip", id: openTripId });
+      return;
+    }
+    if (selection === null) setOpenTripId(null);
+    if (leavesTrip) setOpenTripId(nextSelection.kind === "trip" ? null : selection.id);
     setSelection(nextSelection);
   }
 
-  const map = useSubwayMap(container, selectedRoute, ferryState.routes, userLocation, sky, select);
+  function selectOnMap(nextSelection: MapSelection | null) {
+    if (nextSelection !== null || selection?.kind !== "trip") select(nextSelection);
+  }
+
+  const map = useSubwayMap(
+    container,
+    selectedRoute,
+    ferryState.routes,
+    userLocation,
+    sky,
+    selectOnMap,
+  );
   const [areBusesShown, setAreBusesShown] = useState(false);
   const busState = useLiveBuses(map, areBusesShown);
   const linkedBus = useLinkedBus(
@@ -81,6 +116,16 @@ export function SubwayMapScreen({
       if (!position) return;
       map?.jumpTo({ center: [position[0], position[1]], zoom: linkedBusZoom });
       setAreBusesShown(true);
+    },
+  );
+  useBusStops(map, areBusesShown);
+  const stopArrivals = useBusArrivals(
+    selection?.kind === "stop" ? selection.id : null,
+    map !== null,
+    function showLinkedStop({ longitude, latitude }) {
+      setAreBusesShown(true);
+      if (map?.getBounds().contains([longitude, latitude]) !== true || map.getZoom() < 15)
+        map?.jumpTo({ center: [longitude, latitude], zoom: linkedStopZoom });
     },
   );
   useAdaptiveResolution(map);
@@ -97,7 +142,8 @@ export function SubwayMapScreen({
   });
   const showLinkedPlace = useEffectEvent(function showLinkedPlace() {
     if (selectedStation) focusCoordinate([selectedStation.longitude, selectedStation.latitude]);
-    else if (selection && selection.kind !== "bus") map?.jumpTo({ zoom: linkedVehicleZoom });
+    else if (selection?.kind === "train" || selection?.kind === "ferry")
+      map?.jumpTo({ zoom: linkedVehicleZoom });
   });
 
   useEffect(function listenForEscape() {
@@ -149,6 +195,45 @@ export function SubwayMapScreen({
     });
   }
 
+  function openDirections(ends: TripEnds) {
+    select({ kind: "trip", id: serializeTrip(ends) });
+    if (ends.from?.kind === "me" || ends.to?.kind === "me")
+      locate(function keepView() {
+        setIsFollowing(false);
+      });
+  }
+
+  function showTrip(trip: Trip) {
+    const points = trip.legs.flatMap(function readPoints(leg) {
+      if (leg.kind === "walk") return [];
+      return leg.stops.flatMap(function readPoint([stationId]) {
+        const station = stationById.get(stationId);
+        return station ? [[station.longitude, station.latitude] as const] : [];
+      });
+    });
+    if (!map || points.length === 0) return;
+    const longitudes = points.map(function readLongitude([longitude]) {
+      return longitude;
+    });
+    const latitudes = points.map(function readLatitude([, latitude]) {
+      return latitude;
+    });
+    const hasSidePanel = window.matchMedia("(min-width: 40rem)").matches;
+    map.fitBounds(
+      [
+        [Math.min(...longitudes), Math.min(...latitudes)],
+        [Math.max(...longitudes), Math.max(...latitudes)],
+      ],
+      {
+        padding: hasSidePanel
+          ? { top: 130, right: 90, bottom: 60, left: 460 }
+          : { top: 150, right: 50, bottom: Math.round(window.innerHeight * 0.48), left: 40 },
+        maxZoom: 15,
+        duration: 900,
+      },
+    );
+  }
+
   function selectRoute(route: string | null) {
     triggerHapticFeedback();
     setSelectedRoute(route);
@@ -177,7 +262,7 @@ export function SubwayMapScreen({
   function toggleBuses() {
     setAreBusesShown(!areBusesShown);
     if (areBusesShown) {
-      if (selection?.kind === "bus") select(null);
+      if (selection?.kind === "bus" || selection?.kind === "stop") select(null);
       return;
     }
     if (map && map.getZoom() < smallestBusZoom)
@@ -202,6 +287,9 @@ export function SubwayMapScreen({
     busState,
     linkedBus,
     ferryState,
+    subwayStatus,
+    busStatus,
+    stopArrivals,
     isRefreshing,
     isStale,
     isDark: sky.scheme === "dark",
@@ -215,12 +303,13 @@ export function SubwayMapScreen({
     onToggleFerries: toggleFerries,
     onSelect: select,
     onFocusStation: focusStation,
+    onOpenDirections: openDirections,
   };
 
   return (
     <div
       className={cn(
-        "group/map relative flex-1 overflow-hidden bg-ios-secondary-background text-ios-label",
+        "group/map relative flex-1 overflow-clip bg-ios-secondary-background text-ios-label",
         getMapTheme(isDaytime === null ? null : sky.scheme),
       )}
     >
@@ -234,50 +323,50 @@ export function SubwayMapScreen({
         precipitation={isSkyShown ? (weather?.precipitation ?? null) : null}
         eastwardWind={weather?.eastwardWind ?? 0}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-1 px-3 pt-safe-plus-3 select-none sm:flex-row sm:items-start sm:gap-3 sm:px-4">
-        <MapSearchBar
-          labels={labels}
-          stations={searchablePlaces}
-          selectedName={selectedName}
-          readNearbyStations={readNearbyStations}
-          onSelectStation={selectSearchedStation}
-          onClear={function clearSelection() {
-            select(null);
-          }}
-        />
-        <div className="flex min-w-0 flex-col gap-1 motion-safe:transition-[opacity,visibility] motion-safe:duration-200 max-sm:group-has-[aside[data-expanded]]/map:invisible max-sm:group-has-[aside[data-expanded]]/map:opacity-0 sm:flex-1 sm:px-1">
-          <RouteChips
-            labels={labels}
-            routes={subwayRoutes}
-            selectedRoute={selectedRoute}
-            onSelectRoute={selectRoute}
-          />
-          <div className="flex items-center gap-2">
-            {isDaytime === null ? null : (
-              <WeatherPill
-                labels={labels}
-                locale={locale}
-                weather={weather}
-                isDaytime={isDaytime}
-                isShown={isSkyShown}
-                onToggle={function toggleSky() {
-                  setIsSkyShown(!isSkyShown);
-                }}
-              />
-            )}
-            <MapCompass labels={labels} map={map} />
-          </div>
-        </div>
-      </div>
+      <MapTopBar
+        labels={labels}
+        locale={locale}
+        map={map}
+        latestSnapshot={latestSnapshot}
+        snapshotTextPromise={snapshotTextPromise}
+        status={subwayStatus.status}
+        selectedName={selectedName}
+        selectedRoute={selectedRoute}
+        weather={weather}
+        isDaytime={isDaytime}
+        isSkyShown={isSkyShown}
+        setBannerSlot={setBannerSlot}
+        readNearbyStations={readNearbyStations}
+        onSelect={select}
+        onSelectStation={selectSearchedStation}
+        onSelectRoute={selectRoute}
+        onOpenDirections={function openEmptyDirections() {
+          openDirections({ from: { kind: "me" }, to: null });
+        }}
+        onToggleSky={function toggleSky() {
+          setIsSkyShown(!isSkyShown);
+        }}
+      />
       <Suspense
         fallback={
-          <MapOverlay {...overlayProps} snapshot={undefined} onSelectTrain={setTrainSelection} />
+          <MapOverlay
+            {...overlayProps}
+            snapshot={undefined}
+            tripPlan={null}
+            alertStop={null}
+            onSelectTrain={setTrainSelection}
+            onChooseTrip={ignoreUntilLoaded}
+            onToggleStopAlert={ignoreUntilLoaded}
+          />
         }
       >
         <LiveMapContent
           {...overlayProps}
           latestSnapshot={latestSnapshot}
           snapshotTextPromise={snapshotTextPromise}
+          bannerSlot={bannerSlot}
+          userLocation={userLocation}
+          onShowTrip={showTrip}
           onFocusCoordinate={focusCoordinate}
         />
       </Suspense>

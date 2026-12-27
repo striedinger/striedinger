@@ -1,9 +1,11 @@
-import type { LiveBus, LiveFerry, LiveTrain, MapStation, SubwayMapLabels } from "./types";
+import type { BusStop, LiveBus, LiveFerry, LiveTrain, MapStation, SubwayMapLabels } from "./types";
 
 import { hasText } from "../../../../lib/values";
 import { stationById } from "./subway-map-data";
 
 interface ShownPlace {
+  readonly stop: BusStop | undefined;
+  readonly tripTitle: string | null;
   readonly station: MapStation | undefined;
   readonly train: LiveTrain | undefined;
   readonly bus: LiveBus | undefined;
@@ -11,10 +13,11 @@ interface ShownPlace {
 }
 
 export function getShareTitle(
-  { station, train, bus, ferry }: ShownPlace,
+  { stop, tripTitle, station, train, bus, ferry }: ShownPlace,
   labels: SubwayMapLabels,
 ): string | null {
-  if (station) return station.name;
+  if (station ?? stop) return (station ?? stop)?.name ?? null;
+  if (tripTitle !== null) return tripTitle;
   const name = train
     ? `${labels.line} ${train.route}`
     : bus

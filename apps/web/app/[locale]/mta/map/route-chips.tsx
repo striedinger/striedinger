@@ -9,6 +9,7 @@ import { TrainIcon } from "../train-icon";
 
 interface RouteChipsProps {
   readonly labels: SubwayMapLabels;
+  readonly disruptedRoutes: ReadonlySet<string>;
   readonly routes: readonly string[];
   readonly selectedRoute: string | null;
   readonly onSelectRoute: (route: string | null) => void;
@@ -19,6 +20,7 @@ const chipClassName =
 
 export function RouteChips<Props extends RouteChipsProps>({
   labels,
+  disruptedRoutes,
   routes,
   selectedRoute,
   onSelectRoute,
@@ -48,7 +50,7 @@ export function RouteChips<Props extends RouteChipsProps>({
           <button
             key={route}
             type="button"
-            aria-label={`${labels.showLine} ${route}`}
+            aria-label={`${labels.showLine} ${route}${disruptedRoutes.has(route) ? `, ${labels.serviceAlerts}` : ""}`}
             aria-pressed={isSelected}
             className={cn(chipClassName, "pr-1 pl-1", isSelected && "ring-2 ring-ios-tint")}
             onClick={function selectRoute() {
@@ -56,6 +58,12 @@ export function RouteChips<Props extends RouteChipsProps>({
             }}
           >
             <TrainIcon route={route} size="small" />
+            {disruptedRoutes.has(route) ? (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-ios-grouped-cell bg-ios-orange"
+              />
+            ) : null}
           </button>
         );
       })}

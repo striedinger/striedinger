@@ -262,6 +262,7 @@ export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSp
       tracks: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "ferry-routes": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       stations: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      "bus-stops": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       highlight: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "user-location": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
@@ -556,6 +557,24 @@ export function createMapStyle(scheme: MapColorScheme, light: MapLight): StyleSp
           "circle-radius": zoomRamp([
             [10, 9],
             [16, 17],
+          ]),
+        },
+      },
+      {
+        id: "bus-stops",
+        type: "circle",
+        source: "bus-stops",
+        minzoom: 15,
+        paint: {
+          "circle-color": palette.station,
+          "circle-stroke-color": "#0a7aff",
+          "circle-stroke-width": zoomRamp([
+            [15, 1.2],
+            [18, 2.5],
+          ]),
+          "circle-radius": zoomRamp([
+            [15, 2.5],
+            [18, 6],
           ]),
         },
       },

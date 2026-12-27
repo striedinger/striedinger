@@ -1,3 +1,4 @@
+import type { Trip } from "./trip-planner";
 import type { LiveTrain, LineGeometry, MapStation, PointGeometry } from "./types";
 
 import { getRouteColor, groupRoutesByColor } from "../route-colors";
@@ -85,4 +86,33 @@ export function createJourneyFeatures(train: LiveTrain, nowSeconds: number): Hig
 
 export function createStationHighlight(station: MapStation): HighlightFeature[] {
   return [createPoint(station, "station", "#0a84ff")];
+}
+
+export function createPlaceHighlight(longitude: number, latitude: number): HighlightFeature[] {
+  return [
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [longitude, latitude] },
+      properties: { kind: "station", color: "#0a84ff", offset: 0 },
+    },
+  ];
+}
+
+export function createTripFeatures(trip: Trip): HighlightFeature[] {
+  const legs: HighlightFeature[] = [];
+  const stops: HighlightFeature[] = [];
+  for (const leg of trip.legs) {
+    if (leg.kind !== "ride") continue;
+    const stations = leg.stops.flatMap(function findStop([id]) {
+      const station = stationById.get(id);
+      return station ? [station] : [];
+    });
+    const color = getRouteColor(leg.route);
+    for (const [index, station] of stations.entries()) {
+      const previous = stations[index - 1];
+      if (previous) legs.push(createLeg(previous, station, leg.route));
+      stops.push(createPoint(station, "stop", color));
+    }
+  }
+  return [...legs, ...stops];
 }

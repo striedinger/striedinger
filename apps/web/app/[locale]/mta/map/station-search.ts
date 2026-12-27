@@ -101,6 +101,7 @@ export function findStations(stations: readonly MapStation[], query: string): Ma
 export function findNearbyStations(
   stations: readonly MapStation[],
   [longitude, latitude]: readonly [number, number],
+  maximumStations = maximumNearbyStations,
 ): MapStation[] {
   const longitudeScale = Math.cos((latitude * Math.PI) / 180);
   function measure(station: MapStation) {
@@ -113,5 +114,5 @@ export function findNearbyStations(
     .toSorted(function byDistance(first, second) {
       return measure(first) - measure(second);
     })
-    .slice(0, maximumNearbyStations);
+    .slice(0, maximumStations);
 }

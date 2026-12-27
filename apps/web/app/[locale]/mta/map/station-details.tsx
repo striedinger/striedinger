@@ -2,24 +2,34 @@
 import type * as React from "react";
 
 import { CrosshairIcon } from "@workspace/icons/crosshair-icon";
+import { DirectionsIcon } from "@workspace/icons/directions-icon";
+import { StarIcon } from "@workspace/icons/star-icon";
 import { TramIcon } from "@workspace/icons/tram-icon";
 import { Text } from "@workspace/ui/components/text";
 import Link from "next/link";
 
-import type { LiveTrainSnapshot, MapStation, SubwayMapLabels } from "./types";
+import type { LiveTrainSnapshot, MapStation, ServiceStatus, SubwayMapLabels } from "./types";
 
 import { IosSkeleton } from "../../../../components/ios/ios-skeleton";
+import { triggerHapticFeedback } from "../../../../lib/haptics";
 import { TrainIcon } from "../train-icon";
+import { AlertList } from "./alert-list";
 import { formatMinutesAway } from "./departure-time";
+import { OutageList } from "./outage-list";
+import { getStationAlerts, getStationOutages } from "./service-notices";
 import { getComplexRoutes, getComplexStationIds, stationById } from "./subway-map-data";
 import { getStationDepartures, type StationDeparture } from "./train-positions";
 import { useClockSeconds } from "./use-clock";
+import { useSavedStations } from "./use-saved-stations";
 
 interface StationDetailsProps {
   readonly labels: SubwayMapLabels;
   readonly station: MapStation;
   readonly snapshot: LiveTrainSnapshot | null | undefined;
+  readonly locale: string;
+  readonly status: ServiceStatus | null;
   readonly onCenter: () => void;
+  readonly onOpenDirections: () => void;
   readonly onSelectTrain: (trainId: string) => void;
 }
 
@@ -54,10 +64,15 @@ export function StationDetails<Props extends StationDetailsProps>({
   labels,
   station,
   snapshot,
+  locale,
+  status,
   onCenter,
+  onOpenDirections,
   onSelectTrain,
 }: Readonly<Props>): React.JSX.Element {
   const nowSeconds = useClockSeconds();
+  const [savedStations, toggleSavedStation] = useSavedStations();
+  const isSaved = savedStations.includes(station.id);
   const groups = snapshot
     ? groupDepartures(
         getStationDepartures(
@@ -89,10 +104,38 @@ export function StationDetails<Props extends StationDetailsProps>({
           })}
         </div>
       </header>
-      <div className="flex justify-around border-y border-ios-separator px-4 py-3">
+      <div className="flex justify-around gap-1 border-y border-ios-separator px-3 py-3">
         <button
           type="button"
-          className="flex w-24 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
+          className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
+          onClick={onOpenDirections}
+        >
+          <span className="flex size-10 items-center justify-center rounded-full border border-ios-separator [&_svg]:size-5">
+            <DirectionsIcon />
+          </span>
+          <Text className="text-center text-ios-caption1 font-medium text-ios-label">
+            {labels.directions}
+          </Text>
+        </button>
+        <button
+          type="button"
+          aria-pressed={isSaved}
+          className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
+          onClick={function toggleSaved() {
+            triggerHapticFeedback();
+            toggleSavedStation(station.id);
+          }}
+        >
+          <span className="flex size-10 items-center justify-center rounded-full border border-ios-separator [&_svg]:size-5">
+            <StarIcon className={isSaved ? "fill-current text-ios-yellow" : undefined} />
+          </span>
+          <Text className="text-center text-ios-caption1 font-medium text-ios-label">
+            {isSaved ? labels.saved : labels.save}
+          </Text>
+        </button>
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
           onClick={onCenter}
         >
           <span className="flex size-10 items-center justify-center rounded-full border border-ios-separator [&_svg]:size-5">
@@ -102,7 +145,7 @@ export function StationDetails<Props extends StationDetailsProps>({
         </button>
         <Link
           href={arrivalsHref}
-          className="flex w-24 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
+          className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-ios-sm text-ios-tint outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50"
         >
           <span className="flex size-10 items-center justify-center rounded-full border border-ios-separator [&_svg]:size-5">
             <TramIcon />
@@ -112,6 +155,8 @@ export function StationDetails<Props extends StationDetailsProps>({
           </Text>
         </Link>
       </div>
+      <AlertList alerts={getStationAlerts(status, station.id)} labels={labels} />
+      <OutageList labels={labels} locale={locale} outages={getStationOutages(status, station.id)} />
       <section aria-labelledby="station-departures-heading" className="flex flex-col py-3">
         <Text
           as="h3"

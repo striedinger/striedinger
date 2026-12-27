@@ -6,11 +6,16 @@ import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 
-import type { LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
+import type { TripEnds } from "./trip-place";
+import type { LiveTrain, LiveTrainSnapshot, MapSelection, SubwayMapLabels } from "./types";
+import type { BusArrivalsState } from "./use-bus-arrivals";
 import type { LinkedBus } from "./use-linked-bus";
 import type { LiveBusState } from "./use-live-buses";
 import type { LiveFerryState } from "./use-live-ferries";
+import type { ServiceStatusState } from "./use-service-status";
+import type { TripPlan } from "./use-trip-plan";
 
+import { AlertsDetails } from "./alerts-details";
 import { BusDetails } from "./bus-details";
 import { FerryDetails } from "./ferry-details";
 import { FollowButton } from "./follow-button";
@@ -20,9 +25,11 @@ import { PlacePanel } from "./place-panel";
 import { ShareButton } from "./share-button";
 import { getShareTitle } from "./share-title";
 import { StationDetails } from "./station-details";
+import { StopDetails } from "./stop-details";
 import { stationById } from "./subway-map-data";
 import { TrainDetails } from "./train-details";
 import { findTrain } from "./train-positions";
+import { TripDetails } from "./trip-details";
 
 interface MapOverlayProps {
   readonly labels: SubwayMapLabels;
@@ -34,6 +41,11 @@ interface MapOverlayProps {
   readonly busState: LiveBusState;
   readonly linkedBus: LinkedBus;
   readonly ferryState: LiveFerryState;
+  readonly subwayStatus: ServiceStatusState;
+  readonly busStatus: ServiceStatusState;
+  readonly stopArrivals: BusArrivalsState;
+  readonly tripPlan: TripPlan | null;
+  readonly alertStop: { readonly trainId: string; readonly stationId: string } | null;
   readonly isRefreshing: boolean;
   readonly isStale: boolean;
   readonly isDark: boolean;
@@ -46,6 +58,9 @@ interface MapOverlayProps {
   readonly onSelect: (selection: MapSelection | null) => void;
   readonly onFocusStation: (stationId: string) => void;
   readonly onSelectTrain: (trainId: string) => void;
+  readonly onOpenDirections: (ends: TripEnds) => void;
+  readonly onChooseTrip: (key: string) => void;
+  readonly onToggleStopAlert: (train: LiveTrain, stationId: string) => void;
 }
 
 export function MapOverlay<Props extends MapOverlayProps>({
@@ -58,6 +73,11 @@ export function MapOverlay<Props extends MapOverlayProps>({
   busState,
   linkedBus,
   ferryState,
+  subwayStatus,
+  busStatus,
+  stopArrivals,
+  tripPlan,
+  alertStop,
   isRefreshing,
   isStale,
   isDark,
@@ -70,6 +90,9 @@ export function MapOverlay<Props extends MapOverlayProps>({
   onSelect,
   onFocusStation,
   onSelectTrain,
+  onOpenDirections,
+  onChooseTrip,
+  onToggleStopAlert,
 }: Readonly<Props>): React.JSX.Element {
   const [controls, setControls] = useState<HTMLElement | null>(null);
   const [lastSelection, setLastSelection] = useState(selection);
@@ -97,7 +120,17 @@ export function MapOverlay<Props extends MapOverlayProps>({
     }).length ?? 0;
 
   const vehicle = train ?? bus ?? ferry;
-  const shareTitle = getShareTitle({ station, train, bus, ferry }, labels);
+  const shareTitle = getShareTitle(
+    {
+      station,
+      train,
+      bus,
+      ferry,
+      stop: shownSelection?.kind === "stop" ? stopArrivals.result?.stop : undefined,
+      tripTitle: shownSelection?.kind === "trip" && tripPlan?.chosenTrip ? labels.directions : null,
+    },
+    labels,
+  );
   const hasChangedRoute =
     shownSelection !== null &&
     "route" in shownSelection &&
@@ -110,6 +143,11 @@ export function MapOverlay<Props extends MapOverlayProps>({
     missing: labels.busGone,
     error: labels.busesUnavailable,
   }[linkedBus.status];
+
+  const contentKey =
+    shownSelection === null || shownSelection.kind === "trip"
+      ? "trip"
+      : `${shownSelection.kind}:${shownSelection.id}`;
 
   function closePanel() {
     onSelect(null);
@@ -163,14 +201,14 @@ export function MapOverlay<Props extends MapOverlayProps>({
       </Text>
       {shownSelection === null ? null : (
         <PlacePanel
-          contentKey={`${shownSelection.kind}:${shownSelection.id}`}
+          contentKey={contentKey}
           controls={controls}
           isOpen={selection !== null}
           labels={labels}
           actions={
             shareTitle === null ? null : (
               <ShareButton
-                key={`${shownSelection.kind}:${shownSelection.id}`}
+                key={contentKey}
                 labels={labels}
                 route={(bus ?? ferry)?.route ?? null}
                 title={shareTitle}
@@ -190,6 +228,11 @@ export function MapOverlay<Props extends MapOverlayProps>({
               labels={labels}
               station={station}
               snapshot={snapshot}
+              locale={locale}
+              status={subwayStatus.status}
+              onOpenDirections={function openDirections() {
+                onOpenDirections({ from: { kind: "me" }, to: { kind: "station", id: station.id } });
+              }}
               onCenter={function centerStation() {
                 onFocusStation(station.id);
               }}
@@ -202,11 +245,40 @@ export function MapOverlay<Props extends MapOverlayProps>({
               locale={locale}
               train={train}
               isWaiting={snapshot?.waitingTrains.includes(train) === true}
+              alertStationId={alertStop?.trainId === train.id ? alertStop.stationId : null}
+              status={subwayStatus.status}
+              onToggleAlert={onToggleStopAlert}
               onSelectStation={onFocusStation}
             />
           ) : null}
-          {bus ? <BusDetails labels={labels} bus={bus} /> : null}
+          {bus ? <BusDetails labels={labels} bus={bus} status={busStatus.status} /> : null}
           {ferry ? <FerryDetails labels={labels} locale={locale} ferry={ferry} /> : null}
+          {shownSelection.kind === "stop" ? (
+            <StopDetails
+              arrivalsState={stopArrivals}
+              busStatus={busStatus.status}
+              labels={labels}
+              onSelectBus={function selectBus({ busId, route }) {
+                onSelect({ kind: "bus", id: busId, route });
+              }}
+            />
+          ) : null}
+          {shownSelection.kind === "alerts" ? (
+            <AlertsDetails labels={labels} serviceStatus={subwayStatus} />
+          ) : null}
+          {shownSelection.kind === "trip" && tripPlan ? (
+            <TripDetails
+              labels={labels}
+              locale={locale}
+              locationState={locationState}
+              plan={tripPlan}
+              status={subwayStatus.status}
+              onChangeEnds={onOpenDirections}
+              onChooseTrip={onChooseTrip}
+              onLocate={onLocate}
+              onSelectTrain={onSelectTrain}
+            />
+          ) : null}
           {shownSelection.kind === "ferry" && !ferry ? (
             <Text className="px-6 py-6 text-ios-subheadline text-ios-secondary-label">
               {labels.ferryGone}

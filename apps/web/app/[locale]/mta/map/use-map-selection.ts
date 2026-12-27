@@ -4,7 +4,7 @@ import type { MapSelection } from "./types";
 
 import { hasText } from "../../../../lib/values";
 
-const selectionKinds = ["station", "train", "bus", "ferry"] as const;
+const selectionKinds = ["station", "train", "bus", "ferry", "stop", "trip", "alerts"] as const;
 
 function readSelection(search: string): MapSelection | null {
   const parameters = new URLSearchParams(search);

@@ -4,26 +4,19 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import type { LiveBus } from "../../app/[locale]/mta/map/types";
 
-import busRoutes from "../../app/[locale]/mta/data/bus-routes.json";
 import { hasText } from "../values";
-import { matchBusToStreet, type BusShape } from "./bus-path";
+import {
+  formatBusId,
+  formatBusRoute,
+  getBusRouteColor,
+  getBusRouteShapes,
+  getBusStop,
+} from "./bus-network";
+import { matchBusToStreet } from "./bus-path";
 import { getBusTile } from "./bus-tiles";
 import { encodePolyline } from "./polyline";
 
-interface BusRoute {
-  readonly color: string;
-  readonly shapes: readonly BusShape[];
-}
-
 const oldestPositionSeconds = 300;
-const defaultColor = "#0039a6";
-const routes = new Map<string, BusRoute>(Object.entries(busRoutes.routes));
-const stopNames = new Map(
-  busRoutes.stops.split("\n").map(function toEntry(line) {
-    const [id = "", name = ""] = line.split("\t");
-    return [id, name] as const;
-  }),
-);
 
 export async function getLiveBuses(): Promise<Readonly<Record<string, readonly LiveBus[]>>> {
   "use cache";
@@ -49,8 +42,7 @@ export async function getLiveBuses(): Promise<Readonly<Record<string, readonly L
     const updatedAt = Number(vehicle.timestamp ?? feedTime);
     if (updatedAt < feedTime - oldestPositionSeconds) continue;
     const { longitude, latitude } = position;
-    const details = routes.get(route);
-    const match = matchBusToStreet(details?.shapes ?? [], {
+    const match = matchBusToStreet(getBusRouteShapes(route), {
       longitude,
       latitude,
       bearing: position.bearing ?? null,
@@ -58,11 +50,11 @@ export async function getLiveBuses(): Promise<Readonly<Record<string, readonly L
     });
     const buses = (busesByTile[getBusTile(longitude, latitude)] ??= []);
     buses.push({
-      id: id.replace(/^MTA ?/u, "").replaceAll(" ", ""),
-      route: route.replace("+", "-SBS"),
-      color: details?.color ?? defaultColor,
+      id: formatBusId(id),
+      route: formatBusRoute(route),
+      color: getBusRouteColor(route),
       headsign: match?.headsign ?? "",
-      nextStop: stopNames.get(vehicle.stopId ?? "") ?? "",
+      nextStop: getBusStop(vehicle.stopId ?? "")?.name ?? "",
       updatedAt,
       path:
         match?.path ??

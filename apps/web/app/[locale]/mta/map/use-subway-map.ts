@@ -17,7 +17,11 @@ import {
 } from "./subway-map-data";
 import { findVehicleAt } from "./vehicle-finder";
 
-const stationLayerId = "subway-stations";
+const placeKinds = new Map([
+  ["subway-stations", "station"],
+  ["bus-stops", "stop"],
+] as const);
+const keptSources = ["highlight", "bus-stops"] as const;
 const stationReachPixels = 8;
 const hoverIntervalMilliseconds = 80;
 
@@ -31,16 +35,19 @@ function findSelection<MapType extends MapLibreMap, PointType extends Point>(
 ): MapSelection | null {
   const vehicle = findVehicleAt(map, point);
   if (vehicle) return vehicle;
-  if (!map.getLayer(stationLayerId)) return null;
-  const [feature] = map.queryRenderedFeatures(
-    [
-      [point.x - stationReachPixels, point.y - stationReachPixels],
-      [point.x + stationReachPixels, point.y + stationReachPixels],
-    ],
-    { layers: [stationLayerId] },
-  );
-  const id: unknown = feature?.properties["id"];
-  return typeof id === "string" ? { kind: "station", id } : null;
+  for (const [layerId, kind] of placeKinds) {
+    if (!map.getLayer(layerId)) continue;
+    const [feature] = map.queryRenderedFeatures(
+      [
+        [point.x - stationReachPixels, point.y - stationReachPixels],
+        [point.x + stationReachPixels, point.y + stationReachPixels],
+      ],
+      { layers: [layerId] },
+    );
+    const id: unknown = feature?.properties["id"];
+    if (typeof id === "string") return { kind, id };
+  }
+  return null;
 }
 
 function applyStaticLayers<MapType extends MapLibreMap>(
@@ -93,8 +100,11 @@ export function useSubwayMap<ElementType extends HTMLElement>(
     }
     shownScheme.current = scheme;
     const style = createMapStyle(scheme, light);
-    const highlight = target.getStyle().sources["highlight"];
-    if (highlight) style.sources["highlight"] = highlight;
+    const shownSources = target.getStyle().sources;
+    for (const id of keptSources) {
+      const source = shownSources[id];
+      if (source) style.sources[id] = source;
+    }
     target.setStyle(style);
     applyStaticLayers(target, selectedRoute, ferryRoutes, userLocation);
     showBuildingVolumes(target);

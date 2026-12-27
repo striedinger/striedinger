@@ -1,15 +1,18 @@
 "use client";
 import type * as React from "react";
 
+import { BellIcon } from "@workspace/icons/bell-icon";
 import { Text } from "@workspace/ui/components/text";
 import { cn } from "@workspace/ui/lib/utils";
 
-import type { LiveTrain, SubwayMapLabels } from "./types";
+import type { LiveTrain, ServiceStatus, SubwayMapLabels } from "./types";
 
 import { getDateTimeFormat } from "../../../../lib/intl-cache";
 import { getRouteColor } from "../route-colors";
 import { TrainIcon } from "../train-icon";
+import { AlertList } from "./alert-list";
 import { formatMinutesAway } from "./departure-time";
+import { getRouteAlerts } from "./service-notices";
 import { stationById } from "./subway-map-data";
 import { getUpcomingStops } from "./train-positions";
 import { useClockSeconds } from "./use-clock";
@@ -19,6 +22,9 @@ interface TrainDetailsProps {
   readonly locale: string;
   readonly train: LiveTrain;
   readonly isWaiting: boolean;
+  readonly alertStationId: string | null;
+  readonly status: ServiceStatus | null;
+  readonly onToggleAlert: (train: LiveTrain, stationId: string) => void;
   readonly onSelectStation: (stationId: string) => void;
 }
 
@@ -27,10 +33,17 @@ export function TrainDetails<Props extends TrainDetailsProps>({
   locale,
   train,
   isWaiting,
+  alertStationId,
+  status,
+  onToggleAlert,
   onSelectStation,
 }: Readonly<Props>): React.JSX.Element {
   const nowSeconds = useClockSeconds();
-  const upcomingStops = getUpcomingStops(train, nowSeconds);
+  const upcomingStops = getUpcomingStops(train, nowSeconds).filter(function isPublicStop([
+    stationId,
+  ]) {
+    return stationById.has(stationId);
+  });
   const destinationName = stationById.get(train.destination)?.name ?? "";
   const clockFormat = getDateTimeFormat(locale, {
     hour: "numeric",
@@ -64,6 +77,7 @@ export function TrainDetails<Props extends TrainDetailsProps>({
           )}
         </div>
       </header>
+      <AlertList alerts={getRouteAlerts(status, [train.route])} labels={labels} />
       <section
         aria-labelledby="train-stops-heading"
         className="flex flex-col border-t border-ios-separator py-3"
@@ -82,7 +96,7 @@ export function TrainDetails<Props extends TrainDetailsProps>({
           {upcomingStops.map(function renderStop([stationId, arrivalSeconds], index) {
             const isLast = index === upcomingStops.length - 1;
             return (
-              <li key={stationId} className="relative">
+              <li key={stationId} className="relative flex items-center">
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -93,7 +107,7 @@ export function TrainDetails<Props extends TrainDetailsProps>({
                 />
                 <button
                   type="button"
-                  className="relative flex w-full items-center gap-4 py-2.5 pr-6 pl-7 text-left outline-none hover:bg-ios-tertiary-fill focus-visible:bg-ios-tertiary-fill active:bg-ios-tertiary-fill"
+                  className="relative flex min-w-0 flex-1 items-center gap-4 py-2.5 pr-1 pl-7 text-left outline-none hover:bg-ios-tertiary-fill focus-visible:bg-ios-tertiary-fill active:bg-ios-tertiary-fill"
                   onClick={function selectStop() {
                     onSelectStation(stationId);
                   }}
@@ -116,6 +130,22 @@ export function TrainDetails<Props extends TrainDetailsProps>({
                       {clockFormat.format(new Date(arrivalSeconds * 1_000))}
                     </Text>
                   </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${labels.alertMe}: ${stationById.get(stationId)?.name ?? stationId}`}
+                  aria-pressed={alertStationId === stationId}
+                  className={cn(
+                    "mr-3 flex size-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ios-tint/50 active:opacity-50 [&_svg]:size-5",
+                    alertStationId === stationId
+                      ? "text-ios-orange [&_svg]:fill-current"
+                      : "text-ios-tertiary-label hover:text-ios-label",
+                  )}
+                  onClick={function toggleAlert() {
+                    onToggleAlert(train, stationId);
+                  }}
+                >
+                  <BellIcon />
                 </button>
               </li>
             );

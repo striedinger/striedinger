@@ -4,18 +4,22 @@ import type * as React from "react";
 import { BusIcon } from "@workspace/icons/bus-icon";
 import { Text } from "@workspace/ui/components/text";
 
-import type { LiveBus, SubwayMapLabels } from "./types";
+import type { LiveBus, ServiceStatus, SubwayMapLabels } from "./types";
 
 import { hasText } from "../../../../lib/values";
+import { AlertList } from "./alert-list";
+import { getRouteAlerts } from "./service-notices";
 
 interface BusDetailsProps {
   readonly labels: SubwayMapLabels;
   readonly bus: LiveBus;
+  readonly status: ServiceStatus | null;
 }
 
 export function BusDetails<Props extends BusDetailsProps>({
   labels,
   bus,
+  status,
 }: Readonly<Props>): React.JSX.Element {
   return (
     <div className="flex flex-col">
@@ -44,6 +48,7 @@ export function BusDetails<Props extends BusDetailsProps>({
           </Text>
         </div>
       </header>
+      <AlertList alerts={getRouteAlerts(status, [bus.route])} labels={labels} />
       <section className="flex flex-col gap-3 border-t border-ios-separator px-6 py-4">
         {hasText(bus.nextStop) ? (
           <div className="flex flex-col gap-0.5">
