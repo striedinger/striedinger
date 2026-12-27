@@ -42,6 +42,29 @@ impl Domain {
 }
 
 impl Evaluation<'_> {
+    fn buffer_index(
+        &mut self,
+        path: &str,
+        slot: u32,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Domain>, String> {
+        let module = &self.sites.modules[path];
+        if let Some((span, _)) = module.defs.constants.get(&slot)
+            && module
+                .profile
+                .is_some_and(|p| p.standard_globals && p.standard_collections)
+            && let Some(kind) = self.buffer_kind(path, slot, frame, depth)?
+            && self.record(path, *span, "collection")?
+        {
+            return Ok(Some(Domain {
+                payload: Some(kind),
+                empty: Some("undefined"),
+            }));
+        }
+        Ok(None)
+    }
+
     pub(super) fn results(
         &mut self,
         path: &str,
@@ -92,6 +115,12 @@ impl Evaluation<'_> {
                     payload: Some(kind),
                     empty: Some("undefined"),
                 })
+            }
+            Term::Read(slot, key)
+                if key.parse::<u32>().is_ok_and(|i| i.to_string() == *key)
+                    && let Some(domain) = self.buffer_index(path, *slot, frame, depth)? =>
+            {
+                Ok(domain)
             }
             Term::Index(span, slot, index)
                 if self.eval(path, index, frame, depth + 1)? == "number"

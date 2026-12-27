@@ -25,6 +25,7 @@ pub(super) struct Origins {
     pub(super) transforms: BTreeMap<Range, Vec<Term>>,
     pub(super) traversals: BTreeSet<Range>,
     pub(super) single_inputs: BTreeSet<u32>,
+    pub(super) buffers: BTreeMap<Range, super::Kind>,
     pub(super) typed: BTreeMap<u32, (Range, super::Kind)>,
     pub(super) formals: BTreeMap<u32, (u32, usize, Vec<Part>)>,
     pub(super) destructured: BTreeMap<u32, (Range, u32, Vec<Part>)>,
@@ -146,7 +147,17 @@ impl Bindings {
         sem: &Semantic<'a>,
         root: &BindingIdentifier<'a>,
     ) -> Option<Vec<&'a CallExpression<'a>>> {
-        let mut pending = vec![root.symbol_id.get()?];
+        let calls = self.direct_calls(sem, root.symbol_id.get()?, false)?;
+        (!calls.is_empty()).then_some(calls)
+    }
+
+    pub(super) fn direct_calls<'a>(
+        &self,
+        sem: &Semantic<'a>,
+        root: oxc_syntax::symbol::SymbolId,
+        exported: bool,
+    ) -> Option<Vec<&'a CallExpression<'a>>> {
+        let mut pending = vec![root];
         let mut seen = BTreeSet::new();
         let mut calls = vec![];
         let scope = sem.scoping();
@@ -154,10 +165,11 @@ impl Bindings {
         while let Some(symbol) = pending.pop() {
             if seen.len() >= 16
                 || !seen.insert(symbol)
-                || self
-                    .effects
-                    .exports
-                    .contains(&scope.symbol_span(symbol).start)
+                || !(exported && symbol == root)
+                    && self
+                        .effects
+                        .exports
+                        .contains(&scope.symbol_span(symbol).start)
             {
                 return None;
             }
@@ -189,7 +201,7 @@ impl Bindings {
                 }
             }
         }
-        (!calls.is_empty()).then_some(calls)
+        Some(calls)
     }
 
     pub(super) fn index_calls(&mut self, sem: &Semantic<'_>, id: &BindingIdentifier<'_>) {

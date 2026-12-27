@@ -3950,7 +3950,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v38");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v40");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -7043,4 +7043,140 @@ fn provenance_keeps_native_promise_fields_and_rejects_foreign_thenables() {
     let r = run(dir.path(), DATA_FLAGS, 2);
     assert_eq!(checks(&r, "binding_state").len(), 3);
     expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+fn closed_calls(root: &Path, code: i32) -> Value {
+    let mut args = DATA_FLAGS.to_vec();
+    args.push("--closed-calls");
+    run(root, &args, code)
+}
+
+#[test]
+fn application_arguments_link_aliases_defaults_recursive_edges_and_all_callers() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0;
+        export function direct(n){a=n}
+        export const arrow=n=>{b=n};
+        export function nested({price}){c=price}
+        export function mixed(n:number){d=n}
+        export function escaped(n){e=n}
+        export function count(n=1){f=n}
+        export function walk(n){g=n;if(n)walk(n)}
+        export function total(rows){for(const row of rows)h+=row.price}
+        export function start(n){direct(n);arrow(n);nested({price:n});count()}
+    ",
+        ),
+        (
+            "app/barrel.ts",
+            "export {start as alias,total} from './lib';",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {alias,total} from './barrel';
+        import {walk,mixed,escaped} from './lib';
+        const run=alias;run(1);mixed(2);walk(0);escaped(2);unknown(escaped);total([{price:1},{price:3}]);
+    ",
+        ),
+        (
+            "app/consumer.ts",
+            "import {mixed} from './lib'; mixed('2');",
+        ),
+    ]);
+    let baseline = run(dir.path(), DATA_FLAGS, 2);
+    expect_record_checks(&baseline, "binding_state", &[]);
+    assert!(baseline["project"].get("caller_graph").is_none());
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(report["policy"]["closed_calls"], true);
+    let states = checks(&report, "binding_state");
+    assert_eq!(states.len(), 8);
+    expect_record_checks(&report, "binding_state", &[0, 1, 2, 5, 6, 7]);
+    let graph = &report["project"]["caller_graph"]["lib.js"];
+    assert_eq!(graph[3]["calls"].as_array().unwrap().len(), 2);
+    assert_eq!(graph[4]["reason"], "untracked_reference");
+    assert!(
+        states[0]["state"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["rule"] == "application_argument" && s["module"] == "main.js")
+    );
+}
+
+#[test]
+fn application_arguments_revoke_facts_for_opaque_or_missing_consumers() {
+    let dir = tree(&[
+        ("app/opaque.ts", "let a=0;export function first(x){a=x}"),
+        ("app/lazy.ts", "let b=0;export function second(x){b=x}"),
+        ("app/route.ts", "let c=0;export function GET(x){c=x}"),
+        (
+            "app/lib.ts",
+            r"
+           let d=0,e=0,f=0,g=0,h=0,i=0,j=0;
+           export function missing(x){d=x}
+           export function spread(x){e=x}
+           export function forwarded(x){f=x}
+           export function reentered(x){g=x;return arguments}
+           export function defaulted(x=1){h=x}
+           export function recursive(x){i=x;recursive(x)}
+           export const named=function self(x){j=x;unknown(self)};
+       ",
+        ),
+        ("app/barrel.ts", "export * from './opaque'"),
+        (
+            "app/main.ts",
+            r"
+            import * as ns from './barrel'; import {first} from './opaque'; import {second} from './lazy';
+            import {GET} from './route'; import {spread,forwarded,reentered,defaulted,named} from './lib';
+            first(1); second(1); GET(1);unknown(ns);import('./lazy');spread(1);spread(...args);
+            const alias=forwarded; forwarded(1); unknown(alias); reentered(1);defaulted();defaulted('bad');named(1)
+       ",
+        ),
+    ]);
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&report, "binding_state").len(), 10);
+    expect_record_checks(&report, "binding_state", &[]);
+    let graph = &report["project"]["caller_graph"];
+    assert_eq!(graph["opaque.js"][0]["reason"], "opaque_module");
+    assert_eq!(graph["lazy.js"][0]["reason"], "opaque_module");
+    assert_eq!(graph["route.js"][0]["reason"], "entry_point");
+    assert_eq!(graph["lib.js"][0]["reason"], "no_calls");
+}
+
+#[test]
+fn application_arguments_distinguish_numeric_and_text_addition() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            "export function run(step:number){let i=0;i+=step}",
+        ),
+        ("app/main.ts", "import {run} from './lib'; run('2');"),
+    ]);
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
+    let report = closed_calls(dir.path(), 1);
+    let state = checks(&report, "binding_state")[0];
+    assert_eq!(state["status"], "VIOLATED");
+    assert_eq!(state["state"]["transitions"][0]["output"], "string");
+}
+
+#[test]
+fn typed_buffer_paths_keep_element_kinds_across_own_mutation_and_calls() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0;
+        const data=new Float64Array(4).fill(0);
+        data[0]=2;
+        for(let i=0;i<7;i+=1)a+=data[i]??0;
+        b=data[8]??1;
+        function read(buffer){for(const x of buffer)c=x}
+        read(new Uint8Array(4));
+        function unknown(Float64Array){const fake=new Float64Array(2).fill(1);d=fake[1]??0}
+    ",
+    )]);
+    let report = run(dir.path(), DATA_FLAGS, 2);
+    expect_record_checks(&report, "binding_state", &[0, 1, 2, 4]);
 }

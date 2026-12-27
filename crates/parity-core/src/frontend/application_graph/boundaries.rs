@@ -41,6 +41,8 @@ pub struct CompiledProject<'a> {
     urls: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     package_files: Option<catalog::graph::Files>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    caller_graph: Option<BTreeMap<String, Vec<calls::kinds::CallerSet>>>,
     modules: BTreeMap<String, BoundaryModule>,
 }
 
@@ -401,6 +403,7 @@ pub fn check_application_with<'a>(
 #[derive(Default, Clone, Copy)]
 pub struct ApplicationPolicy {
     pub startup: StartupPolicy,
+    pub closed_calls: bool,
     pub closed_collections: bool,
     pub immutable_data: bool,
 }
@@ -509,12 +512,16 @@ pub fn check_application_links<'a>(
     let ApplicationPolicy {
         startup,
         closed_collections,
+        closed_calls,
         immutable_data,
     } = policy;
     if immutable_data && !(closed_jsx && closed_collections && standard_globals) {
         return Err(
             "immutable data requires closed JSX, closed collections and standard globals".into(),
         );
+    }
+    if closed_calls && !immutable_data {
+        return Err("closed calls require immutable data".into());
     }
     profile.policy = policy;
     if closed_collections && !standard_collections {
@@ -622,6 +629,7 @@ fn analyze<'a>(
         host: application,
         urls: links.bundler_urls,
         package_files: None,
+        caller_graph: None,
         modules: BTreeMap::new(),
     };
     sources(&mut result, files)?;
@@ -685,6 +693,9 @@ fn analyze_sites<'a>(
                 if application.is_some_and(|p| p.policy.closed_collections) {
                     sites.connect_arrays(&index, &mut budget)?;
                     sites.connect_keys(&index, &mut budget)?;
+                }
+                if application.is_some_and(|p| p.policy.closed_calls) {
+                    result.caller_graph = Some(sites.connect_calls(&index, &mut budget)?);
                 }
                 sites.establish(&index, &mut budget)?;
                 let mut startup = if application.is_some() {

@@ -20,6 +20,8 @@ When an update reads a helper result such as `width = dimensions(compact, 32).wi
 
 To understand how Parity checks state without editing the application, [trace a private caller, two related bindings and a nullable React updater](docs/application-contracts.md#check-state-across-callers-and-callbacks).
 
+For a write inside an exported helper, [audit every caller](docs/application-contracts.md#audit-exported-function-callers). The optional closed-caller analysis follows named imports, aliases and re-exports. Use it only when you can account for callers outside the repository.
+
 To investigate an unresolved state update, [follow a callback to its inputs](docs/application-contracts.md#follow-a-callback-to-its-inputs). Start with `coverage.transitions`, then inspect the hook’s `state.sources` and each write’s `dispatch` path. A passing kind invariant still allows two different numbers to be stored. Use an explicit contract to check which number is correct.
 
 To see how many checks would remain after adding runtime guards, [compare the original and candidate inventories](docs/application-contracts.md#recheck-state-and-destructuring-together). Use `--plan-state-guards --guard-destructuring` to include flat object parameters. The candidate can change when the app throws. Only the original inventory describes the code you have today.

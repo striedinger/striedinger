@@ -40,6 +40,11 @@ impl Evaluation<'_> {
             return Ok(UNKNOWN);
         }
         match (name, parts) {
+            ("fill" | "copyWithin" | "reverse" | "sort", [Part::Numeric | Part::Each])
+                if matches!(m.receiver, Term::Global(_, "typed_array")) =>
+            {
+                self.trace_value(path, &m.receiver, parts, frame, depth + 1)
+            }
             ("find" | "findLast", [Part::Field(_) | Part::Index(_), ..]) if exits.is_some() => {
                 let mut chain = vec![Part::Each];
                 chain.extend_from_slice(parts);
