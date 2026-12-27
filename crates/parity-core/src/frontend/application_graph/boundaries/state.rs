@@ -339,6 +339,20 @@ impl State {
         &self,
         mut eval: impl FnMut(&Query, &mut Vec<Source>) -> Result<&'static str, String>,
     ) -> Result<Option<&'static str>, String> {
+        if self.initial_empty.is_some() {
+            if self.invariant != "unknown" {
+                return Ok((self.invariant != "function").then_some(self.invariant));
+            }
+            for t in self.transitions.iter().take(16) {
+                if let Some(query) = &t.query {
+                    let kind = eval(query, &mut vec![])?;
+                    if !matches!(kind, "unknown" | "function" | "undefined" | "null") {
+                        return Ok(Some(kind));
+                    }
+                }
+            }
+            return Ok(None);
+        }
         let initial = if let Some(seed) = &self.seed {
             eval(seed, &mut vec![])?
         } else {

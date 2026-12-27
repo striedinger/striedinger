@@ -110,6 +110,11 @@ pub(in crate::frontend::application_graph::boundaries) struct Source {
 }
 
 impl Definitions {
+    fn retract(&mut self, slot: u32) {
+        self.established.remove(&slot);
+        self.nullable.remove(&slot);
+    }
+
     fn publish(&mut self, slot: u32, span: Range, kind: Kind, empty: Option<Kind>) {
         if empty.is_some() {
             self.nullable.insert(
@@ -221,7 +226,7 @@ impl Bindings {
             self.rows(sem);
             if p.standard_globals {
                 self.closed_receivers(sem);
-                self.stores(sem);
+                self.stores(sem, &flow);
                 self.borrows(sem);
                 self.containers(sem, p.react);
             }
@@ -431,7 +436,12 @@ impl Bindings {
                 && frames.is_empty()
                 && self.effects.arguments.range(start..end).next().is_none()
             {
-                flow.parameter(&param.pattern, &calls, i);
+                flow.parameter(sem, &param.pattern, &calls, i);
+                if let [call] = calls.as_slice()
+                    && let BindingPattern::BindingIdentifier(cb) = &param.pattern
+                {
+                    self.callback_transfers(sem, flow, cb, call, i);
+                }
             }
             let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
                 continue;
@@ -1314,17 +1324,15 @@ impl Sites {
                     continue;
                 };
                 let Some(slot) = state.symbol else { continue };
-                if state.initial_empty.is_some()
-                    || m.defs.nullable.contains_key(&slot)
-                    || m.defs.established.contains_key(&slot)
-                {
+                if m.defs.nullable.contains_key(&slot) || m.defs.established.contains_key(&slot) {
                     continue;
                 }
                 let proposal = state.proposal(|query, trace| {
                     self.evaluate_kind(path, query, UNKNOWN, index, budget, trace)
                 })?;
                 if let Some(kind) = proposal {
-                    candidates.push((path.clone(), i, slot, (span, kind)));
+                    let entry = (span, kind, state.initial_empty);
+                    candidates.push((path.clone(), i, slot, entry));
                 }
             }
         }
@@ -1333,8 +1341,7 @@ impl Sites {
                 .get_mut(path)
                 .ok_or("state module missing")?
                 .defs
-                .established
-                .insert(*slot, *entry);
+                .publish(*slot, entry.0, entry.1, entry.2);
         }
         for _ in 0..8 {
             if candidates.is_empty() {
@@ -1349,7 +1356,7 @@ impl Sites {
                     && check
                         .state
                         .as_ref()
-                        .is_some_and(|s| s.invariant == entry.1 && s.initial_empty.is_none())
+                        .is_some_and(|s| s.invariant == entry.1 && s.initial_empty == entry.2)
                 {
                     proven.push((path, i, slot, entry, check));
                 } else {
@@ -1370,8 +1377,7 @@ impl Sites {
                     .get_mut(&path)
                     .ok_or("state module missing")?
                     .defs
-                    .established
-                    .remove(&slot);
+                    .retract(slot);
             }
             candidates = proven
                 .into_iter()
@@ -1383,8 +1389,7 @@ impl Sites {
                 .get_mut(&path)
                 .ok_or("state module missing")?
                 .defs
-                .established
-                .remove(&slot);
+                .retract(slot);
         }
         Ok(())
     }

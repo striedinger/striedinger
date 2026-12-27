@@ -236,6 +236,7 @@ pub(super) enum Input {
 
 #[derive(Default)]
 pub(super) struct Flow<'a> {
+    pub(super) transfers: BTreeMap<Range, &'a BindingIdentifier<'a>>,
     targets: BTreeMap<Range, &'a BindingPattern<'a>>,
     inputs: Vec<(&'a BindingPattern<'a>, Vec<&'a Expression<'a>>)>,
 }
@@ -243,6 +244,7 @@ pub(super) struct Flow<'a> {
 impl<'a> Flow<'a> {
     pub(super) fn parameter(
         &mut self,
+        sem: &Semantic<'_>,
         pattern: &'a BindingPattern<'a>,
         calls: &[&'a oxc_ast::ast::CallExpression<'a>],
         i: usize,
@@ -251,11 +253,32 @@ impl<'a> Flow<'a> {
             .iter()
             .map(|c| c.arguments.get(i)?.as_expression())
             .collect::<Option<Vec<_>>>()?;
+        if let BindingPattern::BindingIdentifier(id) = pattern {
+            self.connect(sem, id, &args);
+        }
         for arg in &args {
             self.targets.insert(bytes(arg.span()), pattern);
         }
         self.inputs.push((pattern, args));
         Some(())
+    }
+
+    pub(super) fn connect(
+        &mut self,
+        sem: &Semantic<'_>,
+        id: &'a BindingIdentifier<'a>,
+        args: &[&Expression<'_>],
+    ) {
+        if let Some(first) = args.first()
+            && let Some(source) = read(sem.scoping(), first)
+            && args
+                .iter()
+                .all(|arg| read(sem.scoping(), arg) == Some(source))
+        {
+            for arg in args {
+                self.transfers.insert(bytes(arg.span()), id);
+            }
+        }
     }
 
     pub(super) fn finish(
