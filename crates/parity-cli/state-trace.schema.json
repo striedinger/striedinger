@@ -71,7 +71,11 @@
         "canvas_context_2d",
         "media_track",
         "fetch_response",
-        "file"
+        "file",
+        "oscillator_node",
+        "stereo_panner_node",
+        "gain_node",
+        "audio_buffer_source"
       ]
     },
     "count": { "type": "integer", "minimum": 0 }

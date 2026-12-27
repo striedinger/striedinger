@@ -66,6 +66,10 @@ fn tag(kind: &str) -> Result<&str, String> {
             | "dom_node"
             | "canvas_context_2d"
             | "media_track"
+            | "oscillator_node"
+            | "stereo_panner_node"
+            | "gain_node"
+            | "audio_buffer_source"
             | "fetch_response"
             | "file"
     ) {

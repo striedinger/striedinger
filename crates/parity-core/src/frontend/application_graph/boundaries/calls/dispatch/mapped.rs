@@ -18,7 +18,7 @@ pub(super) struct Mapping {
     filter: Option<Range>,
     callback: Range,
     #[serde(skip)]
-    helper: Option<u32>,
+    pub(super) helper: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider: Option<(String, Range)>,
 }

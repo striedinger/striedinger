@@ -219,7 +219,7 @@ fn flat(pattern: &BindingPattern<'_>, own: &mut impl FnMut(&str) -> bool) -> boo
         })
 }
 
-fn required(pattern: &BindingPattern<'_>) -> Option<BTreeSet<String>> {
+pub(super) fn required(pattern: &BindingPattern<'_>) -> Option<BTreeSet<String>> {
     let mut keys = BTreeSet::new();
     flat(pattern, &mut |key| {
         keys.insert(key.to_owned());

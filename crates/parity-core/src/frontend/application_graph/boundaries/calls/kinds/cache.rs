@@ -91,7 +91,8 @@ fn cache(
                     }
                 }
             }
-            ("Map" | "WeakMap", "has" | "delete") | ("Map", "clear") => {}
+            ("Map" | "WeakMap", "has" | "delete")
+            | ("Map", "clear" | "keys" | "values" | "entries") => {}
             _ => return None,
         }
     }

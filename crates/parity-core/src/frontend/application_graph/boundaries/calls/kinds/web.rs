@@ -5,7 +5,11 @@ use super::{
 use oxc_ast::ast::{CallExpression, StaticMemberExpression};
 use oxc_span::GetSpan;
 
-fn origin<'a>(sem: &'a Semantic<'a>, e: &'a Expression<'a>) -> Option<&'a CallExpression<'a>> {
+fn receiver<'a>(
+    sem: &'a Semantic<'a>,
+    e: &'a Expression<'a>,
+    audio: bool,
+) -> Option<&'a Expression<'a>> {
     let e = if let Expression::Identifier(id) = e.without_parentheses() {
         let scope = sem.scoping();
         let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
@@ -22,10 +26,29 @@ fn origin<'a>(sem: &'a Semantic<'a>, e: &'a Expression<'a>) -> Option<&'a CallEx
         }
         stable(scope, binding)?;
         let nodes = sem.nodes();
+        if audio
+            && matches!(
+                nodes.parent_kind(nodes.parent_id(d.node_id.get())),
+                AstKind::ExportNamedDeclaration(_)
+            )
+        {
+            return None;
+        }
         for (i, r) in scope.get_resolved_references(symbol).enumerate() {
             let AstKind::StaticMemberExpression(member) = nodes.parent_kind(r.node_id()) else {
                 return None;
             };
+            if audio
+                && i < 32
+                && !member.optional
+                && matches!(
+                    member.property.name.as_str(),
+                    "currentTime" | "destination" | "state" | "sampleRate"
+                )
+                && super::heap::read_only(nodes.parent_kind(member.node_id.get()), member.span)
+            {
+                continue;
+            }
             if i >= 32
                 || member.optional
                 || !matches!(nodes.parent_kind(member.node_id.get()),AstKind::CallExpression(call) if !call.optional && call.callee.span()==member.span)
@@ -37,7 +60,36 @@ fn origin<'a>(sem: &'a Semantic<'a>, e: &'a Expression<'a>) -> Option<&'a CallEx
     } else {
         e
     };
-    let Expression::CallExpression(c) = e.without_parentheses() else {
+    Some(e.without_parentheses())
+}
+
+pub(super) fn audio(
+    sem: &Semantic<'_>,
+    c: &CallExpression<'_>,
+    m: &StaticMemberExpression<'_>,
+) -> Option<Term> {
+    if !c.arguments.is_empty() {
+        return None;
+    }
+    let kind = match m.property.name.as_str() {
+        "createOscillator" => "oscillator_node",
+        "createStereoPanner" => "stereo_panner_node",
+        "createGain" => "gain_node",
+        "createBufferSource" => "audio_buffer_source",
+        _ => return None,
+    };
+    let Expression::NewExpression(n) = receiver(sem, &m.object, true)? else {
+        return None;
+    };
+    (unbound(sem, &n.callee) == Some("AudioContext")).then_some(Term::HostProduct(
+        bytes(n.span),
+        bytes(c.span),
+        kind,
+    ))
+}
+
+fn origin<'a>(sem: &'a Semantic<'a>, e: &'a Expression<'a>) -> Option<&'a CallExpression<'a>> {
+    let Expression::CallExpression(c) = receiver(sem, e, false)? else {
         return None;
     };
     (!c.optional).then_some(c)

@@ -30,6 +30,15 @@ impl Values {
         Self::Set(kinds, len + 1)
     }
 
+    pub(super) fn map_kind(self, f: impl Fn(Kind) -> Kind) -> Self {
+        let Self::Set(items, n) = self else {
+            return Self::Top;
+        };
+        items[..n]
+            .iter()
+            .fold(Self::BOTTOM, |out, &k| out.add(f(k)))
+    }
+
     pub(super) fn join(self, other: Self) -> Self {
         match other {
             Self::Top => Self::Top,

@@ -47,11 +47,20 @@ impl Bindings {
             .get_resolved_references(id.symbol_id.get()?)
             .enumerate()
         {
+            if i >= 32 {
+                return None;
+            }
+            if let AstKind::VariableDeclarator(decl) = nodes.parent_kind(r.node_id())
+                && decl.init.as_ref()?.span() == nodes.kind(r.node_id()).span()
+                && let Some(fields) = super::heap::required(&decl.id)
+            {
+                uses.reads.extend(fields);
+                continue;
+            }
             let AstKind::StaticMemberExpression(m) = nodes.parent_kind(r.node_id()) else {
                 return None;
             };
-            if i >= 32
-                || m.optional
+            if m.optional
                 || m.object.span() != nodes.kind(r.node_id()).span()
                 || m.property.name.len() > 32
             {
@@ -64,7 +73,7 @@ impl Bindings {
                 AstKind::StaticMemberExpression(parent) if parent.object.span() == m.span => {
                     uses.reads.insert(m.property.name.to_string());
                 }
-                AstKind::ObjectProperty(p) if p.value.span() == m.span => {
+                parent if super::heap::read_only(parent, m.span) => {
                     uses.reads.insert(m.property.name.to_string());
                 }
                 _ => return None,
@@ -166,6 +175,40 @@ impl<'g> Evaluation<'g> {
     where
         'g: 'a,
     {
+        self.validate_receiver(path, slot, Some(name), depth)
+    }
+
+    pub(super) fn receiver_field(
+        &mut self,
+        path: &str,
+        slot: u32,
+        key: &str,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let defs = &self.sites.modules[path].defs;
+        if !defs
+            .methods
+            .uses
+            .get(&slot)
+            .is_some_and(|uses| uses.reads.contains(key))
+            || self.validate_receiver(path, slot, None, depth)?.is_none()
+        {
+            return Ok(UNKNOWN);
+        }
+        self.project_result(path, &defs.constants[&slot].1, key, None, frame, depth + 1)
+    }
+
+    fn validate_receiver<'a>(
+        &mut self,
+        path: &'a str,
+        slot: u32,
+        name: Option<&str>,
+        depth: u8,
+    ) -> Result<Option<(&'a str, u32)>, String>
+    where
+        'g: 'a,
+    {
         let defs = &self.sites.modules[path].defs;
         let Some(uses) = defs.methods.uses.get(&slot) else {
             return Ok(None);
@@ -215,7 +258,7 @@ impl<'g> Evaluation<'g> {
                 {
                     return Ok(None);
                 }
-                if key == name {
+                if Some(key.as_str()) == name {
                     if target.is_some_and(|prev| prev != *function) {
                         return Ok(None);
                     }
@@ -223,7 +266,11 @@ impl<'g> Evaluation<'g> {
                 }
             }
         }
-        Ok(target.map(|f| (owner, f)))
+        Ok(if name.is_none() {
+            Some((owner, id))
+        } else {
+            target.map(|f| (owner, f))
+        })
     }
 
     pub(super) fn factory_method(

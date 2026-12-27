@@ -268,10 +268,10 @@ impl Lookup {
                     keys
                 }
                 Source::Callback(span) => {
-                    let Some(values) = sites.literal_choice(path, *span, index, budget)? else {
+                    let Some(choice) = sites.literal_choice(path, *span, index, budget)? else {
                         return Ok(false);
                     };
-                    if !values.is_subset(&self.keys) {
+                    if !choice.values.is_subset(&self.keys) {
                         return Ok(false);
                     }
                     continue;

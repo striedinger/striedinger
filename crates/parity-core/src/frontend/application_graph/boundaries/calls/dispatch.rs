@@ -658,14 +658,20 @@ impl Sites {
     }
 }
 
+pub(super) struct Choice<'a> {
+    pub(super) provider: &'a str,
+    pub(super) span: Range,
+    pub(super) values: BTreeSet<String>,
+}
+
 impl Sites {
-    pub(super) fn literal_choice(
-        &self,
-        path: &str,
+    pub(super) fn literal_choice<'a>(
+        &'a self,
+        path: &'a str,
         reference: Range,
-        index: &Index,
+        index: &'a Index,
         budget: &mut usize,
-    ) -> Result<Option<BTreeSet<String>>, String> {
+    ) -> Result<Option<Choice<'a>>, String> {
         let caller = &self.modules[path].effects;
         if !caller.react_events || caller.dynamic {
             return Ok(None);
@@ -702,10 +708,31 @@ impl Sites {
         let Some(rows) = caller.arrays.get(call).and_then(|m| m.get(input)) else {
             return Ok(None);
         };
-        if !matches!(
-            effects.iterations.select(*item, key, input, rows),
-            Some(("string", _))
-        ) {
+        let Some((kind, selection)) = effects.iterations.select(*item, key, input, rows) else {
+            return Ok(None);
+        };
+        if kind == "element"
+            && let Some(slot) = selection.mapping.and_then(|map| map.helper)
+        {
+            let (provider, binding) = if self.modules[path].imports.contains_key(&slot) {
+                let Some(target) = self.locate(path, slot, index, budget)? else {
+                    return Ok(None);
+                };
+                target
+            } else {
+                (path, slot)
+            };
+            let source = &self.modules[provider];
+            let Some((span, "string")) = source.effects.element(binding) else {
+                return Ok(None);
+            };
+            return Ok(source.literal_strings(binding).map(|values| Choice {
+                provider,
+                span,
+                values,
+            }));
+        }
+        if kind != "string" {
             return Ok(None);
         }
         Ok(caller
@@ -713,6 +740,11 @@ impl Sites {
             .get(call)
             .and_then(|m| m.get(input))
             .and_then(|choice| choice.get(key))
-            .cloned())
+            .cloned()
+            .map(|values| Choice {
+                provider: path,
+                span: rows.span,
+                values,
+            }))
     }
 }

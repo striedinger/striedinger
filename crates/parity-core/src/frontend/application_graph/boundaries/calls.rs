@@ -385,6 +385,11 @@ impl Bindings {
                             ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => continue,
                         };
                         if let Some(slot) = stable(scope, id) {
+                            if let Some(kind) = kinds::node_output(from, export) {
+                                self.defs
+                                    .node_functions
+                                    .insert(slot, (bytes(id.span), kind));
+                            }
                             self.imports
                                 .insert(slot, (from.to_owned(), export.to_owned()));
                         } else {

@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v52");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v54");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -8453,4 +8453,194 @@ fn provenance_file_copies_cross_closed_jsx_and_private_handlers() {
     let report = provenance(dir.path());
     assert_eq!(checks(&report, "binding_state").len(), 3);
     expect_record_checks(&report, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn summaries_recursive_fields_require_productive_exits_and_unmodified_receivers() {
+    let dir = tree(&[
+        (
+            "app/build.ts",
+            r"
+        export function fold(n) {
+            if(!n)return {value:'x', ignored:unknown};
+            return {value:fold(n-1).value.trim()};
+        }
+        export function cycle(n){return {value:cycle(n).value}}
+        export function conflict(n){
+            if(n>1)return {value:conflict(n-1).value};
+            return n ? {value:'x'} : {value:3};
+        }
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {fold,cycle,conflict} from './build';
+        export function read(n) {
+            let a='',b='',c='',d='',e='';
+            const good=fold(n);
+            a=good.value;
+            const infinite=cycle(n);
+            b=infinite.value;
+            const mixed=conflict(n);
+            c=mixed.value;
+            const written=fold(n);
+            written.value=3;
+            d=written.value;
+            const escaped=fold(n);
+            leak(escaped);
+            e=escaped.value;
+        }
+        ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn summaries_private_methods_keep_only_owned_fields_without_receiver_access() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+        export function make(){function step(){return 1}return {items:[],step}}
+        export function unsafe(){function step(){this.items='bad'}return {items:[],step}}
+        ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {make,unsafe} from './lib';
+        export function run(){
+            let a=0,b=0,c=0;
+            const x=make(); x.step();
+            const {items}=x;
+            items.map(function visit(v,i){a=i});
+            const y=unsafe(); y.step();
+            const {items:other}=y;
+            other.map(function visit(v,i){b=i});
+            const z=make(); z.step();leak(z);
+            const {items:last}=z;
+            last.map(function visit(v,i){c=i});
+        }
+        ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 3);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn summaries_host_operations_require_genuine_receivers_and_imports() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+        import {dirname as parent,format} from 'node:path';
+        export function run(other){
+            let a=null,b=null,c=null,d=null,e=null,f='',g=null,h='';
+            const ctx=new AudioContext();
+            a=ctx.createOscillator(); b=ctx.createStereoPanner();
+            c=other.createOscillator();
+            const changed=new AudioContext();
+            changed.createGain=other;
+            d=changed.createGain();
+            e=LanguageDetector.create();
+            f=parent(other); h=format({base:42});
+            function local(Translator){g=Translator.create()}
+            local(other);
+        }
+        ",
+        ),
+    ]);
+    let mut args = HOST_FLAGS.to_vec();
+    args.extend([
+        "--node-builtins",
+        "--closed-jsx",
+        "--closed-collections",
+        "--immutable-data",
+        "--closed-calls",
+    ]);
+    let r = run(dir.path(), &args, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 1, 4, 5]);
+    expect_record_checks(&provenance(dir.path()), "binding_state", &[0, 1, 4]);
+    expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
+}
+
+#[test]
+fn summaries_recursive_jsx_requires_every_delivery_and_a_seed() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        import {useState} from 'react';
+        function Branch({flag}){const [a,setA]=useState(flag); setA(false); return <Branch flag={flag}/>}
+        function Mixed({flag}){const [b,setB]=useState(flag); setB(false); return <Mixed flag={flag}/>}
+        function Cycle({flag}){const [c,setC]=useState(flag); setC(false); return <Cycle flag={flag}/>}
+        export function App(){return <><Branch flag={true}/><Mixed flag={true}/><Mixed flag={'x'}/></>}
+        ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "hook_state").len(), 3);
+    expect_record_checks(&r, "hook_state", &[0]);
+}
+
+#[test]
+fn summaries_switch_fallthrough_requires_total_exits() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function safe(x){switch(x){case 0:log();case 1:return [];default:log();return []}}
+        function broken(x){switch(x){case 0:if(flag)break;return [];default:log();return []}return 1}
+        function partial(x){switch(x){case 0:log();return []}}
+        export function run(x){let a=[],b=[],c=[];a=safe(x);b=broken(x);c=partial(x)}
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 3);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn summaries_finite_keys_require_every_option_seed_and_consumer() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/keys.ts", "export const names=['a','b'];"),
+        (
+            "app/main.tsx",
+            r"
+    import {useState} from 'react';
+    import {names} from './keys';
+    function Menu({values,onChange}){values.map(item=>onChange(item.value))}
+    const table={a:'x',b:'y'},partial={a:'x'};
+    export function App(){
+      const [key,setKey]=useState('a');
+      const [bad,setBad]=useState('missing');
+      let a='',b='',c='',d='';
+      a=table[key]; b=table[bad];
+      return <>
+        <Menu values={names.map(v=>({value:v}))} onChange={setKey}/>
+        <Menu values={names.map(v=>({value:v}))} onChange={setBad}/>
+        <Menu values={names.map(v=>({value:v}))} onChange={v=>{c=table[v];d=partial[v]}}/>
+      </>
+    }
+    ",
+        ),
+    ]);
+    let r = provenance(dir.path());
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0, 2]);
+    fs::write(
+        dir.path().join("app/escape.ts"),
+        "import {names} from './keys'; names[0]='missing'",
+    )
+    .unwrap();
+    expect_record_checks(&provenance(dir.path()), "binding_state", &[]);
 }

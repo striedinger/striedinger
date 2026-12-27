@@ -73,6 +73,17 @@ impl<'g> Evaluation<'g> {
                 if let Some(v) = self.stored(path, *slot, "record", key, depth)? {
                     return Ok(v.domain().only().unwrap_or(UNKNOWN));
                 }
+                if depth < 8
+                    && matches!(
+                        self.sites.modules[path].defs.constants.get(slot),
+                        Some((_, Term::Call(..)))
+                    )
+                {
+                    let result = self.field_invariant(path, *slot, key)?;
+                    if result != UNKNOWN {
+                        return Ok(result);
+                    }
+                }
                 let kind = self.project(path, *slot, key, frame, depth)?;
                 if kind != UNKNOWN {
                     return Ok(kind);
@@ -201,6 +212,14 @@ impl<'g> Evaluation<'g> {
         }
         if !parts.is_empty() && d.builders.contains_key(&slot) {
             return self.built(path, slot, frame, depth, parts);
+        }
+        if let [Part::Field(key)] = parts {
+            let start = self.trace.len();
+            let kind = self.receiver_field(path, slot, key, frame, depth)?;
+            if kind != UNKNOWN {
+                return Ok(kind);
+            }
+            self.trace.truncate(start);
         }
         if !parts.is_empty() && !self.path_allowed(path, slot, parts, depth)? {
             return Ok(UNKNOWN);
