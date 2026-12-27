@@ -80,6 +80,9 @@ impl Evaluation<'_> {
             .budget
             .checked_sub(1)
             .ok_or("state alternatives budget exceeded")?;
+        if let Some(v) = self.read_store(path, term, depth)? {
+            return Ok(v.domain());
+        }
         match term {
             Term::Await(inner) => self.settle(path, inner, frame, depth + 1),
             Term::Method(m)
@@ -183,6 +186,24 @@ impl Evaluation<'_> {
         if !first.known() {
             return Ok(first);
         }
+        if first.empty.is_none()
+            && first.payload.is_some_and(|k| {
+                matches!(
+                    k,
+                    "array"
+                        | "typed_array"
+                        | "map"
+                        | "set"
+                        | "record"
+                        | "promise"
+                        | "regexp"
+                        | "date"
+                )
+            })
+            && op == "||"
+        {
+            return Ok(first);
+        }
         if op == "??" && first.empty.is_none() {
             return Ok(first);
         }
@@ -195,7 +216,9 @@ impl Evaluation<'_> {
                 .payload
                 .map_or(right, |k| Domain::single(k).union(right)));
         }
-        Ok(first.union(right))
+        Ok(super::values::Values::from_domain(first)
+            .apply(op, super::values::Values::from_domain(right))
+            .domain())
     }
 
     fn paths(
@@ -236,6 +259,7 @@ impl Sites {
             index,
             budget,
             trace,
+            heap: vec![],
             remaining: 256,
         };
         let frame = Frame {
@@ -243,6 +267,53 @@ impl Sites {
             action_input: Some(prior),
             ..Frame::default()
         };
-        engine.results(path, &query.term, &frame, 0)
+        let start = engine.trace.len();
+        let result = engine.results(path, &query.term, &frame, 0)?;
+        if result.known() {
+            return Ok(result);
+        }
+        engine.trace.truncate(start);
+        Ok(engine.values(path, &query.term, &frame, 0)?.domain())
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn read_store(
+        &mut self,
+        path: &str,
+        term: &Term,
+        depth: u8,
+    ) -> Result<Option<super::values::Values>, String> {
+        match term {
+            Term::Method(m)
+                if matches!(
+                    m.name.as_str(),
+                    "get" | "pop" | "shift" | "at" | "find" | "findLast"
+                ) && let Term::Reference(slot) | Term::Local(slot, _) = &m.receiver
+                    && let Some(v) = self.stored(
+                        path,
+                        *slot,
+                        if m.name == "get" { "map" } else { "array" },
+                        "value",
+                        depth,
+                    )?
+                    && self.record(path, m.span, "collection")? =>
+            {
+                Ok(Some(v.join(super::values::Values::one("undefined"))))
+            }
+            Term::Read(slot, key)
+                if key.parse::<u32>().is_ok_and(|i| i.to_string() == *key)
+                    && let Some(v) = self.stored(path, *slot, "array", "value", depth)? =>
+            {
+                Ok(Some(v.join(super::values::Values::one("undefined"))))
+            }
+            Term::Read(slot, key)
+                if let Some(v) = self.stored(path, *slot, "record", key, depth)? =>
+            {
+                Ok(Some(v))
+            }
+
+            _ => Ok(None),
+        }
     }
 }

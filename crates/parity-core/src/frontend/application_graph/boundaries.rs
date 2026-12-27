@@ -685,7 +685,7 @@ fn analyze_sites<'a>(
                         )
                     },
                 )?;
-                let mut budget = 1_000_000;
+                let mut budget = 2_000_000;
                 sites.connect_props(&index, &mut budget, false)?;
                 if application.is_some_and(|p| p.policy.immutable_data) {
                     sites.connect_props(&index, &mut budget, true)?;

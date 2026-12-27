@@ -12,6 +12,7 @@ use serde::Serialize;
 
 mod alternatives;
 mod application;
+mod borrow;
 mod builders;
 mod cache;
 mod callbacks;
@@ -26,13 +27,16 @@ mod keys;
 mod lower;
 mod methods;
 mod operations;
+mod optional;
 mod origins;
 mod parameters;
 mod props;
 mod provenance;
 mod rows;
+mod store;
 mod streams;
 mod transfer;
+mod values;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use alternatives::Domain;
@@ -44,6 +48,7 @@ const UNKNOWN: Kind = "unknown";
 
 #[derive(Default)]
 pub(super) struct Definitions {
+    stores: store::Stores,
     flow: origins::Origins,
     application: application::Application,
     callbacks: callbacks::Callbacks,
@@ -146,6 +151,18 @@ impl Bindings {
                         self.define(sem, id, &f.params, f.body.as_deref(), None, f.r#async);
                     }
                 }
+                AstKind::ArrayExpression(a)
+                    if p.policy.immutable_data && p.standard_globals && p.standard_collections =>
+                {
+                    if let [oxc_ast::ast::ArrayExpressionElement::SpreadElement(e)] =
+                        a.elements.as_slice()
+                    {
+                        self.defs
+                            .flow
+                            .copied
+                            .insert(bytes(a.span), Term::lower(sem, &e.argument));
+                    }
+                }
                 AstKind::ObjectExpression(obj) => {
                     self.object_methods(sem, obj);
                 }
@@ -162,23 +179,7 @@ impl Bindings {
                             .insert(slot, (bytes(p.span), Term::Value("array")));
                     }
                 }
-                AstKind::NewExpression(n) => {
-                    self.defs.constructors.insert(bytes(n.span));
-                    if let Some(name) = operations::unbound(sem, &n.callee)
-                        && operations::typed_array(name)
-                    {
-                        self.defs.flow.buffers.insert(
-                            bytes(n.span),
-                            if name.starts_with("Big") {
-                                "bigint"
-                            } else {
-                                "number"
-                            },
-                        );
-                    }
-                    self.promise_executor(sem, n);
-                    self.observer_input(sem, n);
-                }
+                AstKind::NewExpression(n) => self.constructor(sem, n),
                 AstKind::ForOfStatement(f) if !f.r#await => self.defs.iteration(sem, f),
                 AstKind::ForOfStatement(f)
                     if p.browser_globals
@@ -211,6 +212,10 @@ impl Bindings {
         }
         if p.policy.immutable_data && p.standard_collections {
             self.rows(sem);
+            if p.standard_globals {
+                self.stores(sem);
+                self.borrows(sem);
+            }
         }
         flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
     }
@@ -480,6 +485,7 @@ struct Evaluation<'a> {
     index: &'a Index,
     budget: &'a mut usize,
     trace: &'a mut Vec<Source>,
+    heap: Vec<store::Hypothesis>,
     remaining: usize,
 }
 
@@ -1008,7 +1014,9 @@ impl Evaluation<'_> {
             {
                 Ok("number")
             }
-            Term::Read(..) | Term::Projection(..) => self.read_field(path, term, frame, depth),
+            Term::Read(..) | Term::Projection(..) | Term::Optional(..) => {
+                self.read_field(path, term, frame, depth)
+            }
             Term::LastIndex(_, slot) => self.project(path, *slot, "lastIndex", frame, depth),
             Term::Index(span, slot, key) => self.lookup(path, *span, *slot, key, frame, depth),
             Term::Column(..) => self.column_path(path, term, &[], frame, depth),
@@ -1095,6 +1103,7 @@ impl Sites {
                             index,
                             budget,
                             trace,
+                            heap: vec![],
                             remaining: 256,
                         };
                         Ok(engine
@@ -1121,6 +1130,7 @@ impl Sites {
             index,
             budget,
             trace,
+            heap: vec![],
             remaining: 256,
         };
         let ty = engine.eval(path, &term, &Frame::default(), 0)?;
@@ -1284,6 +1294,7 @@ impl Sites {
             index,
             budget,
             trace,
+            heap: vec![],
             remaining: 256,
         };
         let frame = Frame {
@@ -1301,7 +1312,25 @@ impl Sites {
         {
             return Ok("function");
         }
-        let rhs = engine.eval(path, &query.term, &frame, 0)?;
+        let start = engine.trace.len();
+        let mut rhs = engine.eval(path, &query.term, &frame, 0)?;
+        if rhs == UNKNOWN && !matches!(query.term, Term::Value(_)) {
+            engine.trace.truncate(start);
+            let values = engine.values(path, &query.term, &frame, 0)?;
+            rhs = values.domain().only().unwrap_or(UNKNOWN);
+            if rhs == UNKNOWN
+                && matches!(
+                    query.op,
+                    "+" | "-" | "*" | "/" | "%" | "**" | "<<" | ">>" | "&" | "|" | "^"
+                )
+                && let Some(kind) = values::Values::one(prior)
+                    .apply(query.op, values)
+                    .domain()
+                    .only()
+            {
+                return Ok(kind);
+            }
+        }
         Ok(match query.op {
             "=" | "store" | "??" | "||" | "&&" => rhs,
             "increment" if prior == "bigint" => "bigint",
@@ -1321,5 +1350,25 @@ impl Definitions {
     pub(super) fn array(&self, slot: u32) -> Option<Range> {
         let &(span, kind) = self.established.get(&slot)?;
         (kind == "array").then_some(span)
+    }
+}
+
+impl Bindings {
+    fn constructor(&mut self, sem: &Semantic<'_>, n: &oxc_ast::ast::NewExpression<'_>) {
+        self.defs.constructors.insert(bytes(n.span));
+        if let Some(name) = operations::unbound(sem, &n.callee)
+            && operations::typed_array(name)
+        {
+            self.defs.flow.buffers.insert(
+                bytes(n.span),
+                if name.starts_with("Big") {
+                    "bigint"
+                } else {
+                    "number"
+                },
+            );
+        }
+        self.promise_executor(sem, n);
+        self.observer_input(sem, n);
     }
 }
