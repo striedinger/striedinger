@@ -2623,6 +2623,8 @@ fn transitions_keep_protocol_gaps_unknown_initializers_and_conflicts_separate() 
     assert_eq!(cert["state_sites"], 1, "{}", r["diagnostic"]);
     assert_eq!(cert["conditional_sites"], 3);
     assert_eq!(cert["incompatible_sites"], 3);
+    let proof = std::fs::read_to_string(dir.path().join("states.lean")).unwrap();
+    assert!(proof.contains("∀ s ∈ rejectedSlots, s.noCompletion"));
     assert_eq!(cert["axioms"], serde_json::json!([]));
     let mut hooks = checks(&r, "hook_state");
     hooks.sort_by_key(|c| c["span"][0].as_u64());
@@ -3950,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v44");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v46");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -7586,4 +7588,126 @@ fn flow_optional_references_preserve_delete_and_call_receivers() {
     let r = run(dir.path(), DATA_FLAGS, 2);
     assert_eq!(checks(&r, "binding_state").len(), 11);
     expect_record_checks(&r, "binding_state", &[10]);
+}
+
+#[test]
+fn factory_callbacks_follow_arguments_and_nullable_results_across_modules() {
+    let dir = tree(&[
+        (
+            "app/task.ts",
+            r"
+        export function create(){
+            function reset(){}
+            async function apply(fn){
+                try {
+                    const value=await fn({context:1})
+                    if(cancelled)return undefined
+                    return value
+                } catch {return undefined}
+            }
+            return {apply,reset,status:{busy:false}}
+        }
+        export async function consume(pending,fn){
+            let value;try{value=await pending}catch{return}
+            fn(value)
+        }",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {create,consume} from './task';
+        async function load({context}){return {count:context}}
+        export function view(){
+            let a={},b={},c={},d={};
+            const task=create()
+            const busy=task.status.busy
+            consume(task.apply(function read(ctx){a=ctx;return load(ctx)}),v=>{if(v)b=v})
+            consume(task.apply(ctx=>load(ctx)),v=>{if(v!==undefined)c=v})
+            consume(task.apply(ctx=>load(ctx)),v=>{d=v})
+            task.reset()
+            return {busy,status:task.status}
+        }",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    let patterns = checks(&r, "call_pattern");
+    assert_eq!(patterns.len(), 3);
+    expect_record_checks(&r, "call_pattern", &[0, 1, 2]);
+    let bindings = checks(&r, "binding_state");
+    assert_eq!(bindings.len(), 5);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2]);
+    for rule in ["binding", "allocation", "argument", "async_return", "guard"] {
+        assert!(
+            bindings[1]["state"]["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["rule"] == rule),
+            "{rule}"
+        );
+    }
+}
+
+#[test]
+fn factory_callbacks_require_closed_receivers_and_all_invocations() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function make(){
+            function run(cb){cb(1)}
+            function mixed(cb){cb(1);cb('x')}
+            function leak(cb){cb(1);publish(cb)}
+            function args(cb){cb(1);arguments[0]('x')}
+            function change(){this.run=other}
+            return {run,mixed,leak,args,change}
+        }
+        function choice(){function run(cb){cb(1)};function other(cb){cb('x')};if(flag)return {run};return {run:other}}
+        function test(){
+            let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0,j=0,k=0,l=0;
+            const ok=make();ok.run(v=>{a=v});
+            const alias=make();publish(alias);alias.run(v=>{b=v});
+            const swap=make();swap.run=other;swap.run(v=>{c=v});
+            const bad=make();bad.change();bad.run(v=>{d=v});
+            const both=make();both.mixed(v=>{e=v});
+            const leak=make();leak.leak(v=>{f=v});
+            const args=make();args.args(v=>{g=v});
+            const uncertain=choice();uncertain.run(v=>{h=v});
+            const gone=make();delete (gone?.run);gone.run(v=>{i=v});
+            const unpack=make();({run:unpack.run}=external);unpack.run(v=>{j=v});
+            const recursive=make();recursive.run(function go(v){k=v;go('x')})
+            const write=make();write.run(v=>{v='x';l=v})
+        }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 12);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn factory_results_reject_thenables_conflicting_exits_and_escaped_values() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function make(){
+            async function run(cb){return await cb({})}
+            async function exposed(cb){const x=await cb({});x.then=r=>r('x');return x}
+            async function mixed(cb){if(flag)return 'x';return await cb({})}
+            return {run,exposed,mixed}
+        }
+        async function send(p,fn){fn(await p)}
+        function demo(){
+            let a={},b={},c={},d={},e={};
+            const task=make()
+            send(task.run(v=>({n:1})),x=>{if(x)a=x})
+            send(task.exposed(v=>({n:1})),x=>{if(x)b=x})
+            send(task.run(v=>({then(r){r('bad')}})),x=>{if(x)c=x})
+            send(task.mixed(v=>({n:1})),x=>{if(x)d=x})
+            send(task.run(v=>flag?{n:1}:'bad'),x=>{if(x)e=x})
+        }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
 }

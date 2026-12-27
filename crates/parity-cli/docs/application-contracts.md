@@ -172,6 +172,44 @@ Models v43 and v44 use the following restrictions.
 
 The compiler is trusted for these transfers, module resolution and the absence of unmodeled aliases under the selected contracts. Lean checks preservation over the resulting table. It does not independently lower JavaScript or certify React behavior.
 
+### Check both directions of a task callback
+
+With the same command, keep `handoff` and replace `load` and the write above with the following example.
+
+```ts
+function createTask() {
+  async function run(work) {
+    try {
+      const value = await work({ id: 1 });
+      return value;
+    } catch {
+      return undefined;
+    }
+  }
+  return { run };
+}
+
+async function load({ id }) {
+  return { id };
+}
+
+const task = createTask();
+let current = null;
+handoff(
+  task.run((context) => load(context)),
+  (result) => {
+    if (result) current = result;
+  },
+);
+```
+
+Models v45 and v46 follow two distinct paths.
+
+1. **Into the task.** Parity resolves the factory, checks its fresh return records and audits uses of the receiver. Every called method must name a stable local function that does not depend on `this` or `super`. Every factory return must agree on the selected target. The compiler follows all calls of `work` and checks the destructuring in `load` against their inputs.
+2. **Back to the write.** Parity combines the record from `load` with the `undefined` returned on failure. The existing condition excludes `undefined` at the assignment. Without that condition the compiler cannot establish the record-or-null invariant. The result concerns completed writes only.
+
+Look for `record_return`, `allocation`, `argument`, `async_return` and `guard` ranges in the report. Passing the receiver to an unknown helper, replacing a method, exposing the callback, or returning an object with a custom `then` can block this inference. The analysis depends on the selected immutable-data and standard-runtime assumptions. It does not prove which branch runs, that a task completes, or that the fields in the returned record have the right business values.
+
 ### Trace nullable values and mutations
 
 Consider a counter that a callback updates through an alias.
@@ -745,7 +783,7 @@ The [Lean definitions](../../parity-core/proofs/ApplicationSafety.lean) cover fo
 
 - `preservation` covers all finite sequences of recorded writes to an accepted cell. A row consists of a payload kind, optional empty kind, initial kind and set of possible completed writes including dispatched writes. Zero means unknown, one means undefined and two means null. Distinct payloads have distinct codes above two. Identical rows share a proof. `state_sites` counts covered sites before deduplication.
 - `conditionalDomains` covers `conditional_sites` in the open table. Fill in the missing initial and payload kinds and any remaining write kinds. The completed table passes exactly when its layout is valid and every reachable abstract state is accepted. This theorem does not supply the missing facts.
-- `incompatible` checks the rejected rows counted by `incompatible_sites`. When a payload is missing it also checks that every possible nonempty payload fails.
+- `incompatible` checks the rejected rows counted by `incompatible_sites`. The `noCompletion` theorem rules out every extension that keeps the seed, empty kind, any established payload and all known write kinds. For example, an initial string and a recorded null write already conflict. More precise analysis of other writes alone cannot change that verdict. Reachability of the conflicting write in the running application remains a separate question.
 - `initialization` proves that no nonempty path in the accepted static edge table returns to its starting rank. Isolated modules contribute no edges. This theorem alone says nothing about whether evaluating an initializer will throw.
 
 The CLI binds the regenerated script to hashes of the snapshots, compiler information, semantic model, assumptions, policy and project evidence. It compares every byte on replay and runs only regenerated code with pinned Lean 4.36.0. It requires an empty axiom list for each theorem. The limits are 1,024 distinct cells, 8,192 edges and 1 MiB of script. Beyond 1,024 edges, Lean checks batches of 512 and proves their concatenation satisfies the same decreasing-rank predicate. The theorem covers the entire accepted edge table, including paths crossing batches. `dependency_edges` counts edges to source-checked leaves. The evaluator and its extraction of the edge table remain trusted. An entirely empty set of tables, mismatched artifact, existing output path, exceeded limit or failed Lean check blocks success. Use the CLI to authenticate the binding before running a script obtained elsewhere.

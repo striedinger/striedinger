@@ -85,6 +85,7 @@ impl Evaluation<'_> {
         }
         match term {
             Term::Await(inner) => self.settle(path, inner, frame, depth + 1),
+            Term::Reference(slot) => self.binding_results(path, *slot, frame, depth),
             Term::Method(m)
                 if m.name == "exec"
                     && self.sites.modules[path]
@@ -158,20 +159,50 @@ impl Evaluation<'_> {
                 }
                 Ok(Domain::single(self.eval(path, term, frame, depth + 1)?))
             }
-            Term::Reference(slot)
-                if let Some(&(span, domain)) = self.sites.modules[path].defs.nullable.get(slot)
-                    && self.record(path, span, "state")? =>
-            {
-                Ok(domain)
-            }
-            Term::Reference(slot)
-                if let Some((span, inner)) = self.sites.modules[path].defs.constants.get(slot)
-                    && self.record(path, *span, "binding")? =>
-            {
-                self.results(path, inner, frame, depth + 1)
-            }
             _ => Ok(Domain::single(self.eval(path, term, frame, depth + 1)?)),
         }
+    }
+
+    fn binding_results(
+        &mut self,
+        path: &str,
+        id: u32,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Domain, String> {
+        let defs = &self.sites.modules[path].defs;
+        if let Some(&(span, domain)) = defs.nullable.get(&id)
+            && self.record(path, span, "state")?
+        {
+            return Ok(domain);
+        }
+        if let Some((at, inner)) = defs
+            .flow
+            .assigned
+            .get(&id)
+            .or_else(|| defs.constants.get(&id))
+            && self.record(path, *at, "binding")?
+        {
+            return self.results(path, inner, frame, depth + 1);
+        }
+        if let Some([(_, Term::Incoming(span))]) = defs.inputs.get(&id).map(Vec::as_slice)
+            && !defs.defaults.contains_key(&id)
+            && let Some(route) = defs.callbacks.inline.get(span)
+        {
+            let start = self.trace.len();
+            let result =
+                self.route_domains(path, std::slice::from_ref(route), 0, None, depth + 1)?;
+            if result.known() {
+                return Ok(result);
+            }
+            self.trace.truncate(start);
+        }
+        Ok(Domain::single(self.eval(
+            path,
+            &Term::Reference(id),
+            frame,
+            depth + 1,
+        )?))
     }
 
     fn logical_paths(

@@ -488,7 +488,7 @@ impl Tables {
         if !self.rejected.is_empty() {
             let rows = Self::rows(&self.rejected);
             let _ = writeln!(script, "def rejectedSlots : List Cell := [{rows}]");
-            script.push_str("theorem incompatible : ∀ s ∈ rejectedSlots, s.valid = false ∧ (s.payload = 0 → ∀ p, 2 < p → { s with payload := p }.valid = false) := rejected rejectedSlots (by decide)\n#print axioms incompatible\n");
+            script.push_str("theorem incompatible : ∀ s ∈ rejectedSlots, s.noCompletion := noCompletion rejectedSlots (by decide)\n#print axioms incompatible\n");
             expected.push_str("'incompatible' does not depend on any axioms\n");
         }
     }
@@ -663,7 +663,7 @@ pub(super) fn audit(path: &str, recheck: bool, report: &mut Json) -> Result<(), 
             .as_str()
             .unwrap_or_default();
         report["proof_artifacts"][0]["scope"] = json!(format!(
-            "{scope} Conditional sites characterize allowed completions only. Incompatible sites reject the abstract rule. Neither establishes runtime reachability."
+            "{scope} Conditional sites characterize allowed completions only. Incompatible sites remain invalid for every extension retaining known writes, seed, empty kind and any established payload. Neither establishes runtime reachability."
         ));
     }
     Ok(())

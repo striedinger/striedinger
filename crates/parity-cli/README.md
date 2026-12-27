@@ -22,6 +22,8 @@ To understand how Parity checks state without editing the application, [trace a 
 
 If a setter runs inside a callback, [trace the value across an `await`](docs/application-contracts.md#trace-a-write-across-an-await). The example shows why a catch block that falls through can invalidate a state check.
 
+For `task.run(callback)`, [check the input and the result separately](docs/application-contracts.md#check-both-directions-of-a-task-callback). A task can always pass a record to the callback and still return `undefined` on failure.
+
 For an update such as `count = totals.get(key) ?? 0`, [trace the allocation and its writes](docs/application-contracts.md#trace-nullable-values-and-mutations). See how an alias, a missing key or a callback that writes a different type affects the result.
 
 For a write inside an exported helper, [audit every caller](docs/application-contracts.md#audit-exported-function-callers). The optional closed-caller analysis follows named imports, aliases and re-exports. Use it only when you can account for callers outside the repository.
