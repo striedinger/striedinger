@@ -30,7 +30,7 @@ pub(super) fn key(e: &Expression<'_>) -> Option<String> {
     }
 }
 
-fn read_only(parent: AstKind<'_>, span: Span) -> bool {
+pub(super) fn read_only(parent: AstKind<'_>, span: Span) -> bool {
     match parent {
         AstKind::ArrowFunctionExpression(_)
         | AstKind::ReturnStatement(_)

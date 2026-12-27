@@ -23,6 +23,7 @@ pub(super) enum Term {
     Unpack(Range, Box<Self>),
     Reference(u32),
     Read(u32, String),
+    Optional(Range, Box<Self>, String),
     LastIndex(Range, u32),
     Index(Range, u32, Box<Self>),
     Column(Range, Option<u32>, String, bool),
@@ -604,6 +605,17 @@ impl Term {
         mut sub: impl FnMut(&Expression<'a>) -> Self,
     ) -> Self {
         match e.without_parentheses() {
+            Expression::ChainExpression(c)
+                if let oxc_ast::ast::ChainElement::StaticMemberExpression(m) = &c.expression
+                    && m.optional
+                    && m.property.name.len() <= 128 =>
+            {
+                Self::Optional(
+                    bytes(m.span),
+                    Box::new(sub(&m.object)),
+                    m.property.name.to_string(),
+                )
+            }
             Expression::ComputedMemberExpression(m) if !m.optional => {
                 if let Some(term) = super::operations::typed(sem, &m.object, Some(&m.expression)) {
                     term

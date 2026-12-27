@@ -57,7 +57,15 @@ impl Evaluation<'_> {
                 self.trace_value(path, &m.receiver, parts, frame, depth + 1)
             }
             ("map" | "flatMap", [Part::Each, tail @ ..])
-                if let Some(exits) = exits
+                if self.eval(path, &m.receiver, frame, depth + 1)? == "typed_array"
+                    && name == "map"
+                    && tail.is_empty() =>
+            {
+                self.trace_value(path, &m.receiver, parts, frame, depth + 1)
+            }
+            ("map" | "flatMap", [Part::Each, tail @ ..])
+                if self.eval(path, &m.receiver, frame, depth + 1)? == "array"
+                    && let Some(exits) = exits
                     && self.trace_value(path, &m.receiver, &[Part::Each], frame, depth + 1)?
                         != UNKNOWN
                     && self.record(path, m.span, "return")? =>
@@ -92,8 +100,33 @@ impl Bindings {
         if m.optional || call.optional {
             return None;
         }
+        if matches!(
+            m.property.name.as_str(),
+            "at" | "includes" | "indexOf" | "slice" | "join" | "entries"
+        ) {
+            self.defs.flow.observers.insert(bytes(m.span));
+        }
+        self.fold_callback(sem, call);
         let global = unbound(sem, &m.object);
         let results = match (global, m.property.name.as_str(), call.arguments.as_slice()) {
+            (Some(name), "from" | "of", _) if super::operations::typed_array(name) => {
+                self.defs.flow.buffers.insert(
+                    bytes(call.span),
+                    if name.starts_with("Big") {
+                        "bigint"
+                    } else {
+                        "number"
+                    },
+                );
+                return Some(());
+            }
+            (Some("Array"), "from", [arg]) => {
+                self.defs
+                    .flow
+                    .copied
+                    .insert(bytes(call.span), Term::lower(sem, arg.as_expression()?));
+                return Some(());
+            }
             (Some("Object"), "keys" | "getOwnPropertyNames", [_])
             | (Some("Intl"), "supportedValuesOf", [_]) => vec![Term::Value("string")],
             (Some("Object"), "entries", [_]) => vec![Term::FreshArray(
@@ -108,6 +141,12 @@ impl Bindings {
                     )
                     .is_some() =>
             {
+                self.array_from_callback(
+                    sem,
+                    call,
+                    first.as_expression()?,
+                    mapper.as_expression()?,
+                );
                 transform(sem, mapper.as_expression()?)?
             }
             (_, "map", [mapper]) | (Some("Array"), "from", [_, mapper])
