@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v46");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v48");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -7710,4 +7710,271 @@ fn factory_results_reject_thenables_conflicting_exits_and_escaped_values() {
     let r = closed_calls(dir.path(), 2);
     assert_eq!(checks(&r, "binding_state").len(), 5);
     expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn state_paths_closed_methods_require_private_receivers_and_every_call() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        class Tree {
+            build(stop){if(stop)return {kind:'leaf'};return this.node()}
+            node(){let r=this.build(true);if(flag)r={kind:'branch'};return r}
+            maybe(){if(flag)return 3;return undefined}
+            store(input){let seen='';seen=input}
+            run(){let t={};t=this.build(false);let x;x=this.maybe();this.store('ok')}
+        }
+        new Tree().run();
+        class Open{answer(){return 1} read(){let n=0;n=this.answer()}}
+        export const open=new Open();
+        class Escape{answer(){return 1} read(){leak(this);let n=0;n=this.answer()}}
+        new Escape().read();
+        class Mixed{store(value){let n=0;n=value}run(x){this.store(0);this.store(x)}}
+        new Mixed().run(external);
+        class Async{async f(){return 0}run(){let n=0;n=this.f()}}
+        new Async().run();
+        class Indirect{f(){return 0}run(){const cb=this.f;let n=0;n=this.f();return cb}}
+        new Indirect().run();
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 9);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 3]);
+}
+
+#[test]
+fn state_paths_predicates_require_membership_and_a_stable_subject() {
+    let dir = tree(&[
+        (
+            "app/guard.ts",
+            r"
+        const allowed=['aa','bb'];
+        export function valid(x){return allowed.some(function test(y){return x===y})}
+        export function loose(x){return allowed.some(y=>x==y)}
+        export function broken(x){return allowed.some(async y=>x===y)}
+        export async function select(){const x=await source();return x&&valid(x)?x:'aa'}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {valid,loose,broken,select} from './guard';
+        const codes={aa:1,bb:2};
+        function get(x){return codes[x]}
+        async function test(x){
+            const [,k]=await Promise.all([other(),select()]);
+            let a=0,b='',c='',d='',e='',f=0,g='',h='';
+            a=get(k);
+            if(valid(x)) b=x;
+            if(loose(x)) c=x;
+            if(broken(x)) d=x;
+            if(!valid(x)) e=x;
+            const [bad]=await Promise.all([other(),select()]);
+            f=get(bad);
+            for (const v of unknown){if(!valid(v)) continue;g=v}
+            if(valid(x)){x=source();h=x}
+        }
+        test(unknown)
+    ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 6]);
+}
+
+#[test]
+fn state_paths_predicates_reject_mutation_and_missing_table_keys() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        const stableKeys=['a','b'], unsafeKeys=['a'], inherited=['a','toString'];
+        function safe(x){return stableKeys.includes(x)}
+        function bad(x){return unsafeKeys.includes(x)}
+        function proto(x){return inherited.includes(x)}
+        unsafeKeys.push(3);
+        const table={a:'A',b:'B'};
+        export function check(x){
+            let a='',b='',c='',d='';
+            if(safe(x)){a=x;b=table[x]}
+            if(bad(x))c=x;
+            if(proto(x))d=table[x]
+        }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn state_paths_filter_return_variants_only_by_own_stable_flags() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            r"
+        export function data(x){if(x)return {ok:true,items:[1]};return {ok:false,items:0}}
+        export function pass(x){const r=data(x);if(!r.ok)return r;return {ok:true,items:r.items.slice()}}
+        export function opaque(x){if(x)return {ok:true,items:[]};return x}
+        export function getter(x){if(x)return {ok:true,items:[]};return {get ok(){return true},items:0}}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {data,pass,opaque,getter} from './lib';
+        export function check(x){
+            let a=[],b=0,c=[],d=[],e=[],f=[],g=[];
+            const r=data(x);
+            if(r.ok)a=r.items;else b=r.items;
+            const s=pass(x);
+            if(s.ok)c=s.items;
+            const t=opaque(x);
+            if(t.ok)d=t.items;
+            const u=getter(x);
+            if(u.ok)e=u.items;
+            const v=data(x);
+            v.ok=true;
+            if(v.ok)f=v.items;
+            const w=data(x);
+            change(w);
+            if(w.ok)g=w.items;
+        }
+    ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2]);
+}
+
+#[test]
+fn state_paths_suffix_and_split_respect_overrides_and_captures() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function good(x){return {...x,n:3}}
+        function bad(x){return {n:3,...x}}
+        function computed(x){return {n:3,[x]:unknown}}
+        export function run(x){
+            let a=0,b=0,c=0,d='',e='';
+            a=good(x).n;b=bad(x).n;c=computed(x).n;
+            for(const v of 'a,b'.split(/[,;]/u))d=v;
+            for(const v of 'a,b'.split(/(z)?[,;]/u))e=v;
+        }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0, 3]);
+}
+
+#[test]
+fn state_paths_table_loaders_follow_only_closed_default_imports() {
+    let dir = tree(&[
+        (
+            "app/sources.ts",
+            "export const sources={first:function load(){return import('./view')}}",
+        ),
+        (
+            "app/table.ts",
+            "import {sources} from './sources'; export const pages={...sources}",
+        ),
+        (
+            "app/view.tsx",
+            r"
+            const map={small:1,big:2};
+            function lookup(key){return map[key]}
+            export default function View({name}){
+                let n=0;
+                n=lookup(name);
+                return <div>{n}</div>
+            }",
+        ),
+        (
+            "app/page.tsx",
+            r"
+            import {pages} from './table';
+            const names=['small','big'];
+            function valid(x){return names.some(y=>x===y)}
+            async function selected(x){return valid(x)?x:'small'}
+            export default async function Page({slug}){
+                const run=pages[slug];
+                if(!run)throw Error();
+                const [name,{default:View}]=await Promise.all([selected(slug),run()]);
+                return <View name={name}/>
+            }",
+        ),
+    ]);
+    let view = |r: &Value| {
+        r["project"]["modules"]["view.js"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["kind"] == "binding_state")
+            .unwrap()["status"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(
+        view(&report),
+        "MODEL_CHECKED",
+        "{}",
+        report["project"]["modules"]["view.js"]["checks"]
+    );
+    for source in [
+        "import {sources} from './sources'; export const f=sources.first",
+        "import {pages} from './table'; export const f=pages.first",
+        "export const unknown=()=>import('./view')",
+        "export * from './table'",
+        "import * as bag from './sources'; export {bag}",
+    ] {
+        std::fs::write(dir.path().join("app/extra.ts"), source).unwrap();
+        assert_eq!(
+            view(&closed_calls(dir.path(), 2)),
+            "UNSUPPORTED",
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn state_paths_queue_provenance_requires_dense_private_storage() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let n=0,b=0,c=0,d=0;
+        const queue=[];queue.push(2);const batch=[...queue];queue.length=0;n=queue.shift()??0;
+        const sparse=[1];sparse.length=10;for(const item of sparse)b=item;
+        const escaped=[2];save(escaped);escaped.length=0;c=escaped.pop()??0;
+        const mixed=[1];mixed.length=0;mixed.push('x');d=mixed.shift()??0;
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn state_paths_imported_membership_requires_every_consumer() {
+    let dir = tree(&[
+        ("app/keys.ts", "export const keys=['a','b']"),
+        (
+            "app/lib.ts",
+            "import {keys} from './keys'; export function valid(x){return keys.includes(x)}",
+        ),
+        (
+            "app/main.ts",
+            "import {valid} from './lib'; export function check(x){let s='';if(valid(x))s=x}",
+        ),
+    ]);
+    expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[0]);
+    std::fs::write(
+        dir.path().join("app/extra.ts"),
+        "import {keys} from './keys'; keys.push(123)",
+    )
+    .unwrap();
+    expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
 }

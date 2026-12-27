@@ -16,6 +16,7 @@ mod borrow;
 mod builders;
 mod cache;
 mod callbacks;
+mod closed;
 mod completion;
 mod containers;
 mod dictionary;
@@ -27,6 +28,7 @@ mod intrinsics;
 mod iteration;
 mod keys;
 mod lower;
+mod membership;
 mod methods;
 mod operations;
 mod optional;
@@ -40,6 +42,7 @@ mod store;
 mod streams;
 mod transfer;
 mod values;
+mod variants;
 use lower::Term;
 
 pub(in crate::frontend::application_graph::boundaries) use alternatives::Domain;
@@ -62,6 +65,9 @@ pub(super) struct Definitions {
     constructors: std::collections::BTreeSet<Range>,
     builders: BTreeMap<u32, builders::Builder>,
     rows: rows::Rows,
+    membership: membership::Membership,
+    variants: variants::Variants,
+    closed: closed::Closed,
     patterns: intrinsics::Patterns,
     chains: std::collections::BTreeSet<Range>,
     hosts: host::Hosts,
@@ -143,6 +149,7 @@ impl Bindings {
         for node in sem.nodes().iter() {
             match node.kind() {
                 AstKind::Function(f) if f.is_declaration() && !f.generator => {
+                    self.defs.membership.predicate(sem, f);
                     if let Some(id) = &f.id {
                         if !exports.contains(&id.span.start)
                             && matches!(
@@ -168,6 +175,9 @@ impl Bindings {
                             .copied
                             .insert(bytes(a.span), Term::lower(sem, &e.argument));
                     }
+                }
+                AstKind::BooleanLiteral(v) if p.policy.immutable_data => {
+                    self.defs.variants.flags.insert(bytes(v.span), v.value);
                 }
                 AstKind::ObjectExpression(obj) => {
                     self.object_methods(sem, obj);
@@ -199,14 +209,7 @@ impl Bindings {
                     self.defs.async_iteration(sem, f);
                 }
                 AstKind::CallExpression(call) if p.standard_collections => {
-                    self.iteration_callback(sem, call);
-                    if p.policy.immutable_data && p.standard_globals {
-                        self.sequence(sem, call);
-                    }
-                    self.then_input(sem, call);
-                    if p.standard_globals {
-                        self.inline_arguments(sem, call);
-                    }
+                    self.collection_call(sem, call, p);
                 }
                 AstKind::VariableDeclarator(d) => {
                     self.variable(sem, d, &exports, &mut flow);
@@ -217,6 +220,7 @@ impl Bindings {
         if p.policy.immutable_data && p.standard_collections {
             self.rows(sem);
             if p.standard_globals {
+                self.closed_receivers(sem);
                 self.stores(sem);
                 self.borrows(sem);
                 self.containers(sem, p.react);
@@ -225,6 +229,21 @@ impl Bindings {
         flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
     }
 
+    fn collection_call(
+        &mut self,
+        sem: &Semantic<'_>,
+        call: &oxc_ast::ast::CallExpression<'_>,
+        p: super::super::framework::Profile,
+    ) {
+        self.iteration_callback(sem, call);
+        if p.policy.immutable_data && p.standard_globals {
+            self.sequence(sem, call);
+        }
+        self.then_input(sem, call);
+        if p.standard_globals {
+            self.inline_arguments(sem, call);
+        }
+    }
     fn variable<'a>(
         &mut self,
         sem: &Semantic<'a>,
@@ -235,9 +254,14 @@ impl Bindings {
         let Some(p) = self.profile else { return };
         if p.standard_globals {
             self.defs.flow.assignment(sem, d);
+            self.defs.closed.local(sem, d);
+            self.defs.membership.fulfilled(sem, d);
         }
         if p.react && p.closed_jsx && p.standard_collections && p.policy.immutable_data {
             self.relay(sem, d);
+        }
+        if p.policy.immutable_data {
+            self.variant(sem, d);
         }
         self.defs.flow.local(sem, d);
         if let BindingPattern::BindingIdentifier(id) = &d.id
@@ -1028,6 +1052,42 @@ impl Evaluation<'_> {
             Ok(Self::fulfilled(self.eval(path, inner, frame, depth + 1)?))
         }
     }
+    fn guarded_kind(
+        &mut self,
+        path: &str,
+        term: &Term,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let module = &self.sites.modules[path];
+        match term {
+            Term::MemberOf(span, slot, test) => {
+                if self.membership(path, *span, *test, depth)?.is_some() {
+                    Ok("string")
+                } else {
+                    self.reference(path, *slot, frame, depth)
+                }
+            }
+            Term::BuiltinTest(span, slot, kind) => {
+                if module.profile.is_some_and(|p| {
+                    p.standard_globals && (*kind == "number" || p.standard_collections)
+                }) && self.record(path, *span, "global")?
+                    && (*kind == "number" || self.record(path, *span, "collection")?)
+                {
+                    Ok(kind)
+                } else {
+                    self.reference(path, *slot, frame, depth)
+                }
+            }
+            Term::Guard(span, kind) => Ok(if self.record(path, *span, "guard")? {
+                kind
+            } else {
+                UNKNOWN
+            }),
+            _ => Ok(UNKNOWN),
+        }
+    }
+
     fn eval(
         &mut self,
         path: &str,
@@ -1052,7 +1112,7 @@ impl Evaluation<'_> {
             Term::StreamItem(span, src) => self.stream_item(path, *span, src),
             Term::Host(span) => self.host_read(path, *span),
             Term::FreshArray(..) => Ok("array"),
-            Term::FreshRecord(..) | Term::Factory(_) => Ok("record"),
+            Term::FreshRecord(..) | Term::PartialRecord(..) | Term::Factory(_) => Ok("record"),
             Term::Promise(span) => Ok(if self.record(path, *span, "async_return")? {
                 "promise"
             } else {
@@ -1084,23 +1144,12 @@ impl Evaluation<'_> {
             Term::Metadata(span, inner, key) => {
                 self.metadata(path, *span, inner, key, frame, depth)
             }
+            Term::Tagged(tag) => self.reference(path, tag.slot, frame, depth),
+            Term::Selected(tag, key) => self.selected(path, tag, key, frame, depth),
             Term::Reference(slot) => self.reference(path, *slot, frame, depth),
-            Term::BuiltinTest(span, slot, kind) => {
-                if module.profile.is_some_and(|p| {
-                    p.standard_globals && (*kind == "number" || p.standard_collections)
-                }) && self.record(path, *span, "global")?
-                    && (*kind == "number" || self.record(path, *span, "collection")?)
-                {
-                    Ok(kind)
-                } else {
-                    self.reference(path, *slot, frame, depth)
-                }
+            Term::MemberOf(..) | Term::BuiltinTest(..) | Term::Guard(..) => {
+                self.guarded_kind(path, term, frame, depth)
             }
-            Term::Guard(span, kind) => Ok(if self.record(path, *span, "guard")? {
-                kind
-            } else {
-                UNKNOWN
-            }),
             Term::Call(slot, _) | Term::Initializer(slot) | Term::Action(slot) => {
                 self.invoke(path, *slot, term, frame, depth, false)
             }

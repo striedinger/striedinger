@@ -16,6 +16,7 @@ pub(super) enum Term {
     Text(String),
     FreshArray(Range, Vec<Self>),
     Factory(Range),
+    PartialRecord(Range, Box<super::props::Config>),
     Local(u32, Kind),
     Host(Range),
     FreshRecord(Range, Box<super::props::Config>),
@@ -25,6 +26,8 @@ pub(super) enum Term {
     Tuple(Range, Box<Self>, usize),
     Reference(u32),
     Read(u32, String),
+    Tagged(Box<super::variants::Tag>),
+    Selected(Box<super::variants::Tag>, String),
     Optional(Range, Box<Self>, String),
     LastIndex(Range, u32),
     Index(Range, u32, Box<Self>),
@@ -40,6 +43,7 @@ pub(super) enum Term {
     Operator(Kind, Box<(Self, Self)>),
     Guard(Range, Kind),
     BuiltinTest(Range, u32, Kind),
+    MemberOf(Range, u32, u32),
     Await(Box<Self>),
     Then(Range, Box<Self>),
     WebResult(Range, Kind),
@@ -60,6 +64,7 @@ pub(super) struct Method {
     pub(super) arguments: Option<Vec<Term>>,
     pub(super) name: String,
     pub(super) plain_search: bool,
+    pub(super) split_strings: bool,
 }
 
 impl Query {
@@ -467,6 +472,14 @@ impl Term {
                     None
                 },
                 name: m.property.name.to_string(),
+                split_strings: m.property.name == "split"
+                    && c.arguments
+                        .first()
+                        .and_then(|a| a.as_expression())
+                        .is_some_and(|e| {
+                            matches!(e.without_parentheses(), Expression::RegExpLiteral(r)
+                            if !r.regex.pattern.text.contains('('))
+                        }),
                 plain_search: c.arguments.is_empty()
                     || c.arguments
                         .first()
@@ -498,6 +511,9 @@ impl Term {
                 && super::super::origins::find_binding(sem, e)
             {
                 return Self::Present(span, slot);
+            }
+            if let Some((test, span)) = super::super::super::guards::predicate(sem, id) {
+                return Self::MemberOf(span, slot, test);
             }
             if let Some((which, span)) = super::super::super::guards::exclusion(sem, id) {
                 return Self::Restricted(span, slot, which);
@@ -557,6 +573,31 @@ impl Term {
                 .any(|p| matches!(p, oxc_ast::ast::ObjectPropertyKind::MethodProperty(_)))
         {
             return Some(Self::Factory(bytes(obj.span)));
+        }
+        if let Expression::ObjectExpression(obj) = e.without_parentheses()
+            && obj.properties.len() <= 64
+        {
+            let mut suffix = super::props::Config::new();
+            for property in obj.properties.iter().rev() {
+                let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else {
+                    break;
+                };
+                let Some(key) = crate::frontend::emitted_jsx::name(&p.key) else {
+                    break;
+                };
+                if *left == 0 {
+                    break;
+                }
+                suffix.entry(key.to_owned()).or_insert_with(|| {
+                    (
+                        bytes(p.value.span()),
+                        Self::build(sem, &p.value, depth + 1, left),
+                    )
+                });
+            }
+            if !suffix.is_empty() {
+                return Some(Self::PartialRecord(bytes(obj.span), Box::new(suffix)));
+            }
         }
         match state::known_kind(sem, e)? {
             kind @ ("record" | "array") if let Some(slot) = read(sem.scoping(), e) => {
@@ -690,7 +731,9 @@ impl Term {
                 } else if let Some(slot) = read(sem.scoping(), &m.object)
                     && m.property.name.len() <= 256
                 {
-                    if m.property.name == "lastIndex" {
+                    if let Some(tag) = super::variants::Tag::guard(sem, &m.object) {
+                        Self::Selected(Box::new(tag), m.property.name.to_string())
+                    } else if m.property.name == "lastIndex" {
                         Self::LastIndex(bytes(m.span), slot)
                     } else {
                         Self::Read(slot, m.property.name.to_string())
@@ -747,11 +790,10 @@ pub(super) fn block(
                 if exits.len() >= 16 {
                     return None;
                 }
-                exits.push(
-                    r.argument
-                        .as_ref()
-                        .map_or(Term::Value("undefined"), |e| Term::lower(sem, e)),
-                );
+                exits.push(r.argument.as_ref().map_or(Term::Value("undefined"), |e| {
+                    super::variants::Tag::guard(sem, e)
+                        .map_or_else(|| Term::lower(sem, e), |tag| Term::Tagged(Box::new(tag)))
+                }));
                 return Some(true);
             }
             Statement::ThrowStatement(_) => return Some(true),

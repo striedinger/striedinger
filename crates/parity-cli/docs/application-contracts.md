@@ -210,6 +210,36 @@ Models v45 and v46 follow two distinct paths.
 
 Look for `record_return`, `allocation`, `argument`, `async_return` and `guard` ranges in the report. Passing the receiver to an unknown helper, replacing a method, exposing the callback, or returning an object with a custom `then` can block this inference. The analysis depends on the selected immutable-data and standard-runtime assumptions. It does not prove which branch runs, that a task completes, or that the fields in the returned record have the right business values.
 
+### Trace a guarded field across a call
+
+Suppose a helper returns either a failure record or a fresh list of results.
+
+```ts
+function collect(enabled: boolean) {
+  if (!enabled) return { ok: false, items: 0 };
+  return { ok: true, items: [1, 2] };
+}
+
+function run(enabled: boolean) {
+  let rows = [];
+  const result = collect(enabled);
+  if (result.ok) rows = result.items;
+  return rows;
+}
+```
+
+Under the immutable data policy, Parity follows the call to `collect`, inspects the own boolean field on every return and selects the true branch for the write. Look for `binding`, `return`, `guard`, `immutable_data` and `field` in `state.sources`. Changing the failure record to `{ ok: true, items: 0 }` makes the two reachable field kinds disagree. A getter, an unknown return, a replaced flag or an escaped result also prevents this inference. A helper can forward a rejected record when its own producer and the opposite guard are both checked.
+
+Models v47 and v48 also track these sources of evidence.
+
+- **Object literals.** In `{ ...input, n: 3 }` the final own field wins. In `{ n: 3, ...input }` the compiler cannot use the earlier value. A known suffix gives no guarantees about other keys or promise assimilation.
+- **Class methods.** For a local base class used through direct calls on fresh instances, the compiler checks every constructor reference and receiver use. It joins normal returns and simple assignments across recursive calls until the set of possible kinds stops growing. An ungrounded cycle yields no fact. Extracted methods, a receiver passed to another function, inheritance and exported classes fall outside this rule. The analysis concerns successful returns and leaves termination open.
+- **Finite keys.** A synchronous predicate over a traced array of string literals can establish membership with `includes` or `some` using strict equality. Parity follows validated strings through function parameters, async returns, fixed positions of `await Promise.all([...])` and JSX props. A lookup needs an own data field for every possible key. A missing key can read a prototype property even when followed by `??`.
+- **Page loaders.** With closed calls, closed JSX, immutable data and standard globals and collections, the compiler can follow a table of literal imports through up to eight single-consumer links. It requires a fixed position for the default export and a sole JSX use. Namespace exposure, extra consumers, re-exports of the table, thenable modules and unknown props block the path. This establishes possible inputs conditional on rendering. It does not establish which route runs or whether loading succeeds.
+- **Collection results.** A private array can be copied by spread and cleared by assigning zero to its length. The element analysis still joins every recorded insertion. A string split by a literal regular expression without parentheses yields strings. Capturing groups can inject `undefined`, so the rule skips patterns containing parentheses.
+
+These are compiler inferences over emitted JavaScript. They add no runtime checks. The Lean artifact checks the state model built from the recorded kinds. Parsing, caller discovery, filtering returns and deriving those kinds remain trusted compiler work.
+
 ### Trace nullable values and mutations
 
 Consider a counter that a callback updates through an alias.

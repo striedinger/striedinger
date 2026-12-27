@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 enum Cell<'a> {
     Binding(&'a str, u32),
     Return(&'a str, u32),
+    Method(&'a str, u32),
 }
 
 enum Expr<'a> {
@@ -39,7 +40,7 @@ impl<'a> Graph<'a> {
         Expr::Read(dep)
     }
 
-    fn solve(self, root: Cell<'a>, budget: &mut usize) -> Result<Kind, String> {
+    fn solve(self, root: Cell<'a>, budget: &mut usize) -> Result<super::Domain, String> {
         let mut facts = BTreeMap::new();
         let mut queue = self.rules.keys().copied().collect::<BTreeSet<_>>();
         while let Some(node) = queue.pop_first() {
@@ -51,7 +52,7 @@ impl<'a> Graph<'a> {
                     .ok_or("call graph propagation budget exceeded")?;
                 value = value.join(expr.apply(&facts));
                 if value == Values::Top {
-                    return Ok(UNKNOWN);
+                    return Ok(super::Domain::default());
                 }
             }
             if prior != value {
@@ -62,9 +63,9 @@ impl<'a> Graph<'a> {
             }
         }
         if facts.len() != self.rules.len() {
-            return Ok(UNKNOWN);
+            return Ok(super::Domain::default());
         }
-        Ok(facts[&root].domain().only().unwrap_or(UNKNOWN))
+        Ok(facts[&root].domain())
     }
 }
 
@@ -93,7 +94,9 @@ impl<'g> Evaluation<'g> {
             Term::Value(k) if *k != "function" => Expr::Data(k),
             Term::Text(_) => Expr::Data("string"),
             Term::FreshArray(..) => Expr::Data("array"),
-            Term::FreshRecord(..) | Term::Factory(_) => Expr::Data("record"),
+            Term::FreshRecord(..) | Term::PartialRecord(..) | Term::Factory(_) => {
+                Expr::Data("record")
+            }
             Term::Global(span, k)
                 if m.profile.is_some_and(|p| p.standard_globals)
                     && self.record(path, *span, "global")? =>
@@ -106,6 +109,12 @@ impl<'g> Evaluation<'g> {
             Term::Call(slot, _) if let Some((owner, id)) = self.callee(path, *slot, depth)? => {
                 g.read(user, Cell::Return(owner, id))
             }
+            Term::Method(method)
+                if let Some(id) = m.defs.closed.targets.get(&method.span)
+                    && self.record(path, method.span, "binding")? =>
+            {
+                g.read(user, Cell::Method(path, *id))
+            }
             Term::Operator(op, pair) => Expr::Binary(
                 op,
                 Box::new((
@@ -117,7 +126,7 @@ impl<'g> Evaluation<'g> {
         })
     }
 
-    fn expand<'a>(&mut self, root: Cell<'a>) -> Result<Kind, String>
+    fn expand<'a>(&mut self, root: Cell<'a>) -> Result<super::Domain, String>
     where
         'g: 'a,
     {
@@ -125,20 +134,32 @@ impl<'g> Evaluation<'g> {
         graph.pending.insert(root);
         while let Some(cell) = graph.pending.pop_first() {
             if graph.rules.len() >= 32 || self.remaining == 0 {
-                return Ok(UNKNOWN);
+                return Ok(super::Domain::default());
             }
-            let (Cell::Binding(path, slot) | Cell::Return(path, slot)) = cell;
+            let (Cell::Binding(path, slot) | Cell::Return(path, slot) | Cell::Method(path, slot)) =
+                cell;
             let m = &self.sites.modules[path];
             let defs = &m.defs;
             graph.rules.insert(cell, vec![]);
             let mut rules = vec![];
             match cell {
+                Cell::Method(..) => {
+                    let Some((at, exits)) = defs.closed.results.get(&slot) else {
+                        return Ok(super::Domain::default());
+                    };
+                    if !self.record(path, *at, "return")? {
+                        return Ok(super::Domain::default());
+                    }
+                    for t in exits {
+                        rules.push(self.equation(path, t, cell, &mut graph, 0)?);
+                    }
+                }
                 Cell::Return(..) => {
                     let Some(s) = defs.functions.get(&slot) else {
-                        return Ok(UNKNOWN);
+                        return Ok(super::Domain::default());
                     };
                     if s.asynchronous || !self.record(path, m.functions[&slot].0, "return")? {
-                        return Ok(UNKNOWN);
+                        return Ok(super::Domain::default());
                     }
                     for t in &s.exits {
                         rules.push(self.equation(path, t, cell, &mut graph, 0)?);
@@ -151,7 +172,7 @@ impl<'g> Evaluation<'g> {
                     {
                         for (span, args) in calls {
                             if !self.record(path, *span, "argument")? {
-                                return Ok(UNKNOWN);
+                                return Ok(super::Domain::default());
                             }
                             rules.push(if let Some(t) = args.get(*index) {
                                 self.equation(path, t, cell, &mut graph, 0)?
@@ -164,13 +185,13 @@ impl<'g> Evaluation<'g> {
                         && let Some(sources) = defs.application.incoming.get(owner)
                     {
                         if !self.record(path, m.functions[owner].0, "application_argument")? {
-                            return Ok(UNKNOWN);
+                            return Ok(super::Domain::default());
                         }
                         for (caller, key) in sources {
                             for (at, args) in &self.sites.modules[caller].defs.application.uses[key]
                             {
                                 if !self.record(caller, *at, "application_argument")? {
-                                    return Ok(UNKNOWN);
+                                    return Ok(super::Domain::default());
                                 }
                                 rules.push(if let Some(t) = args.get(*index) {
                                     self.equation(caller, t, cell, &mut graph, 0)?
@@ -179,32 +200,55 @@ impl<'g> Evaluation<'g> {
                                 });
                             }
                         }
+                    } else if let Some(writes) = defs.closed.locals.get(&slot) {
+                        for (at, t) in writes {
+                            if !self.record(path, *at, "binding")? {
+                                return Ok(super::Domain::default());
+                            }
+                            rules.push(self.equation(path, t, cell, &mut graph, 0)?);
+                        }
                     } else if let Some((at, expr)) = defs.constants.get(&slot)
                         && self.record(path, *at, "binding")?
                     {
                         rules.push(self.equation(path, expr, cell, &mut graph, 0)?);
                     } else {
-                        return Ok(UNKNOWN);
+                        return Ok(super::Domain::default());
                     }
                 }
             }
             if rules.is_empty() {
-                return Ok(UNKNOWN);
+                return Ok(super::Domain::default());
             }
             graph.rules.insert(cell, rules);
         }
         graph.solve(root, self.budget)
     }
 
+    pub(super) fn method_result(
+        &mut self,
+        path: &str,
+        span: super::Range,
+    ) -> Result<super::Domain, String> {
+        if let Some(id) = self.sites.modules[path].defs.closed.targets.get(&span)
+            && self.record(path, span, "binding")?
+        {
+            return self.expand(Cell::Method(path, *id));
+        }
+        Ok(super::Domain::default())
+    }
+
     pub(super) fn invariant(&mut self, path: &str, id: u32, output: bool) -> Result<Kind, String> {
         let start = self.trace.len();
         let saved = self.remaining;
         self.remaining = saved.min(80);
-        let k = self.expand(if output {
-            Cell::Return(path, id)
-        } else {
-            Cell::Binding(path, id)
-        })?;
+        let k = self
+            .expand(if output {
+                Cell::Return(path, id)
+            } else {
+                Cell::Binding(path, id)
+            })?
+            .only()
+            .unwrap_or(UNKNOWN);
         if k == UNKNOWN {
             self.trace.truncate(start);
             self.remaining = saved;

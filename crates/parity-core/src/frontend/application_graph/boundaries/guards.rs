@@ -52,8 +52,8 @@ fn exits(statement: &Statement<'_>) -> bool {
     match statement {
         Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => true,
         Statement::BlockStatement(b) => matches!(
-            b.body.as_slice(),
-            [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)]
+            b.body.last(),
+            Some(Statement::ReturnStatement(_) | Statement::ThrowStatement(_))
         ),
         _ => false,
     }
@@ -70,7 +70,12 @@ fn prior<T>(
     for stmt in body[..i].iter().rev().take(32) {
         let (test, subject) = match stmt {
             Statement::IfStatement(branch)
-                if branch.alternate.is_none() && exits(&branch.consequent) =>
+                if branch.alternate.is_none()
+                    && (exits(&branch.consequent)
+                        || matches!(
+                            branch.consequent,
+                            Statement::ContinueStatement(_) | Statement::BreakStatement(_)
+                        )) =>
             {
                 (&branch.test, slot)
             }
@@ -556,5 +561,65 @@ pub(super) fn exclusion(
             }
         };
         check(&b.left, &b.right).or_else(|| check(&b.right, &b.left))
+    })
+}
+
+pub(super) fn predicate(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+) -> Option<(u32, [u32; 2])> {
+    fn test(
+        sem: &Semantic<'_>,
+        e: &Expression<'_>,
+        positive: bool,
+        slot: u32,
+        depth: u8,
+    ) -> Option<u32> {
+        if depth >= 8 {
+            return None;
+        }
+        match e.without_parentheses() {
+            Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
+                test(sem, &u.argument, !positive, slot, depth + 1)
+            }
+            Expression::LogicalExpression(l)
+                if matches!(
+                    (l.operator.as_str(), positive),
+                    ("&&", true) | ("||", false)
+                ) =>
+            {
+                test(sem, &l.right, positive, slot, depth + 1)
+                    .or_else(|| test(sem, &l.left, positive, slot, depth + 1))
+            }
+            Expression::CallExpression(c)
+                if positive
+                    && !c.optional
+                    && c.arguments.len() == 1
+                    && read(sem.scoping(), c.arguments[0].as_expression()?) == Some(slot) =>
+            {
+                read(sem.scoping(), &c.callee)
+            }
+            _ => None,
+        }
+    }
+    guarded(sem, id, |e, positive, slot| test(sem, e, positive, slot, 0))
+}
+
+pub(super) fn tag(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+) -> Option<((String, bool), [u32; 2])> {
+    guarded(sem, id, |e, positive, slot| {
+        let (test, truth) = match e.without_parentheses() {
+            Expression::UnaryExpression(u) if u.operator.as_str() == "!" => {
+                (&u.argument, !positive)
+            }
+            _ => (e, positive),
+        };
+        let Expression::StaticMemberExpression(m) = test.without_parentheses() else {
+            return None;
+        };
+        (!m.optional && m.property.name.len() <= 64 && read(sem.scoping(), &m.object) == Some(slot))
+            .then(|| (m.property.name.to_string(), truth))
     })
 }

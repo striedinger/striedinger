@@ -392,8 +392,10 @@ fn owner(t: &Term) -> Option<u32> {
     match t {
         Term::Reference(slot)
         | Term::Local(slot, _)
+        | Term::MemberOf(_, slot, _)
         | Term::Read(slot, _)
         | Term::Index(_, slot, _) => Some(*slot),
+        Term::Selected(tag, _) | Term::Tagged(tag) => Some(tag.slot),
         Term::Projection(v, _) | Term::Metadata(_, v, _) => owner(v),
         Term::Iterated(it) => it.row().map(|(_, s)| s),
         Term::Column(_, slot, ..) => *slot,

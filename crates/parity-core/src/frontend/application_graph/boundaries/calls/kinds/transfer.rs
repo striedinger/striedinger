@@ -378,7 +378,7 @@ impl<'g> Evaluation<'g> {
             Term::Reference(slot) | Term::Local(slot, _) => {
                 self.follow_binding(path, *slot, parts, frame, depth + 1)
             }
-            Term::FreshRecord(span, fields)
+            Term::FreshRecord(span, fields) | Term::PartialRecord(span, fields)
                 if let Part::Field(key) = step
                     && let Some((at, value)) = fields.get(key)
                     && self.record(path, *span, "immutable_data")?
