@@ -271,7 +271,9 @@ impl<'a> Flow<'a> {
     ) {
         if let Some(first) = args.first()
             && let Some(source) = read(sem.scoping(), first)
-            && args.iter().all(|arg| read(sem.scoping(), arg) == Some(source))
+            && args
+                .iter()
+                .all(|arg| read(sem.scoping(), arg) == Some(source))
         {
             for arg in args {
                 self.transfers.insert(bytes(arg.span()), id);

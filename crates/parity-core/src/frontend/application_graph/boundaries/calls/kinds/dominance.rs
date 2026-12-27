@@ -108,7 +108,10 @@ fn reaching(
             if let Some(h) = &t.handler {
                 let last = h.body.body.last()?;
                 if h.body.body.len() > 1
-                    && !matches!(last, Statement::ReturnStatement(_) | Statement::ThrowStatement(_))
+                    && !matches!(
+                        last,
+                        Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
+                    )
                 {
                     return None;
                 }

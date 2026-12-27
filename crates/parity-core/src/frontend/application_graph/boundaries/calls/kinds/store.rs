@@ -289,8 +289,14 @@ impl Bindings {
             if let AstKind::VariableDeclarator(d) = node.kind()
                 && let Some(init) = &d.init
                 && let Some(mut a) = Allocation::new(sem, init)
-                && a.audit(sem, d, flow, &self.effects.exports, &self.defs.flow.traversals)
-                    .is_some()
+                && a.audit(
+                    sem,
+                    d,
+                    flow,
+                    &self.effects.exports,
+                    &self.defs.flow.traversals,
+                )
+                .is_some()
             {
                 let root = a.aliases[0].0;
                 for &(id, _) in &a.aliases {

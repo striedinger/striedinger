@@ -1324,8 +1324,7 @@ impl Sites {
                     continue;
                 };
                 let Some(slot) = state.symbol else { continue };
-                if m.defs.nullable.contains_key(&slot) || m.defs.established.contains_key(&slot)
-                {
+                if m.defs.nullable.contains_key(&slot) || m.defs.established.contains_key(&slot) {
                     continue;
                 }
                 let proposal = if state.initial_empty.is_some() {
