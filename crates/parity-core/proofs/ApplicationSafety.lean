@@ -184,6 +184,32 @@ theorem rejected (cells : List Cell) (ok : checked Cell.conflict cells = true) :
   | false => rfl
   | true => exact False.elim (incompatibleEmpty p s.empty hp s.writes mismatch (both h).2)
 
+def Cell.noCompletion (s : Cell) : Prop :=
+  ∀ (p : Nat) (ws : List Nat), (s.payload = 0 ∨ p = s.payload) →
+    (∀ x ∈ s.writes, x ∈ ws) → { s with payload := p, writes := ws }.valid = false
+
+theorem noCompletion (cells : List Cell) (ok : checked Cell.conflict cells = true) :
+    ∀ s ∈ cells, s.noCompletion := by
+  intro s member p ws compatible includes
+  have bad := rejected cells ok s member
+  cases h : ({ s with payload := p, writes := ws } : Cell).valid with
+  | false => rfl
+  | true =>
+    have layout := (both h).1
+    have hp : 2 < p := of_decide_eq_true (both (both layout).1).1
+    have invalid : ({ s with payload := p } : Cell).valid = false := by
+      cases compatible with
+      | inl missing => exact bad.2 missing p hp
+      | inr same => subst p; exact bad.1
+    have known := allChecked (xs := s.writes) (f := { s with payload := p }.accepts)
+      (fun x m => accepted (both h).2 x (includes x m))
+    have valid : ({ s with payload := p } : Cell).valid = true := by
+      change (_ && checked _ s.writes) = true
+      rw [known, Bool.and_true]
+      exact layout
+    rw [invalid] at valid
+    contradiction
+
 inductive InputOp where
   | assign
   | dispatch

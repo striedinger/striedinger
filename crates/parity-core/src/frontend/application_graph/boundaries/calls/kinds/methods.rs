@@ -9,9 +9,15 @@ use oxc_ast::ast::{ObjectExpression, ObjectMethodKind, ObjectPropertyKind, Varia
 use std::collections::BTreeSet;
 
 #[derive(Default)]
+struct Receiver {
+    calls: BTreeSet<String>,
+    reads: BTreeSet<String>,
+}
+
+#[derive(Default)]
 pub(super) struct Methods {
     pub(super) plain: BTreeSet<Range>,
-    uses: BTreeMap<u32, BTreeSet<String>>,
+    uses: BTreeMap<u32, Receiver>,
     receiver_sensitive: BTreeSet<u32>,
     functions: BTreeMap<Range, BTreeMap<String, Summary>>,
 }
@@ -35,7 +41,7 @@ impl Bindings {
             return None;
         }
         let nodes = sem.nodes();
-        let mut names = BTreeSet::new();
+        let mut uses = Receiver::default();
         for (i, r) in sem
             .scoping()
             .get_resolved_references(id.symbol_id.get()?)
@@ -44,22 +50,28 @@ impl Bindings {
             let AstKind::StaticMemberExpression(m) = nodes.parent_kind(r.node_id()) else {
                 return None;
             };
-            let AstKind::CallExpression(c) = nodes.parent_kind(m.node_id.get()) else {
-                return None;
-            };
             if i >= 32
-                || c.optional
                 || m.optional
                 || m.object.span() != nodes.kind(r.node_id()).span()
-                || c.callee.span() != m.span
                 || m.property.name.len() > 32
             {
                 return None;
             }
-            names.insert(m.property.name.to_string());
+            match nodes.parent_kind(m.node_id.get()) {
+                AstKind::CallExpression(c) if !c.optional && c.callee.span() == m.span => {
+                    uses.calls.insert(m.property.name.to_string());
+                }
+                AstKind::StaticMemberExpression(parent) if parent.object.span() == m.span => {
+                    uses.reads.insert(m.property.name.to_string());
+                }
+                AstKind::ObjectProperty(p) if p.value.span() == m.span => {
+                    uses.reads.insert(m.property.name.to_string());
+                }
+                _ => return None,
+            }
         }
-        if !names.is_empty() {
-            self.defs.methods.uses.insert(slot, names);
+        if !uses.calls.is_empty() {
+            self.defs.methods.uses.insert(slot, uses);
         }
         Some(())
     }
@@ -143,7 +155,77 @@ impl Methods {
     }
 }
 
-impl Evaluation<'_> {
+impl<'g> Evaluation<'g> {
+    pub(super) fn named_method<'a>(
+        &mut self,
+        path: &'a str,
+        slot: u32,
+        name: &str,
+        depth: u8,
+    ) -> Result<Option<(&'a str, u32)>, String>
+    where
+        'g: 'a,
+    {
+        let defs = &self.sites.modules[path].defs;
+        let Some(uses) = defs.methods.uses.get(&slot) else {
+            return Ok(None);
+        };
+        let Some((at, Term::Call(factory, _))) = defs.constants.get(&slot) else {
+            return Ok(None);
+        };
+        let Some((owner, id)) = self.callee(path, *factory, depth)? else {
+            return Ok(None);
+        };
+        let provider = &self.sites.modules[owner];
+        let Some(summary) = provider.defs.functions.get(&id) else {
+            return Ok(None);
+        };
+        if summary.asynchronous
+            || provider.effects.dynamic
+            || !self.record(path, *at, "binding")?
+            || !self.record(owner, provider.functions[&id].0, "record_return")?
+        {
+            return Ok(None);
+        }
+        let mut target = None;
+        for exit in &summary.exits {
+            let Term::FreshRecord(span, fields) = exit else {
+                return Ok(None);
+            };
+            if !uses.reads.iter().all(|key| fields.contains_key(key))
+                || !self.record(owner, *span, "allocation")?
+            {
+                return Ok(None);
+            }
+            for key in &uses.calls {
+                let Some((_, Term::Reference(function))) = fields.get(key) else {
+                    return Ok(None);
+                };
+                let Some((loc, _)) = provider.functions.get(function) else {
+                    return Ok(None);
+                };
+                if provider
+                    .defs
+                    .methods
+                    .receiver_sensitive
+                    .range(loc[0]..loc[1])
+                    .next()
+                    .is_some()
+                    || !self.record(owner, *loc, "return")?
+                {
+                    return Ok(None);
+                }
+                if key == name {
+                    if target.is_some_and(|prev| prev != *function) {
+                        return Ok(None);
+                    }
+                    target = Some(*function);
+                }
+            }
+        }
+        Ok(target.map(|f| (owner, f)))
+    }
+
     pub(super) fn factory_method(
         &mut self,
         path: &str,
@@ -155,7 +237,9 @@ impl Evaluation<'_> {
             return Ok(UNKNOWN);
         };
         let defs = &self.sites.modules[path].defs;
-        let Some(names) = defs.methods.uses.get(slot) else {
+        let Some(Receiver { calls: names, .. }) =
+            defs.methods.uses.get(slot).filter(|u| u.reads.is_empty())
+        else {
             return Ok(UNKNOWN);
         };
         let Some((at, source)) = defs.constants.get(slot) else {

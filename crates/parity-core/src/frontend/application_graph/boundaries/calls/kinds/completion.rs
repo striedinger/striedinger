@@ -63,6 +63,26 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Domain, String> {
+        let defs = &self.sites.modules[path].defs;
+        if let Some(span) = frame.method
+            && let Some(caller) = &frame.caller
+            && let Some((target, i, parts)) = defs.flow.formals.get(&slot)
+            && *target == caller.function
+            && parts.is_empty()
+            && defs.callbacks.invoked.contains_key(&(*target, *i))
+            && let Some(query) = self.sites.modules[caller.path]
+                .defs
+                .callbacks
+                .exits
+                .get(&(span, *i))
+            && self.record(caller.path, span, "argument")?
+        {
+            let local = Frame {
+                previous: query.previous.map(|id| (id, UNKNOWN)),
+                ..Frame::default()
+            };
+            return self.settle(caller.path, &query.term, &local, depth + 1);
+        }
         let Some((owner, id)) = self.called(path, slot, frame, depth)? else {
             return Ok(Domain::default());
         };
@@ -84,6 +104,39 @@ impl Evaluation<'_> {
         let child = Self::call_frame(path, summary, t, frame);
         self.settlements(owner, &summary.exits, &child, depth)
     }
+
+    fn method_domain(
+        &mut self,
+        path: &str,
+        method: &super::lower::Method,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Domain>, String> {
+        if let Term::Reference(slot) = method.receiver
+            && let Some(args) = &method.arguments
+            && let Some((provider, id)) = self.named_method(path, slot, &method.name, depth)?
+            && let Some(summary) = self.sites.modules[provider].defs.functions.get(&id)
+            && summary.asynchronous
+            && self.record(path, method.span, "async_return")?
+        {
+            let child = Frame {
+                params: &summary.params,
+                caller: Some(super::origins::Caller {
+                    path,
+                    function: id,
+                    args,
+                    parent: frame,
+                }),
+                method: Some(method.span),
+                ..Frame::default()
+            };
+            return self
+                .settlements(provider, &summary.exits, &child, depth)
+                .map(Some);
+        }
+        Ok(None)
+    }
+
     pub(super) fn settle(
         &mut self,
         path: &str,
@@ -110,6 +163,17 @@ impl Evaluation<'_> {
         }
         match t {
             Term::Call(slot, _) => self.settle_call(path, *slot, t, frame, depth),
+            Term::Exits(at, exits) if self.record(path, *at, "return")? => {
+                self.settlements(path, exits, frame, depth)
+            }
+            Term::Method(method)
+                if standard
+                    && m.profile
+                        .is_some_and(|p| p.policy.immutable_data && p.standard_collections)
+                    && let Some(domain) = self.method_domain(path, method, frame, depth)? =>
+            {
+                Ok(domain)
+            }
             Term::Operator("join", p) => {
                 let a = self.settle(path, &p.0, frame, depth + 1)?;
                 if !a.known() {
@@ -126,6 +190,9 @@ impl Evaluation<'_> {
                     && self.record(path, *span, "binding")? =>
             {
                 if matches!(inner, Term::WebPromise(..))
+                    || frame.method.is_some()
+                        && m.defs.callbacks.returned.contains(id)
+                        && matches!(inner, Term::Await(_))
                     || matches!(inner, Term::Call(..))
                         && self.eval(path, inner, frame, depth + 1)? == "promise"
                         && self.record(path, *span, "global")?

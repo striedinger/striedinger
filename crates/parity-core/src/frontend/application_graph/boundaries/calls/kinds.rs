@@ -240,6 +240,18 @@ impl Bindings {
             self.relay(sem, d);
         }
         self.defs.flow.local(sem, d);
+        if let BindingPattern::BindingIdentifier(id) = &d.id
+            && let Some(Expression::AwaitExpression(_)) = d.init.as_ref()
+            && let Some(symbol) = id.symbol_id.get()
+            && sem.scoping().get_resolved_references(symbol).all(|r| {
+                matches!(
+                    sem.nodes().parent_kind(r.node_id()),
+                    AstKind::ReturnStatement(_)
+                )
+            })
+        {
+            self.defs.callbacks.returned.insert(id.span.start);
+        }
         self.builder(sem, d);
         self.receiver(sem, d);
         self.pattern(sem, d);
@@ -493,6 +505,7 @@ impl Bindings {
 #[derive(Default)]
 struct Frame<'a> {
     caller: Option<origins::Caller<'a>>,
+    method: Option<Range>,
     params: &'a [Option<u32>],
     previous: Option<(u32, Kind)>,
     action_input: Option<Kind>,
@@ -562,6 +575,13 @@ impl Evaluation<'_> {
         {
             self.trace.truncate(start);
             inferred = self.follow_binding(path, slot, &[], frame, depth)?;
+        }
+        if inferred == UNKNOWN
+            && frame.previous.is_none_or(|(id, _)| id != slot)
+            && let Some(route) = self.sites.modules[path].defs.callbacks.methods.get(&slot)
+        {
+            self.trace.truncate(start);
+            inferred = self.routes(path, std::slice::from_ref(route), 0, &[], depth)?;
         }
         if inferred == UNKNOWN
             && frame.previous.is_none_or(|(id, _)| id != slot)
