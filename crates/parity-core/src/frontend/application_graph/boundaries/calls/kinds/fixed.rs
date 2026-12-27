@@ -200,9 +200,9 @@ impl<'g> Evaluation<'g> {
                                 });
                             }
                         }
-                    } else if let Some(writes) = defs.closed.locals.get(&slot) {
+                    } else if let Some((writes, rule)) = defs.local_sources(slot) {
                         for (at, t) in writes {
-                            if !self.record(path, *at, "binding")? {
+                            if !self.record(path, *at, rule)? {
                                 return Ok(super::Domain::default());
                             }
                             rules.push(self.equation(path, t, cell, &mut graph, 0)?);
@@ -256,5 +256,14 @@ impl<'g> Evaluation<'g> {
             self.remaining += saved.saturating_sub(80);
         }
         Ok(k)
+    }
+}
+
+impl super::Definitions {
+    fn local_sources(&self, slot: u32) -> Option<(&[(super::Range, Term)], Kind)> {
+        if self.closed.parameters.contains(&slot) {
+            return Some((self.inputs.get(&slot)?, "argument"));
+        }
+        Some((self.closed.locals.get(&slot)?, "binding"))
     }
 }

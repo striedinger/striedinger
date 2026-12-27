@@ -9,6 +9,7 @@ use oxc_semantic::NodeId;
 #[derive(Default)]
 pub(super) struct Closed {
     pub(super) targets: BTreeMap<Range, u32>,
+    pub(super) parameters: std::collections::BTreeSet<u32>,
     pub(super) results: BTreeMap<u32, (Range, Vec<Term>)>,
     pub(super) locals: BTreeMap<u32, Vec<(Range, Term)>>,
 }
@@ -31,7 +32,7 @@ impl Bindings {
         for node in sem.nodes().iter() {
             match node.kind() {
                 AstKind::Class(c) => classes.push(c),
-                AstKind::ThisExpression(_) | AstKind::Super(_) => {
+                AstKind::ThisExpression(_) | AstKind::Super(_) | AstKind::NewTarget(_) => {
                     receivers.insert(node.kind().span().start, node.id());
                 }
                 _ => (),
@@ -192,6 +193,7 @@ impl Bindings {
                     && p.initializer.is_none()
                     && let Some(slot) = stable(sem.scoping(), id)
                 {
+                    self.defs.closed.parameters.insert(slot);
                     self.defs.inputs.insert(
                         slot,
                         sites

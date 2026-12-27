@@ -7978,3 +7978,36 @@ fn state_paths_imported_membership_requires_every_consumer() {
     .unwrap();
     expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
 }
+
+#[test]
+fn state_paths_method_results_require_intact_constructors_and_known_parameters() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        class Plain{value(x){return x}}
+        class Mixed{value(x){return x}}
+        class Replaced{
+            constructor(){new.target.prototype.value=()=>false}
+            value(){return 1}
+        }
+        class Indirect{
+            constructor(){const target=new.target;target.prototype.value=()=>false}
+            value(){return 1}
+        }
+        class Getter{
+            constructor(){Object.defineProperty(new.target.prototype,'value',{get(){return ()=>false}})}
+            value(){return 1}
+        }
+        let a=0,b=0,c=0,d=0,e=0;
+        a=new Plain().value(1);
+        b=new Mixed().value(1);
+        new Mixed().value(false);
+        c=new Replaced().value();
+        d=new Indirect().value();
+        e=new Getter().value();
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 5);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
