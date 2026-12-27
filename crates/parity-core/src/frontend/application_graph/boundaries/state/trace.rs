@@ -62,6 +62,7 @@ fn tag(kind: &str) -> Result<&str, String> {
             | "intl_date_time_format"
             | "intl_list_format"
             | "intl_segmenter"
+            | "class_instance"
     ) {
         Ok(kind)
     } else {

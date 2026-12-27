@@ -367,6 +367,9 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
+        if let Some(kind) = self.container_read(path, span)? {
+            return Ok(kind);
+        }
         let receiver = self.receiver_kind(path, inner, frame, depth)?;
         if key == "length" && matches!(receiver, "array" | "string") {
             return Ok("number");
@@ -408,6 +411,9 @@ impl Evaluation<'_> {
         frame: &Frame<'_>,
         depth: u8,
     ) -> Result<Kind, String> {
+        if let Some(kind) = self.container_read(path, method.span)? {
+            return Ok(kind);
+        }
         if matches!(method.name.as_str(), "reduce" | "reduceRight") {
             return Ok(self
                 .fold_values(path, method, frame, depth)?

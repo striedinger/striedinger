@@ -12,6 +12,7 @@ pub(in crate::frontend::application_graph::boundaries) struct Query {
 #[derive(Clone)]
 pub(super) enum Term {
     Value(Kind),
+    Construct(Range, u32),
     Text(String),
     FreshArray(Range, Vec<Self>),
     Factory(Range),
@@ -21,6 +22,7 @@ pub(super) enum Term {
     Projection(Box<Self>, String),
     Promise(Range),
     Unpack(Range, Box<Self>),
+    Tuple(Range, Box<Self>, usize),
     Reference(u32),
     Read(u32, String),
     Optional(Range, Box<Self>, String),
@@ -88,6 +90,27 @@ impl Query {
             return None;
         };
         let rhs = a.right.without_parentheses();
+        if let Expression::CallExpression(call) = rhs
+            && !call.optional
+            && a.operator.as_str() == "="
+            && let term @ Term::Call(..) = Term::lower(sem, rhs)
+        {
+            let mut index = None;
+            for (i, item) in target.elements.iter().enumerate() {
+                let Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) = item
+                else {
+                    return None;
+                };
+                if id.span == span {
+                    index = Some(i);
+                }
+            }
+            return Some(Self {
+                previous: Some(slot),
+                op: "store",
+                term: Term::Tuple(bytes(call.span), Box::new(term), index?),
+            });
+        }
         let value = if let Expression::CallExpression(call) = rhs {
             let Expression::ArrowFunctionExpression(f) = call.callee.without_parentheses() else {
                 return None;
@@ -570,9 +593,14 @@ impl Term {
             Expression::Identifier(id) => Self::identifier(sem, e, id),
             Expression::RegExpLiteral(_) => Self::Value("regexp"),
             Expression::ImportExpression(i) => Self::Promise(bytes(i.span)),
-            Expression::NewExpression(n) => {
-                super::operations::constructor(sem, n).unwrap_or(Self::Value(UNKNOWN))
-            }
+            Expression::NewExpression(n) => super::operations::constructor(sem, n)
+                .or_else(|| {
+                    Some(Self::Construct(
+                        bytes(n.span),
+                        read(sem.scoping(), &n.callee)?,
+                    ))
+                })
+                .unwrap_or(Self::Value(UNKNOWN)),
             Expression::CallExpression(_)
                 if let Some(kind) = super::operations::web_result(sem, e) =>
             {

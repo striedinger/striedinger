@@ -22,6 +22,8 @@ pub(super) struct Origins {
     pub(super) folds: BTreeMap<Range, super::iteration::Fold>,
     pub(super) columns: BTreeMap<Range, Term>,
     pub(super) copied: BTreeMap<Range, Term>,
+    pub(super) assigned: BTreeMap<u32, (Range, Term)>,
+    pub(super) loans: BTreeMap<u32, Vec<super::borrow::Borrow>>,
     pub(super) borrows: BTreeMap<u32, Vec<super::borrow::Borrow>>,
     pub(super) observers: BTreeSet<Range>,
     pub(super) sequences: BTreeMap<Range, Vec<Term>>,

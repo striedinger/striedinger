@@ -3950,7 +3950,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v42");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v44");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -7313,4 +7313,252 @@ fn abstract_folds_and_optional_reads_join_all_reachable_results() {
     let r = run(dir.path(), DATA_FLAGS, 2);
     assert_eq!(checks(&r, "binding_state").len(), 11);
     expect_record_checks(&r, "binding_state", &[0, 1, 5, 6, 7]);
+}
+
+#[test]
+fn flow_follows_normal_completion_and_keeps_invocation_contexts_separate() {
+    let dir = tree(&[
+        (
+            "app/provider.ts",
+            r"
+        export async function handoff(pending,consume){
+            let value;
+            try { value=await pending } catch(error){ if(error)throw error;return }
+            await consume(value)
+        }
+        export function pass(input, callback){callback(input)}
+    ",
+        ),
+        (
+            "app/use.ts",
+            r"
+        import {handoff,pass} from './provider'
+        async function make(){return {ready:true}}
+        let a=null,b=0,c='',d=0,e='',f=0;
+        handoff(make(),v=>{a=v})
+        handoff(1,v=>{b=v})
+        handoff('ok',v=>{c=v})
+        pass(1,v=>{d=v})
+        pass('ok',v=>{e=v})
+        pass('wrong',v=>{f=v})
+    ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 1);
+    let sites = checks(&r, "binding_state");
+    let outputs = sites
+        .iter()
+        .filter(|c| c["reason"] != "unestablished_payload")
+        .collect::<Vec<_>>();
+    assert_eq!(outputs.len(), 6);
+    for (i, kind) in ["record", "number", "string", "number", "string"]
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(outputs[i]["status"], "MODEL_CHECKED", "{}", outputs[i]);
+        assert_eq!(outputs[i]["state"]["invariant"], *kind);
+    }
+    assert_eq!(outputs[5]["status"], "VIOLATED");
+}
+
+#[test]
+fn flow_requires_dominance_and_a_closed_callback() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0,g=0,h=0,i=0;
+        function good(){let x;try{x=1}catch{throw 0}a=x}
+        function missing(){let x;try{x=maybe()?1:fail()}catch{}b=x}
+        function repeat(){let x;x=1;if(flag)x='bad';c=x}
+        function early(){let x;try{x=read()}catch{d=x;return}}
+        function late(){let x;try{x=1}finally{e=x}}
+        function hoist(){use();let x;x=1;function use(){f=x}}
+        function leak(x,cb){escape(cb);cb(x)}
+        leak(2,v=>{g=v})
+        async function poison(x,cb){x.then=r=>r('bad');cb(await x)}
+        poison({},v=>{h=v})
+        function mix(x,cb){cb(x);cb('bad')}
+        mix(1,v=>{i=v})
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 1);
+    let sites = checks(&r, "binding_state");
+    assert!(sites.len() >= 9);
+    assert_eq!(sites[0]["status"], "MODEL_CHECKED");
+    for c in &sites[1..9] {
+        assert_eq!(c["status"], "UNSUPPORTED", "{c}");
+    }
+}
+
+#[test]
+fn flow_picks_only_dense_positions_on_every_return_path() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b='',c=0,d=0,e=0,f=0,g=0;
+        function pair(x){if(flag)return [x,'a'];return [2,'b']}
+        [a,b]=pair(1);
+        function missing(){return []}
+        [c]=missing();
+        function hole(){return [,1]}
+        [d]=hole();
+        function conflict(){return flag?[1]:['no']}
+        [e]=conflict();
+        async function later(){return [1]}
+        [f]=later();
+        function fake(){return {0:1,[Symbol.iterator]:evil}}
+        [g]=fake();
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+    let weak = run(dir.path(), &["--application", "--standard-globals"], 2);
+    expect_record_checks(&weak, "binding_state", &[]);
+}
+
+#[test]
+fn flow_tracks_shallow_fields_only_through_audited_reads() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        let a=0,b=0,c=0,d=0,e=0,f=0;
+        function leaf(v){return v.x}
+        function read(v){return leaf(v)}
+        const obj={x:1,nested:{y:2}};obj.nested.y=3;a=read(obj);
+        const changed={x:1};changed.x='bad';b=read(changed);
+        const aliased={x:1},alias=aliased;alias.x='bad';c=read(aliased);
+        function mutate(v){later(()=>{v.x='bad'})}
+        const captured={x:1};mutate(captured);d=read(captured);
+        function forwarded(v){arguments[0].x='bad'}
+        const exposed={x:1};forwarded(exposed);e=read(exposed);
+        const removed={x:1};delete removed.x;f=read(removed);
+    ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn flow_keeps_delayed_hook_values_separate_from_other_instances() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+        import {useState} from 'react';
+        export function usePrior(value){const [old,send]=useState(value);later(()=>send(value));return old}
+        export function useLeaky(value){const [old,send]=useState(value);escape(send);return old}
+        export function useChanged(value){const [old,send]=useState(value);later(()=>send('text'));return old}
+        function Page(){
+            const [v,setV]=useState(1);
+            const [s,setS]=useState('');
+            const x=usePrior(v);
+            const y=usePrior(s);
+            const z=useLeaky(v);
+            const w=useChanged(v);
+            let a=0,b='',c=0,d=0;
+            a=x;b=y;c=z;d=w
+        }
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn flow_distinguishes_fresh_instances_from_replacing_constructors() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/lib.ts",
+            r"
+        export class Cell {constructor(x){this.x=x} read(){return this.x}}
+        export class Replaces {constructor(){return []}}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {Cell,Replaces} from './lib'
+        import {useState} from 'react'
+        class Derived extends Replaces {}
+        class Local {}
+        class Mutable {}
+        if(flag)Mutable=Replaces
+        function App(){
+            const [a]=useState(()=>new Cell(1))
+            const [b]=useState(()=>new Local())
+            const [c]=useState(()=>new Replaces())
+            const [d]=useState(()=>new Derived())
+            const [e]=useState(()=>new Mutable())
+        }
+    ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    let sites = checks(&r, "hook_state");
+    assert_eq!(sites.len(), 5);
+    expect_record_checks(&r, "hook_state", &[0, 1]);
+    assert_eq!(sites[0]["state"]["invariant"], "class_instance");
+}
+
+#[test]
+fn flow_tracks_confined_collections_and_revokes_escaped_or_replaced_instances() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+    import {useRef} from 'react'
+    let a=0,b=false,c=false,d=0,e=0,f=0,g=0,h=0;
+    class Store {
+        #xs=new Map()
+        update(x){this.#xs.set(x,1);a=this.#xs.size;b=this.#xs.delete(x);c=this.#xs.has(x)}
+    }
+    class Mutable {
+        #ys=new Set()
+        update(x){this.#ys=x;d=this.#ys.size}
+    }
+    class Escaped {
+        #zs=new Map()
+        update(){leak(this.#zs.set(1,2));e=this.#zs.size}
+    }
+    function Page(){
+        const r=useRef(new Map()); const peer=r.current;peer.clear();
+        r.current.set(0,1);f=r.current.size;
+        const w=useRef(new Map());w.current=fake;g=w.current.size;
+        const u=useRef(new Set()); const alias=u.current;leak(alias);h=u.current.size;
+    }
+ ",
+        ),
+    ]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 8);
+    expect_record_checks(&r, "binding_state", &[0, 1, 2, 5]);
+}
+
+#[test]
+fn flow_checks_fresh_method_records_for_promise_assimilation() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+    async function open(){return {value:1,read(){return this.value}}}
+    async function trap(){return {then(resolve){resolve('bad')}}}
+    async function key(){return {[prop](){},read(){}}}
+    async function proto(){return {__proto__:host,read(){}}}
+    async function spread(){return {...extra,read(){}}}
+    async function getter(){return {get then(){return evil}}}
+    async function run(){
+        let a={},b={},c={},d={},e={},f={};
+        a=await open();b=await trap();c=await key();d=await proto();e=await spread();f=await getter()
+    }
+ ",
+    )]);
+    let r = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0]);
 }

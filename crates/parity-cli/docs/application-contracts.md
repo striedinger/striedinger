@@ -127,6 +127,51 @@ For `function show({ title }) { return title }` called as `show(input)`, the gen
 - The planner processes edits in source order. Overlaps exclude the conflicting site and all co-dependent shared edits. Inspect `conflicts[file]` for excluded site ranges. The plan is deterministic and may skip other possible combinations. The limit is 4,096 proposed edits across both kinds and 64 KiB per edited module.
 - The Lean artifact binds the plan digest. Its state theorems cover the extracted cells. Rust checks the argument edits and the correspondence between the two inventories. A partial certificate can coexist with unresolved checks and violations.
 
+### Trace a write across an await
+
+Try this example in `app/main.ts` in a scratch repository.
+
+```ts
+async function handoff(pending, consume) {
+  let value;
+  try {
+    value = await pending;
+  } catch {
+    return;
+  }
+  consume(value);
+}
+
+async function load() {
+  return { ready: true };
+}
+
+let current = null;
+handoff(load(), (next) => {
+  current = next;
+});
+```
+
+Run the following command and inspect the `binding_state` check for `current`. Read the emitted byte ranges in `state.sources` from the consumer back to `load`.
+
+```sh
+parity verify --root app --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data --closed-calls > report.json
+jq '.project.modules["main.js"].checks[] | select(.kind == "binding_state")' report.json
+```
+
+The initializer permits `null`. Each call to this consumer supplies a record on normal completion. A rejected promise exits the helper before it calls the consumer. Remove the `return` from the catch block and `undefined` can reach the write. A separate obligation for the local variable or an export can keep the overall verdict open.
+
+Models v43 and v44 use the following restrictions.
+
+- A single assignment to a local `let` must immediately follow its declaration, directly or inside a single-statement `try`. A handler must end in a return or throw. Reads before completion, captured reads, additional writes and a finalizer block this inference.
+- For direct inline callbacks the compiler checks each invocation of the callback parameter in the context of the originating call. A forwarded promise parameter must have only direct `await` reads. It checks fresh method records for `then`, computed keys, spreads and prototype setters before relying on ordinary promise fulfillment. It makes no guarantee of resolution or scheduling.
+- Dense destructuring of a helper result requires evidence for the requested position across all modeled returns. A shallow field read can cross a chain of private readers if the argument stays confined. Writes to nested data can leave the outer field kind intact. Replacing or leaking the outer record invalidates the inference.
+- Under the React and collection contracts, the compiler can check selected `Map` and `Set` reads through an audited `useRef` or a private field. It rejects replacement and escape, including a leaked return from `set` or `add`. It also recognizes direct, unconditional custom hook calls that copy an established primitive state value into another stable cell. Initialization and every direct setter call in that hook must use the same parameter. A previous render may supply a different value of that kind.
+- `class_instance` groups ordinary allocations from stable base class declarations. The constructor must be absent or use only expression, declaration and throw statements. A derived class or a constructor that can explicitly return an object falls outside the rule. The kind cannot distinguish two classes or justify field reads.
+
+The compiler is trusted for these transfers, module resolution and the absence of unmodeled aliases under the selected contracts. Lean checks preservation over the resulting table. It does not independently lower JavaScript or certify React behavior.
+
 ### Trace nullable values and mutations
 
 Consider a counter that a callback updates through an alias.

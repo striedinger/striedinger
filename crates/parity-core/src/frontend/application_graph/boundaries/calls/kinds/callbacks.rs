@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 type Calls = Vec<(Range, Vec<Term>)>;
 
-struct Passed {
+pub(super) struct Passed {
     span: Range,
     target: u32,
     position: usize,
@@ -18,7 +18,9 @@ struct Passed {
 
 #[derive(Default)]
 pub(super) struct Callbacks {
+    pub(super) inline: BTreeMap<Range, Passed>,
     passed: BTreeMap<u32, Vec<Passed>>,
+    pub(super) awaited: std::collections::BTreeSet<u32>,
     invoked: BTreeMap<(u32, usize), Calls>,
 }
 
@@ -65,6 +67,19 @@ impl Bindings {
         for (i, p) in params.items.iter().enumerate() {
             if p.initializer.is_none()
                 && let BindingPattern::BindingIdentifier(id) = &p.pattern
+                && let Some(key) = stable(sem.scoping(), id)
+                && let Some(symbol) = id.symbol_id.get()
+                && sem.scoping().get_resolved_references(symbol).all(|r| {
+                    matches!(
+                        sem.nodes().parent_kind(r.node_id()),
+                        AstKind::AwaitExpression(_)
+                    )
+                })
+            {
+                self.defs.callbacks.awaited.insert(key);
+            }
+            if p.initializer.is_none()
+                && let BindingPattern::BindingIdentifier(id) = &p.pattern
                 && let Some(symbol) = id.symbol_id.get()
                 && let Some(first) = sem.scoping().get_resolved_references(symbol).next()
                 && matches!(sem.nodes().parent_kind(first.node_id()),AstKind::CallExpression(c) if c.callee.span()==sem.nodes().kind(first.node_id()).span())
@@ -79,6 +94,31 @@ impl Bindings {
         }
     }
 
+    pub(super) fn inline_arguments(
+        &mut self,
+        sem: &Semantic<'_>,
+        c: &CallExpression<'_>,
+    ) -> Option<()> {
+        let target = read(sem.scoping(), &c.callee)?;
+        if c.optional || c.arguments.len() > 16 {
+            return None;
+        }
+        for (position, a) in c.arguments.iter().enumerate() {
+            let f = a.as_expression()?.without_parentheses();
+            if super::super::dispatch::callback::callback_params(sem, f).is_some() {
+                self.defs.callbacks.inline.insert(
+                    bytes(f.span()),
+                    Passed {
+                        span: bytes(c.span),
+                        target,
+                        position,
+                        actuals: actuals(sem, c)?,
+                    },
+                );
+            }
+        }
+        Some(())
+    }
     pub(super) fn then_input(&mut self, sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<()> {
         let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
             return None;
@@ -120,6 +160,20 @@ impl Evaluation<'_> {
         let Some(routes) = self.sites.modules[path].defs.callbacks.passed.get(&owner) else {
             return Ok(UNKNOWN);
         };
+        self.routes(path, routes, index, parts, depth)
+    }
+    pub(super) fn routes(
+        &mut self,
+        path: &str,
+        routes: &[Passed],
+        index: usize,
+        parts: &[Part],
+        depth: u8,
+    ) -> Result<Kind, String> {
+        if depth >= 24 || self.remaining == 0 {
+            return Ok(UNKNOWN);
+        }
+        self.remaining -= 1;
         let mut result = None;
         for route in routes {
             let Some((provider, target)) = self.callee(path, route.target, depth)? else {
