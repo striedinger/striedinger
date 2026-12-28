@@ -21,7 +21,14 @@ impl<'g> Evaluation<'g> {
                 path = owner;
                 slot = id;
             }
-            let Some(&(span, next)) = self.sites.modules[path].defs.flow.aliases.get(&slot) else {
+            let flow = &self.sites.modules[path].defs.flow;
+            if let Some((at, loader)) = flow.loaded.get(&slot) {
+                if !self.record(path, *at, "binding")? {
+                    return Ok(None);
+                }
+                return self.sites.loaded(path, loader, self.index, self.budget);
+            }
+            let Some(&(span, next)) = flow.aliases.get(&slot) else {
                 break;
             };
             if !self.record(path, span, "binding")? {
@@ -101,6 +108,10 @@ impl<'g> Evaluation<'g> {
                 {
                     return Ok("number");
                 }
+                if inferred == UNKNOWN {
+                    self.trace.truncate(start);
+                    return self.shared_field(path, *slot, key, depth);
+                }
                 Ok(inferred)
             }
             _ => Ok(UNKNOWN),
@@ -179,6 +190,27 @@ impl<'g> Evaluation<'g> {
         Ok(None)
     }
 
+    fn projected_field(
+        &mut self,
+        path: &str,
+        slot: u32,
+        key: &str,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let m = &self.sites.modules[path];
+        let d = &m.defs;
+        let start = self.trace.len();
+        if d.props.contains_key(&slot)
+            && m.profile.is_some_and(|p| p.policy.immutable_data)
+            && self.dictionary(path, slot, key, depth)?
+        {
+            return Ok("string");
+        }
+        self.trace.truncate(start);
+        self.receiver_field(path, slot, key, frame, depth)
+    }
+
     pub(super) fn follow_binding(
         &mut self,
         path: &str,
@@ -215,7 +247,7 @@ impl<'g> Evaluation<'g> {
         }
         if let [Part::Field(key)] = parts {
             let start = self.trace.len();
-            let kind = self.receiver_field(path, slot, key, frame, depth)?;
+            let kind = self.projected_field(path, slot, key, frame, depth)?;
             if kind != UNKNOWN {
                 return Ok(kind);
             }
@@ -402,6 +434,9 @@ impl<'g> Evaluation<'g> {
             {
                 self.same_path(path, exits, tail, frame, depth)
             }
+            Term::Index(..) | Term::Operator("??", _) => {
+                self.selected_path(path, term, parts, frame, depth)
+            }
             Term::Column(..) => self.column_path(path, term, parts, frame, depth),
             Term::Iterated(it) => self.item_path(path, it, parts, frame, depth),
             Term::Method(method) => self.method_path(path, method, parts, frame, depth),
@@ -427,13 +462,7 @@ impl<'g> Evaluation<'g> {
                 self.array_path(path, items, parts, frame, depth)
             }
             Term::Operator("join" | "&&" | "||", p) => {
-                let first = self.trace_value(path, &p.0, parts, frame, depth + 1)?;
-                if first == UNKNOWN
-                    || self.trace_value(path, &p.1, parts, frame, depth + 1)? != first
-                {
-                    return Ok(UNKNOWN);
-                }
-                Ok(first)
+                self.joined_path(path, p, parts, frame, depth)
             }
             Term::Call(..) => self.result_path(path, term, parts, frame, depth, false),
             Term::Then(at, t)
@@ -462,6 +491,20 @@ impl<'g> Evaluation<'g> {
         }
     }
 
+    fn joined_path(
+        &mut self,
+        path: &str,
+        pair: &(Term, Term),
+        parts: &[Part],
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let kind = self.trace_value(path, &pair.0, parts, frame, depth + 1)?;
+        if kind == UNKNOWN || self.trace_value(path, &pair.1, parts, frame, depth + 1)? != kind {
+            return Ok(UNKNOWN);
+        }
+        Ok(kind)
+    }
     fn result_path(
         &mut self,
         path: &str,

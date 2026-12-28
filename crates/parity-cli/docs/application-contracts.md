@@ -222,6 +222,45 @@ python3 crates/parity-cli/applications/state_corpus.py before/web-state.json aft
 
 The comparison follows each original check with one unresolved write, even if the number of pending writes changes. It rejects different snapshots, compiler settings, policies, assumptions or state and write identities. Supply two package-linked reports to compare a linked deployment configuration. Comparing a linked report with an unlinked one would conflate dependency changes with compiler changes.
 
+### Check writes to separate objects
+
+A helper can write the same property on two different objects. Parity keeps the arguments for each call separate. Try this example in an otherwise empty `app/main.ts` inside a Git repository.
+
+```ts
+function put(box, value) {
+  box.current = value;
+}
+
+export function read() {
+  const label = { current: "" };
+  const count = { current: 0 };
+  const alias = label;
+  let displayed = "";
+  put(alias, "ready");
+  put(count, 7);
+  displayed = label.current;
+  return displayed;
+}
+```
+
+```sh
+parity verify --root app --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data --closed-calls > report.json
+jq '.project.modules["main.js"].checks[] | select(.kind == "binding_state")' report.json
+```
+
+Follow the `allocation`, `binding`, `argument` and `field` spans in the state evidence. The initial field and every modeled assignment to it must preserve the string kind. Change `put(count, 7)` to `put(alias, 7)` to see the evidence disappear. A conflicting possible write blocks this rule even when a later write could restore the string. The analysis does not establish the final text or the order of calls.
+
+The [field analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/points.rs) starts at a private object literal. It follows stable aliases and simple parameters across direct calls, including resolved ESM imports. It checks at most 32 references per binding and stops at depth 16. Escapes, indirect writes through `arguments`, computed stores and incomplete call targets block this reasoning. Keep the closed caller and immutable data assumptions in mind when interpreting a result.
+
+The compiler also uses the following evidence for state updates.
+
+- A stable local condition such as `const present = value !== undefined` can narrow that same binding on the guarded path.
+- A destructuring read such as `const [x] = rows[i] ?? [0]` can use a private collection of fresh rows. Every possible row and the fallback must supply the same kind. This checks a normal result and does not establish that an index is in bounds.
+- A string selection can index a local or linked record when the initial key and all setter inputs form a closed set of at most 64 keys. Every key must have an own field of the same kind. An opaque callback blocks this rule.
+- A component can receive a record of translated strings. Each traced message must be available through every supported loader alternative and each JSX input must agree. This says nothing about translation quality.
+- With standard globals, `const { build } = await import("./provider")` can supply a call target through a resolved module and reexports. The resolver must exclude a namespace export named `then` because it can alter [dynamic import fulfillment](https://tc39.es/ecma262/#sec-finishdynamicimport). A fulfilled result gives no guarantee that loading or calling will succeed.
+
 ### Check a recursive field
 
 With models v53 and v54, save this example as `app/main.ts`. It deliberately leaves one field unknown.

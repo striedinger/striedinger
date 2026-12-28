@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 pub(super) struct Plans {
     rules: BTreeMap<u32, (Range, Rule)>,
     exposed: BTreeSet<u32>,
+    deliveries: BTreeSet<Range>,
+    records: BTreeSet<u32>,
     props: BTreeMap<Range, Projection>,
 }
 
@@ -212,6 +214,46 @@ impl Evaluation<'_> {
         )
     }
 
+    fn delivered_field(
+        &mut self,
+        path: &str,
+        slot: u32,
+        key: &str,
+        depth: u8,
+    ) -> Result<bool, String> {
+        let m = &self.sites.modules[path];
+        let d = &m.defs;
+        if !d.dictionaries.records.contains(&slot)
+            || d.rows.written.contains(&slot)
+            || d.dictionaries.exposed.contains(&slot)
+            || !super::props::ordinary(key)
+        {
+            return Ok(false);
+        }
+        let Some((at, Term::FreshRecord(alloc, fields))) = d.constants.get(&slot) else {
+            return Ok(false);
+        };
+        let Some((span, value)) = fields.get(key) else {
+            return Ok(false);
+        };
+        if !self.record(path, *at, "immutable_data")?
+            || !self.record(path, *alloc, "allocation")?
+            || !self.record(path, *span, "field")?
+        {
+            return Ok(false);
+        }
+        match value {
+            Term::Text(_) | Term::Value("string") => Ok(true),
+            Term::Call(target, args)
+                if let [Term::Text(input)] = args.as_slice()
+                    && matches!(d.dictionaries.rules.get(target), Some((_, Rule::Await(_)))) =>
+            {
+                Ok(self.fact(path, *target, input, depth)? == Fact::Translator)
+            }
+            _ => Ok(false),
+        }
+    }
+
     pub(super) fn dictionary(
         &mut self,
         path: &str,
@@ -255,8 +297,9 @@ impl Evaluation<'_> {
             let plans = &self.sites.modules[caller].defs.dictionaries;
             let proven = if let Some(projection) = plans.props.get(span) {
                 self.projected(caller, projection, key, depth + 1)?
-            } else if let Term::Reference(s) = term {
-                self.dictionary(caller, *s, key, depth + 1)?
+            } else if let Term::Reference(s) | Term::Local(s, "record") = term {
+                self.delivered_field(caller, *s, key, depth + 1)?
+                    || self.dictionary(caller, *s, key, depth + 1)?
             } else {
                 false
             };

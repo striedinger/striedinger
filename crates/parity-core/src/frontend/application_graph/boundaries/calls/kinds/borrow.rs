@@ -14,6 +14,37 @@ impl Bindings {
         for node in sem.nodes().iter() {
             if let AstKind::BindingIdentifier(id) = node.kind()
                 && let Some(slot) = stable(sem.scoping(), id)
+                && matches!(
+                    self.defs.constants.get(&slot),
+                    Some((_, super::Term::FreshRecord(..)))
+                )
+                && !self.effects.exports.contains(&slot)
+            {
+                self.defs.dictionaries.delivered(sem, id, slot);
+            }
+            if let AstKind::BindingIdentifier(id) = node.kind()
+                && self.profile.is_some_and(|p| p.policy.closed_calls)
+                && let Some(slot) = stable(sem.scoping(), id)
+                && !self.effects.exports.contains(&slot)
+                && (self.defs.flow.formals.contains_key(&slot)
+                    || self.defs.flow.aliases.contains_key(&slot)
+                    || matches!(
+                        self.defs.constants.get(&slot),
+                        Some((_, super::Term::FreshRecord(..)))
+                    ))
+            {
+                self.defs.points.collect(sem, id, slot);
+            }
+            if let AstKind::BindingIdentifier(id) = node.kind()
+                && let Some(slot) = stable(sem.scoping(), id)
+                && self.defs.constants.contains_key(&slot)
+                && !self.effects.exports.contains(&slot)
+                && super::selections::private(sem, id)
+            {
+                self.defs.flow.selections.insert(slot);
+            }
+            if let AstKind::BindingIdentifier(id) = node.kind()
+                && let Some(slot) = stable(sem.scoping(), id)
                 && (self.defs.flow.formals.contains_key(&slot)
                     || self.defs.constants.contains_key(&slot))
                 && !self.effects.exports.contains(&slot)
