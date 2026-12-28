@@ -58,7 +58,7 @@ pub(super) fn selected(trial: &mut Trial, result: &Json) -> Option<()> {
 
 pub(super) fn evidence() -> Json {
     let mut evidence = render_receipt();
-    evidence["schema_version"] = json!("parity.component-render-replay.v4");
+    evidence["schema_version"] = json!("parity.component-render-replay.v5");
     evidence["scope"] = json!(
         "Shared named components with linked Git dependencies. No production, hydration, accessibility or route guarantee."
     );

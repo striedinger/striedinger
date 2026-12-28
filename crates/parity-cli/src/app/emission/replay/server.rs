@@ -8,6 +8,7 @@ pub(super) const REACT: &str = "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a
 pub(super) const DOM: &str = "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd";
 pub(super) const SERVER: &str = "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd";
 const LIMIT: usize = 16;
+const HTML_BYTES: usize = 8192;
 const METHOD: &str = "static_render_replay";
 
 struct Trial {
@@ -76,12 +77,12 @@ pub(super) fn packages() -> Result<Json, String> {
     ]))
 }
 
-pub(super) fn difference(pair: &Json) -> Option<usize> {
+pub(super) fn difference(pair: &Json, limit: usize) -> Option<usize> {
     let [left, right] = pair.as_array()?.as_slice() else {
         return None;
     };
     let (a, b) = (left.as_str()?, right.as_str()?);
-    if a == b || a.len().max(b.len()) > 8192 || a.contains('\0') || b.contains('\0') {
+    if a == b || a.len().max(b.len()) > limit || a.contains('\0') || b.contains('\0') {
         return None;
     }
     Some(a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count())
@@ -112,7 +113,7 @@ fn confirm(mut plans: Vec<Trial>, changes: &mut [Json], report: &mut Json) -> Re
         if pair.is_null() {
             continue;
         }
-        let offset = difference(pair).ok_or("Invalid render result")?;
+        let offset = difference(pair, HTML_BYTES).ok_or("Invalid render result")?;
         if last == Some(p.index) {
             continue;
         }
@@ -155,7 +156,7 @@ pub(in crate::app::emission) fn run(
     ]);
     evidence["renderer"] = json!({
         "packages_sha256":[REACT,DOM,descriptors::JSX,SERVER],
-        "order":[0,1,1,0],"max_pairs":LIMIT,"html_bytes":8192,
+        "order":[0,1,1,0],"max_pairs":LIMIT,"html_bytes":HTML_BYTES,
         "abstract_rule":{"theorem":"Parity.StaticRender.distinguished","checked_during_emission":false,
         "sha256":sha256(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/../parity-core/proofs/StaticRender.lean")))}
     });
