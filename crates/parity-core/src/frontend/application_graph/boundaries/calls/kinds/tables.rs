@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Tables {
     readers: BTreeMap<u32, Vec<u32>>,
-    consumers: BTreeMap<u32, Vec<(String, u32)>>,
+    pub(super) consumers: BTreeMap<u32, Vec<(String, u32)>>,
 }
 
 impl Bindings {
@@ -97,6 +97,10 @@ impl Sites {
         let mut groups = BTreeMap::new();
         for (path, module) in &self.modules {
             for &slot in &module.defs.flow.linked {
+                if module.defs.lookups.tables.contains_key(&slot) {
+                    groups.insert((path.as_str(), slot), Vec::new());
+                    continue;
+                }
                 if let Some(readers) = module.defs.tables.readers.get(&slot) {
                     groups.insert(
                         (path.as_str(), slot),
@@ -176,6 +180,9 @@ impl Evaluation<'_> {
             return Ok(None);
         };
         let data = &self.sites.modules[owner].defs;
+        if data.lookups.tables.contains_key(&slot) {
+            return Ok(None);
+        }
         let Some(consumers) = data.tables.consumers.get(&slot) else {
             return Ok(None);
         };

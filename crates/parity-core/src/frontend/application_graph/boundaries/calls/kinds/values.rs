@@ -169,6 +169,12 @@ impl Evaluation<'_> {
                 let child = Self::call_frame(path, summary, term, frame);
                 self.exit_values(owner, &summary.exits, &child, next)
             }
+            Term::Action(slot) | Term::Initializer(slot)
+                if module.defs.flow.formals.contains_key(slot)
+                    && self.called(path, *slot, frame, depth)?.is_none() =>
+            {
+                self.values(path, &Term::Reference(*slot), frame, next)
+            }
             Term::Reference(slot) if frame.previous.is_none_or(|(id, _)| id != *slot) => {
                 if let Some(i) = frame.params.iter().position(|s| *s == Some(*slot)) {
                     if let Some(c) = &frame.caller

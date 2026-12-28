@@ -126,6 +126,30 @@ impl Bindings {
         Some(())
     }
 
+    fn named_event<'a>(
+        &self,
+        sem: &Semantic<'a>,
+        id: &oxc_ast::ast::IdentifierReference<'_>,
+    ) -> Option<&'a oxc_ast::ast::Function<'a>> {
+        let scope = sem.scoping();
+        let symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+        let AstKind::Function(f) = sem.symbol_declaration(symbol).kind() else {
+            return None;
+        };
+        if !f.is_declaration()
+            || f.generator
+            || f.r#async
+            || self
+                .effects
+                .exports
+                .contains(&stable(scope, f.id.as_ref()?)?)
+            || scope.get_resolved_references(symbol).take(2).count() != 1
+        {
+            return None;
+        }
+        Some(f)
+    }
+
     fn event_reads(
         &mut self,
         sem: &Semantic<'_>,
@@ -133,14 +157,19 @@ impl Bindings {
         key: &str,
         value: &Expression<'_>,
     ) -> Option<()> {
-        let params = callback_params(sem, value)?;
+        let (params, span) = match value.without_parentheses() {
+            Expression::Identifier(id) => {
+                let f = self.named_event(sem, id)?;
+                (&*f.params, f.span)
+            }
+            expr => (callback_params(sem, expr)?, expr.span()),
+        };
         let [first] = params.items.as_slice() else {
             return None;
         };
         let BindingPattern::BindingIdentifier(id) = &first.pattern else {
             return None;
         };
-        let span = value.without_parentheses().span();
         if first.initializer.is_some()
             || params.rest.is_some()
             || self
@@ -421,6 +450,43 @@ impl Hosts {
         let Expression::Identifier(source) = d.init.as_ref()?.without_parentheses() else {
             return None;
         };
+        if pattern.rest.is_some() {
+            return None;
+        }
+        self.file_source(sem, id, source)
+    }
+
+    pub(super) fn indexed(
+        &mut self,
+        sem: &Semantic<'_>,
+        id: &super::BindingIdentifier<'_>,
+        call: &CallExpression<'_>,
+        index: usize,
+    ) -> Option<()> {
+        let Expression::ComputedMemberExpression(m) = call
+            .arguments
+            .get(index)?
+            .as_expression()?
+            .without_parentheses()
+        else {
+            return None;
+        };
+        let Expression::Identifier(source) = m.object.without_parentheses() else {
+            return None;
+        };
+        let key = super::heap::key(&m.expression)?;
+        if m.optional || !key.parse::<u8>().is_ok_and(|n| n.to_string() == key) {
+            return None;
+        }
+        self.file_source(sem, id, source)
+    }
+
+    fn file_source(
+        &mut self,
+        sem: &Semantic<'_>,
+        id: &super::BindingIdentifier<'_>,
+        source: &oxc_ast::ast::IdentifierReference<'_>,
+    ) -> Option<()> {
         let scope = sem.scoping();
         let symbol = scope
             .get_reference(source.reference_id.get()?)
@@ -431,9 +497,7 @@ impl Hosts {
         let BindingPattern::BindingIdentifier(arg) = &param.pattern else {
             return None;
         };
-        if pattern.rest.is_some()
-            || param.initializer.is_some()
-            || scope.get_resolved_references(symbol).take(2).count() != 1
+        if param.initializer.is_some() || scope.get_resolved_references(symbol).take(2).count() != 1
         {
             return None;
         }
@@ -453,7 +517,7 @@ impl Hosts {
                     match m.property.name.as_str() {
                         "text" | "arrayBuffer" if matches!(parent,AstKind::CallExpression(c) if c.callee.span()==m.span && !c.optional && c.arguments.is_empty()) =>
                             {}
-                        "name" | "type" | "lastModified"
+                        "name" | "type" | "lastModified" | "size"
                             if super::heap::read_only(parent, m.span)
                                 || matches!(parent,AstKind::StaticMemberExpression(a) if a.object.span()==m.span) =>
                             {}
@@ -474,7 +538,7 @@ impl Evaluation<'_> {
         &mut self,
         path: &str,
         id: u32,
-        src: &super::Term,
+        src: Option<&super::Term>,
         frame: &super::Frame<'_>,
         depth: u8,
     ) -> Result<bool, String> {
@@ -499,6 +563,7 @@ impl Evaluation<'_> {
         {
             return Ok(self.input_path(path, inputs, each, depth + 1)? == "file");
         }
+        let Some(src) = src else { return Ok(false) };
         Ok(self.trace_value(path, src, each, frame, depth + 1)? == "file")
     }
 }

@@ -261,6 +261,45 @@ The compiler also uses the following evidence for state updates.
 - A component can receive a record of translated strings. Each traced message must be available through every supported loader alternative and each JSX input must agree. This says nothing about translation quality.
 - With standard globals, `const { build } = await import("./provider")` can supply a call target through a resolved module and reexports. The resolver must exclude a namespace export named `then` because it can alter [dynamic import fulfillment](https://tc39.es/ecma262/#sec-finishdynamicimport). A fulfilled result gives no guarantee that loading or calling will succeed.
 
+### Check the callers of an imported selector
+
+Suppose a picker reads a default from a table. Save this module as `app/options.ts`.
+
+```ts
+export const rows = [
+  { id: "a", label: "Red" },
+  { id: "b", label: "Blue" },
+];
+
+export function choose(id) {
+  return rows.find((row) => row.id === id) ?? rows[0];
+}
+```
+
+Then save this caller as `app/main.ts`.
+
+```ts
+import { choose } from "./options";
+
+export function display(id) {
+  const row = choose(id);
+  let label = "";
+  label = row.label;
+  return label;
+}
+```
+
+Run the command above and inspect the binding for `label`. The [lookup analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/lookups/audit.rs) checks the fallback and every possible row. Both labels are strings, so the assignment preserves the binding's kind regardless of the supplied ID. It says nothing about which label the user should see. Change the second label to a number or let another importer mutate the result of `choose` and run again. The string conclusion should disappear.
+
+The rule requires a nonempty dense literal table, a recognized search with a first-row fallback and a closed set of readers. It can also follow a second search on a nested table, including simple row factories. It stops at 128 rows per array, a shared shape budget of 2,048 rows and properties and a traversal depth of 20. Missing fields, unchecked aliases, receiver-dependent method calls and unknown consumers can all block it.
+
+Other sources have distinct obligations.
+
+- A closure can retain a function parameter from an earlier call. All tracked creation sites must supply the same resolved function. A missing argument, escape or different callback blocks this inference.
+- A state setter can receive either a payload or an empty value from different calls. Parity joins the possible inputs. For dependent state it can propose an array payload from a collection operation. The initializer and all updates must still preserve the joint invariant. If a dependency fails, Parity retracts conclusions that rely on it.
+- Under the React event and browser assumptions, a synchronous named handler can read a supported input through its only reference in JSX. An indexed file passed to a helper can be absent. A second input path such as an unaudited drop event can invalidate file evidence.
+- With standard built-ins and immutable data, a read-only `matchAll` result has a string at index zero and a numeric `index`. An unmatched capture can be `undefined`. A shared pattern requires a private single-use binding and a string receiver across callers.
+
 ### Trace the origin of a field
 
 A string initializer is only half the evidence for a string state slot. Consider a picker that passes an entire row to its parent.

@@ -286,7 +286,24 @@ impl Effects {
         }
     }
 
+    fn callback_input(&mut self, sem: &Semantic<'_>, call: &CallExpression<'_>, site: &Call) {
+        if (call.optional || call.arguments.len() > 1)
+            && call.arguments.len() <= 16
+            && !self.dynamic
+            && self.react_events
+            && let Target::Slot(slot) = site.target
+            && self.formals.contains_key(&slot)
+            && let Some(arg) = call.arguments.first()
+            && let Some(expr) = arg.as_expression()
+            && let Expression::Identifier(id) = call.callee.without_parentheses()
+        {
+            self.actuals
+                .insert(bytes(id.span), Query::new(sem, expr, None, "="));
+        }
+    }
+
     pub fn call<'a>(&mut self, sem: &Semantic<'a>, call: &'a CallExpression<'a>, site: &Call) {
+        self.callback_input(sem, call, site);
         if self.dynamic || call.optional || site.args.is_none() {
             return;
         }

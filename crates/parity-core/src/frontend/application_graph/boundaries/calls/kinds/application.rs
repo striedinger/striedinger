@@ -270,3 +270,64 @@ impl Evaluation<'_> {
         Ok(result)
     }
 }
+
+impl<'g> Evaluation<'g> {
+    pub(super) fn captured_callee<'a>(
+        &mut self,
+        path: &'a str,
+        owner: u32,
+        parameter: usize,
+        depth: u8,
+    ) -> Result<Option<(&'a str, u32)>, String>
+    where
+        'g: 'a,
+    {
+        let m = &self.sites.modules[path];
+        let span = m.functions[&owner].0;
+        if depth >= 20
+            || self.remaining == 0
+            || !m.profile.is_some_and(|p| p.policy.closed_calls)
+            || m.effects.arguments.range(span[0]..span[1]).next().is_some()
+        {
+            return Ok(None);
+        }
+        let mut target = None;
+        let modules = &self.sites.modules;
+        let mut observe = |caller: &'a str, calls: &Calls, rule: Kind| -> Result<bool, String> {
+            for (site, args) in calls {
+                let Some(Term::Reference(function)) = args.get(parameter) else {
+                    return Ok(false);
+                };
+                if self.remaining == 0 || !self.record(caller, *site, rule)? {
+                    return Ok(false);
+                }
+                self.remaining -= 1;
+                let Some(resolved) = self.callee(caller, *function, depth + 1)? else {
+                    return Ok(false);
+                };
+                if target.is_some_and(|previous| previous != resolved) {
+                    return Ok(false);
+                }
+                target = Some(resolved);
+            }
+            Ok(true)
+        };
+        if let Some(inputs) = m.defs.application.incoming.get(&owner) {
+            for (caller, id) in inputs {
+                let calls = &modules[caller].defs.application.uses[id];
+                if !observe(caller, calls, "application_argument")? {
+                    return Ok(None);
+                }
+            }
+        } else if let Some(calls) = m.defs.flow.callers.get(&owner)
+            && !observe(path, calls, "argument")?
+        {
+            return Ok(None);
+        }
+        if target.is_some() && self.record(path, span, "argument")? {
+            Ok(target)
+        } else {
+            Ok(None)
+        }
+    }
+}

@@ -29,6 +29,7 @@ mod host;
 mod intrinsics;
 mod iteration;
 mod keys;
+mod lookups;
 mod lower;
 mod membership;
 mod methods;
@@ -62,6 +63,7 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     tables: tables::Tables,
+    lookups: lookups::Lookups,
     stores: store::Stores,
     persistent: persistent::Persistent,
     dynamic: dynamic::Dynamic,
@@ -257,6 +259,7 @@ impl Bindings {
                 self.borrows(sem);
                 if p.policy.closed_collections && p.policy.closed_calls {
                     self.table_uses(sem);
+                    self.lookups(sem);
                 }
                 self.containers(sem, p.react);
             }
@@ -474,6 +477,7 @@ impl Bindings {
                     && let BindingPattern::BindingIdentifier(cb) = &param.pattern
                 {
                     self.callback_transfers(sem, flow, cb, call, i);
+                    self.defs.hosts.indexed(sem, cb, call, i);
                 }
             }
             let BindingPattern::BindingIdentifier(binding) = &param.pattern else {

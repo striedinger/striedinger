@@ -351,7 +351,12 @@ impl State {
                     }
                 }
             }
-            return Ok(None);
+            return Ok(self
+                .transitions
+                .iter()
+                .take(16)
+                .filter_map(|t| t.query.as_ref())
+                .find_map(Query::collection_proposal));
         }
         let initial = if let Some(seed) = &self.seed {
             eval(seed, &mut vec![])?
