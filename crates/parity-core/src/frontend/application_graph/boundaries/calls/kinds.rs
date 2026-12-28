@@ -35,10 +35,12 @@ mod operations;
 mod optional;
 mod origins;
 mod parameters;
+mod points;
 mod props;
 mod provenance;
 mod relay;
 mod rows;
+mod selections;
 mod store;
 mod streams;
 mod transfer;
@@ -57,6 +59,7 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     stores: store::Stores,
+    points: points::Points,
     consumers: consumers::Consumers,
     flow: origins::Origins,
     application: application::Application,
@@ -265,6 +268,7 @@ impl Bindings {
     ) {
         let Some(p) = self.profile else { return };
         if p.standard_globals {
+            self.defs.flow.imported(sem, d);
             self.defs.flow.assignment(sem, d);
             self.defs.closed.local(sem, d);
             self.defs.membership.fulfilled(sem, d);
@@ -495,6 +499,12 @@ impl Bindings {
             return;
         }
         self.defs.flow.params(sem, slot, params);
+        if self
+            .profile
+            .is_some_and(|p| p.policy.closed_calls && p.policy.immutable_data)
+        {
+            self.defs.points.signature(sem, slot, params);
+        }
         self.invoked(sem, slot, params);
         for (index, param) in params.items.iter().enumerate() {
             if let Some(expr) = &param.initializer

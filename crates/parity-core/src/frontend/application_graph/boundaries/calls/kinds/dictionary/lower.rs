@@ -348,6 +348,9 @@ impl Lower<'_, '_> {
 }
 impl Plans {
     pub(in super::super) fn prop(&mut self, sem: &Semantic<'_>, e: &Expression<'_>) {
+        if let Expression::Identifier(id) = e.without_parentheses() {
+            self.deliveries.insert(bytes(id.span));
+        }
         if let Some(projection) = Lower(sem).projection(e) {
             self.props.insert(bytes(e.span()), projection);
         }
@@ -398,5 +401,48 @@ impl Plans {
                 self.rules.insert(id, (bytes(n.span()), rule));
             }
         }
+    }
+}
+
+impl Plans {
+    pub(in super::super) fn delivered(
+        &mut self,
+        sem: &Semantic<'_>,
+        id: &oxc_ast::ast::BindingIdentifier<'_>,
+        slot: u32,
+    ) -> Option<()> {
+        let mut found = false;
+        for (i, r) in sem
+            .scoping()
+            .get_resolved_references(id.symbol_id.get()?)
+            .enumerate()
+        {
+            if i >= 64 {
+                return None;
+            }
+            let span = sem.nodes().kind(r.node_id()).span();
+            if self.deliveries.contains(&bytes(span)) {
+                found = true;
+                continue;
+            }
+            let AstKind::StaticMemberExpression(m) = sem.nodes().parent_kind(r.node_id()) else {
+                return None;
+            };
+            if m.object.span() != span
+                || !(super::super::heap::read_only(
+                    sem.nodes().parent_kind(m.node_id.get()),
+                    m.span,
+                ) || matches!(
+                    sem.nodes().parent_kind(m.node_id.get()),
+                    AstKind::ArrayExpression(_)
+                ))
+            {
+                return None;
+            }
+        }
+        if found {
+            self.records.insert(slot);
+        }
+        Some(())
     }
 }

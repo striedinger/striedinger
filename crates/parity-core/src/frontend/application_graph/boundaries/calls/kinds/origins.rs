@@ -1,3 +1,4 @@
+use super::super::super::framework;
 use super::{
     AstKind, BindingIdentifier, BindingPattern, Bindings, Frame, GetSpan, Range, Semantic, Term,
     VariableDeclarationKind, bytes, stable,
@@ -16,6 +17,8 @@ pub(super) enum Part {
 
 #[derive(Default)]
 pub(super) struct Origins {
+    pub(super) loaded: BTreeMap<u32, (Range, framework::Loader)>,
+    pub(super) selections: BTreeSet<u32>,
     pub(super) prop_uses: BTreeMap<u32, (Range, String)>,
     pub(super) forwarded: BTreeSet<u32>,
     pub(super) linked: BTreeSet<u32>,
@@ -226,5 +229,51 @@ impl Bindings {
         } else {
             self.passed(sem, id);
         }
+    }
+}
+
+impl Origins {
+    pub(super) fn imported(
+        &mut self,
+        sem: &Semantic<'_>,
+        d: &oxc_ast::ast::VariableDeclarator<'_>,
+    ) -> Option<()> {
+        let BindingPattern::ObjectPattern(pattern) = &d.id else {
+            return None;
+        };
+        if pattern.rest.is_some()
+            || pattern.properties.len() > 16
+            || !matches!(sem.nodes().parent_kind(d.node_id.get()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)
+        {
+            return None;
+        }
+        let super::Expression::AwaitExpression(a) = d.init.as_ref()?.without_parentheses() else {
+            return None;
+        };
+        let spec = framework::request(&a.argument)?;
+        if spec.len() > 1024 {
+            return None;
+        }
+        for prop in &pattern.properties {
+            let BindingPattern::BindingIdentifier(id) = &prop.value else {
+                continue;
+            };
+            let Some(slot) = stable(sem.scoping(), id) else {
+                continue;
+            };
+            if let Some(key) = name(&prop.key) {
+                self.loaded.insert(
+                    slot,
+                    (
+                        bytes(d.span),
+                        framework::Loader {
+                            from: framework::Request::Import(spec.clone()),
+                            name: key.into(),
+                        },
+                    ),
+                );
+            }
+        }
+        Some(())
     }
 }

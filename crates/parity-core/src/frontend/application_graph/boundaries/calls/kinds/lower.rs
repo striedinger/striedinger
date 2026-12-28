@@ -518,7 +518,9 @@ impl Term {
             if let Some((test, span)) = super::super::super::guards::predicate(sem, id) {
                 return Self::MemberOf(span, slot, test);
             }
-            if let Some((which, span)) = super::super::super::guards::exclusion(sem, id) {
+            if let Some((which, span)) = super::super::super::guards::exclusion(sem, id)
+                .or_else(|| super::super::super::guards::alias_exclusion(sem, id))
+            {
                 return Self::Restricted(span, slot, which);
             }
             return Self::Reference(slot);

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Relays {
-    pub(super) selections: BTreeMap<u32, (String, Vec<Range>)>,
+    pub(super) selections: BTreeMap<u32, (String, Vec<(Range, Term)>)>,
     sources: BTreeMap<u32, Range>,
     deferred: std::collections::BTreeSet<u32>,
     pub(super) uses: BTreeMap<u32, (Range, u32, u32)>,
@@ -32,7 +32,20 @@ impl Relays {
             let deliveries = scope
                 .get_resolved_references(setter.symbol_id.get()?)
                 .take(17)
-                .map(|r| bytes(nodes.kind(r.node_id()).span()))
+                .map(|r| {
+                    let at = nodes.kind(r.node_id()).span();
+                    if let AstKind::CallExpression(call) = nodes.parent_kind(r.node_id()) {
+                        if !call.optional
+                            && call.callee.span() == at
+                            && let [arg] = call.arguments.as_slice()
+                            && let Some(e) = arg.as_expression()
+                        {
+                            return (bytes(call.span), Term::lower(sem, e));
+                        }
+                        return (bytes(at), Term::Value(UNKNOWN));
+                    }
+                    (bytes(at), Term::Incoming(bytes(at)))
+                })
                 .collect::<Vec<_>>();
             if (1..=16).contains(&deliveries.len()) {
                 self.selections.insert(value, (name.to_owned(), deliveries));

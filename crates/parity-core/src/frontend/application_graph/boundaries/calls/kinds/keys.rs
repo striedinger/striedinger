@@ -70,7 +70,7 @@ impl Evaluation<'_> {
                     && let Some(&(at, "string")) = m.defs.established.get(slot)
                     && self.record(path, at, "state")?
                 {
-                    return self.selection_names(path, seed, sends, depth);
+                    return self.selection_names(path, *slot, seed, sends, depth);
                 }
                 self.argument_names(path, *slot, depth)
             }
@@ -143,18 +143,48 @@ impl Evaluation<'_> {
     fn selection_names(
         &mut self,
         path: &str,
-        seed: &str,
-        sends: &[Range],
+        state: u32,
+        initial: &str,
+        sends: &[(Range, Term)],
         depth: u8,
     ) -> Result<Option<Names>, String> {
-        let mut keys = Names::from([seed.to_owned()]);
-        for &send in sends {
-            let Some(values) = self.choice_names(path, send, depth)? else {
-                return Ok(None);
-            };
-            keys.extend(values);
-            if keys.len() > 64 {
-                return Ok(None);
+        let d = &self.sites.modules[path].defs;
+        let mut keys = Names::from([initial.to_owned()]);
+        let mut work = vec![sends];
+        let mut seen = std::collections::BTreeSet::from([state]);
+        while let Some(edges) = work.pop() {
+            for (at, term) in edges {
+                if self.remaining == 0 || !self.record(path, *at, "argument")? {
+                    return Ok(None);
+                }
+                self.remaining -= 1;
+                match term {
+                    Term::Reference(id) => {
+                        if !seen.insert(*id) {
+                            continue;
+                        }
+                        if seen.len() > 16 || d.defaults.contains_key(id) {
+                            return Ok(None);
+                        }
+                        let Some(inputs) = d.inputs.get(id).filter(|v| !v.is_empty()) else {
+                            return Ok(None);
+                        };
+                        work.push(inputs);
+                    }
+                    Term::Text(value) => {
+                        keys.insert(value.clone());
+                    }
+                    Term::Incoming(send) => {
+                        let Some(values) = self.choice_names(path, *send, depth)? else {
+                            return Ok(None);
+                        };
+                        keys.extend(values);
+                    }
+                    _ => return Ok(None),
+                }
+                if keys.len() > 64 {
+                    return Ok(None);
+                }
             }
         }
         Ok(Some(keys))
@@ -224,6 +254,19 @@ impl Evaluation<'_> {
         let Some(keys) = self.names(path, key, frame, depth + 1)? else {
             return Ok(UNKNOWN);
         };
+        if m.imports.contains_key(&slot)
+            && let Some((owner, id)) = self.sites.locate(path, slot, self.index, self.budget)?
+            && self.sites.modules[owner].defs.flow.linked.contains(&id)
+            && let Some((binding, Term::FreshRecord(_, fields))) =
+                self.sites.modules[owner].defs.constants.get(&id)
+        {
+            if !self.record(path, span, "immutable_data")?
+                || !self.record(owner, *binding, "binding")?
+            {
+                return Ok(UNKNOWN);
+            }
+            return self.table_kind(owner, fields, keys, &Frame::default(), depth);
+        }
         let Some((binding, Term::FreshRecord(_, fields))) = m.defs.constants.get(&slot) else {
             if keys.is_empty() || !self.record(path, span, "immutable_data")? {
                 return Ok(UNKNOWN);
@@ -240,6 +283,17 @@ impl Evaluation<'_> {
         if !self.record(path, *binding, "immutable_data")? || !self.record(path, span, "binding")? {
             return Ok(UNKNOWN);
         }
+        self.table_kind(path, fields, keys, frame, depth)
+    }
+
+    fn table_kind(
+        &mut self,
+        path: &str,
+        fields: &super::props::Config,
+        keys: Names,
+        frame: &Frame<'_>,
+        depth: u8,
+    ) -> Result<Kind, String> {
         let mut result = None;
         for name in keys {
             let Some((field, value)) = fields.get(&name) else {

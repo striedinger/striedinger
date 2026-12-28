@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v54");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v56");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -8643,4 +8643,213 @@ fn summaries_finite_keys_require_every_option_seed_and_consumer() {
     )
     .unwrap();
     expect_record_checks(&provenance(dir.path()), "binding_state", &[]);
+}
+
+#[test]
+fn contexts_keep_field_mutations_separate_across_aliases_and_imports() {
+    let dir = tree(&[
+        (
+            "app/set.ts",
+            r"
+    export function put(record,value){const alias=record;alias.current=value}
+    export function opaque(record){escape(record)}
+    export function indirect(record){arguments[0].current=42}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+    import {put,opaque,indirect} from './set';
+    function send(dest,input){put(dest,input)}
+    export function run(input){
+        let a='',b=0,c='',d='',e='',f='',g='';
+        const strings={current:'start'},numbers={current:1};
+        const other=strings;
+        send(other,'ok');
+        send(numbers,3);
+        a=strings.current;
+        b=numbers.current;
+        const mixed={current:''};send(mixed,'ok');send(mixed,3);c=mixed.current;
+        const lost={current:''};opaque(lost);d=lost.current;
+        const hidden={current:''};indirect(hidden);e=hidden.current;
+        const changed={current:''};const copy=changed;send(copy,input);f=changed.current;
+        const computed={current:''};computed[input]=3;g=computed.current;
+    }
+    ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 7);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "binding_state", &[]);
+}
+
+#[test]
+fn contexts_follow_only_stable_condition_aliases() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+    function read(flag){if(flag)return 1;return undefined}
+    export function run(flag){
+      const x=read(flag),y=read(!flag);
+      const valid=x!==undefined && flag;
+      const alias=valid;
+      let a=0,b=0,c=0,d=0;
+      if(alias)a=x;
+      if(alias)b=y;
+      const ambiguous=x!==undefined || flag;
+      if(ambiguous)c=x;
+      let changed=x!==undefined;
+      changed=true;
+      if(changed)d=x;
+    }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    let checks = checks(&r, "binding_state");
+    assert_eq!(checks.len(), 5);
+    assert_eq!(checks[0]["status"], "MODEL_CHECKED");
+    for c in &checks[1..4] {
+        assert_ne!(c["status"], "MODEL_CHECKED", "{c}");
+    }
+}
+
+#[test]
+fn contexts_require_fresh_rows_and_every_fallback_column() {
+    let dir = tree(&[
+        (
+            "app/rows.ts",
+            r"
+        export function rows(count){return Array.from({length:count},(_,i)=>[i,1])}
+    ",
+        ),
+        (
+            "app/main.ts",
+            r"
+        import {rows} from './rows';
+        export function read(i,unknown){
+            const index=Number(i);
+            const ok=rows(4);
+            const [first]=ok[index]??[0];
+            const different=rows(4);
+            const [second]=different[index]??['bad'];
+            const leaked=rows(4);
+            escape(leaked[0]);
+            const [third]=leaked[index]??[0];
+            const mixed=[[1],['bad']];
+            const [fourth]=mixed[index]??[0];
+            const nested=rows(4);
+            nested[0][0]='bad';
+            const [fifth]=nested[index]??[0];
+            const uncontrolled=rows(4);
+            const [sixth]=uncontrolled[unknown]??[0];
+            let a=0,b=0,c=0,d=0,e=0,f=0;
+            a=first;b=second;c=third;d=fourth;e=fifth;f=sixth;
+        }
+    ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn contexts_bound_table_reads_by_all_selection_inputs() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/options.ts", "export const table={a:{},b:{}};"),
+        (
+            "app/main.tsx",
+            r"
+            import {table} from './options';
+            import {useState} from 'react';
+            export function App(){
+                const [key,setKey]=useState('a');
+                const [,setRecord]=useState({});
+                function choose(next){setKey(next);setRecord(table[next]);}
+                return <><button onClick={()=>choose('b')}/><button onClick={()=>choose(key)}/></>
+            }
+            export function open(x){let n=1;n=x;return n}
+        ",
+        ),
+    ]);
+    let report = provenance(dir.path());
+    assert_eq!(checks(&report, "hook_state").len(), 2);
+    expect_record_checks(&report, "hook_state", &[0, 1]);
+    fs::write(
+        dir.path().join("app/mutation.ts"),
+        "import {table} from './options';table.b=4;",
+    )
+    .unwrap();
+    expect_record_checks(&provenance(dir.path()), "hook_state", &[0]);
+}
+
+#[test]
+fn contexts_validate_translated_fields_at_every_loader_exit() {
+    let page=DICTIONARY.replace("return <Lazy captions={select(label,names)}/>;", "const titles={ready:label('ok'),unknown:label('absent')}; return <Lazy captions={titles}/>;");
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/page.tsx", &page),
+        ("app/keys.ts", "export const names=['ok'];"),
+        (
+            "app/left.ts",
+            "export const labels={ok:'one',absent:'gone'};",
+        ),
+        ("app/right.ts", "export const labels={ok:'two'};"),
+        (
+            "app/view.tsx",
+            r"import {useState} from 'react';
+        export function View({captions}){
+            const [,a]=useState('');a(captions.ready);
+            const [,b]=useState('');b(captions.unknown);
+            return null;
+        }",
+        ),
+    ]);
+    let report = run(dir.path(), DATA_FLAGS, 2);
+    assert_eq!(checks(&report, "hook_state").len(), 2);
+    expect_record_checks(&report, "hook_state", &[0]);
+    fs::write(
+        dir.path().join("app/right.ts"),
+        "export const labels={ok:4};",
+    )
+    .unwrap();
+    expect_record_checks(&run(dir.path(), DATA_FLAGS, 2), "hook_state", &[]);
+}
+
+#[test]
+fn contexts_link_only_resolved_stable_dynamic_imports() {
+    let dir = tree(&[
+        (
+            "app/provider.ts",
+            "export async function make(x){try {return {x}} finally {cleanup()}}",
+        ),
+        (
+            "app/reexport.ts",
+            "export {make as build} from './provider';",
+        ),
+        (
+            "app/thenable.ts",
+            "export function then(resolve){resolve({make:()=>2})} export {make} from './provider';",
+        ),
+        (
+            "app/main.ts",
+            r"
+        export async function read(){
+            let a={},b={},c={},d={};
+            const {build:read}=await import('./reexport');
+            const {make}=await import('./thenable');
+            let {make:other}=await import('./provider');
+            const {missing=()=>42}=await import('./provider');
+            other=()=>42;
+            a=await read(1);b=await make();c=await other();d=await missing();
+            return [a,b,c,d];
+        }
+        ",
+        ),
+    ]);
+    let report = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&report, "binding_state").len(), 4);
+    expect_record_checks(&report, "binding_state", &[0]);
 }

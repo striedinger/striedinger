@@ -174,6 +174,46 @@ fn guard_subject(
     Some((reference.node_id(), slot))
 }
 
+fn condition<'a>(
+    sem: &'a Semantic<'a>,
+    mut test: &'a Expression<'a>,
+    mut positive: bool,
+) -> (&'a Expression<'a>, bool) {
+    for _ in 0..8 {
+        match test.without_parentheses() {
+            Expression::UnaryExpression(op) if op.operator.as_str() == "!" => {
+                positive = !positive;
+                test = &op.argument;
+            }
+            Expression::Identifier(id) => {
+                let Some(symbol) = id
+                    .reference_id
+                    .get()
+                    .and_then(|r| sem.scoping().get_reference(r).symbol_id())
+                else {
+                    break;
+                };
+                let AstKind::VariableDeclarator(d) = sem.symbol_declaration(symbol).kind() else {
+                    break;
+                };
+                let BindingPattern::BindingIdentifier(binding) = &d.id else {
+                    break;
+                };
+                if !sem.scoping().symbol_flags(symbol).is_const_variable()
+                    || binding.symbol_id.get() != Some(symbol)
+                    || stable(sem.scoping(), binding).is_none()
+                {
+                    break;
+                }
+                let Some(source) = d.init.as_ref() else { break };
+                test = source;
+            }
+            _ => break,
+        }
+    }
+    (test, positive)
+}
+
 fn guarded<T>(
     sem: &Semantic<'_>,
     id: &IdentifierReference<'_>,
@@ -527,6 +567,19 @@ pub(super) fn checked_input(
     };
     nonnull(sem, id)
         .or_else(|| primitive(sem, id).and_then(|(k, span)| (k != "null").then_some(span)))
+}
+
+pub(super) fn alias_exclusion(
+    sem: &Semantic<'_>,
+    id: &IdentifierReference<'_>,
+) -> Option<(&'static str, [u32; 2])> {
+    guarded(sem, id, |test, positive, slot| {
+        let (source, truth) = condition(sem, test, positive);
+        if source.span() == test.span() {
+            return None;
+        }
+        excluded(sem, source, truth, slot, 0)
+    })
 }
 
 pub(super) fn exclusion(
