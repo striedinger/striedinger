@@ -261,6 +261,31 @@ The compiler also uses the following evidence for state updates.
 - A component can receive a record of translated strings. Each traced message must be available through every supported loader alternative and each JSX input must agree. This says nothing about translation quality.
 - With standard globals, `const { build } = await import("./provider")` can supply a call target through a resolved module and reexports. The resolver must exclude a namespace export named `then` because it can alter [dynamic import fulfillment](https://tc39.es/ecma262/#sec-finishdynamicimport). A fulfilled result gives no guarantee that loading or calling will succeed.
 
+### Trace a write through a lazy import
+
+Suppose a module has a string slot and exports a writer.
+
+```js
+let displayed = "";
+export function publish(request) {
+  displayed = request.title;
+}
+```
+
+With standard globals and closed calls, the compiler can index both of these callers.
+
+```js
+const { publish: send } = await import("./worker");
+send({ title: "first" });
+import("./worker").then(({ publish }) => publish({ title: "next" }));
+```
+
+Inspect `caller_graph` in the project report. Both calls must contribute to the writer's input. Try changing the second title to a number or passing the namespace to an unknown function. The string conclusion must disappear. The [import analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/dynamic.rs) checks every use of the specifier, resolves named exports and rejects a possible exported `then`. It assumes standard promise behavior. A fulfilled import supplies a caller only if execution reaches the call.
+
+The argument may also come from a stateful hook. With the pinned React profile, closed JSX, standard collections and immutable data, Parity can follow a fresh record or null through a hook that initializes a state cell from its first argument, writes only that argument and returns the cell. After a null check, a stable local alias can carry a primitive field into a callback. The [hook analysis](../../parity-core/src/frontend/application_graph/boundaries/calls/kinds/persistent.rs) checks the other aliases, setter uses and read-only helper parameters. It requires a literal kind or an established primitive state invariant for the field. A competing setter, getter, mutation or escape can leave the write unresolved. A previous render can supply the value. The check establishes neither its freshness nor the order of callbacks.
+
+Normal return analysis also distinguishes a helper that always throws synchronously from an async function that returns a promise. Only the former can be excluded from the possible normal values of a direct call. A successful write check says nothing about whether a call throws, rejects or terminates.
+
 ### Check a recursive field
 
 With models v53 and v54, save this example as `app/main.ts`. It deliberately leaves one field unknown.

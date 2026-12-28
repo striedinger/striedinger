@@ -78,6 +78,7 @@ impl Bindings {
         let span = bytes(body.span);
         let first = c.arguments.first()?.as_expression()?;
         if let BindingPattern::BindingIdentifier(id) = &d.id {
+            self.defs.persistent.call(sem, id, first);
             let input = read(scope, first)?;
             if self.defs.relays.sources.get(&input) == Some(&span) {
                 let slot = stable(scope, id)?;
@@ -109,6 +110,7 @@ impl Bindings {
         {
             return None;
         }
+        let state = value;
         let value = stable(scope, value)?;
         self.defs.relays.sources.insert(value, span);
         self.defs.relays.selection(sem, first, setter, value)?;
@@ -144,6 +146,9 @@ impl Bindings {
                 return None;
             }
         }
+        self.defs
+            .persistent
+            .output(sem, owner, c, stable(scope, setter)?, state);
         self.defs.relays.outputs.insert(owner, bytes(c.span));
         Some(())
     }
