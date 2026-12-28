@@ -9,7 +9,7 @@ use oxc_ast::ast::FormalParameters;
 pub(super) struct Points {
     arguments: BTreeMap<Range, Vec<Term>>,
     edges: BTreeMap<u32, Vec<Edge>>,
-    params: BTreeMap<u32, Vec<Option<u32>>>,
+    pub(super) params: BTreeMap<u32, Vec<Option<u32>>>,
 }
 
 enum Edge {

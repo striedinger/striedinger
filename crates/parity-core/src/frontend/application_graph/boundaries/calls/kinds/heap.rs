@@ -91,6 +91,7 @@ fn aliases<'a>(
                     other if flat(other, own) => {}
                     _ => return None,
                 },
+                AstKind::ConditionalExpression(i) if i.test.span() == span => {}
                 AstKind::IfStatement(i) if i.test.span() == span => {}
                 AstKind::UnaryExpression(u) if u.operator.as_str() == "!" => {}
                 AstKind::StaticMemberExpression(m)
@@ -146,7 +147,7 @@ fn frozen<'a>(sem: &Semantic<'_>, e: &'a Expression<'a>) -> Option<&'a Expressio
 }
 
 impl Allocation {
-    fn match_result(expr: &Expression<'_>) -> Option<Self> {
+    fn match_result(expr: &Expression<'_>, audited: &BTreeSet<Range>) -> Option<Self> {
         let Expression::CallExpression(c) = expr.without_parentheses() else {
             return None;
         };
@@ -156,7 +157,8 @@ impl Allocation {
         if c.optional
             || m.optional
             || m.property.name != "exec"
-            || !matches!(m.object.without_parentheses(), Expression::RegExpLiteral(_))
+            || (!matches!(m.object.without_parentheses(), Expression::RegExpLiteral(_))
+                && !audited.contains(&bytes(c.span)))
         {
             return None;
         }
@@ -465,7 +467,7 @@ impl Definitions {
             if frozen.is_some() {
                 return None;
             }
-            Allocation::match_result(expr)
+            Allocation::match_result(expr, &self.patterns.exec)
         })?;
         let slots = if frozen.is_some() {
             vec![stable(sem.scoping(), id)?]

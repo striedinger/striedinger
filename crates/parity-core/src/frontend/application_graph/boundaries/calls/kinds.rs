@@ -22,6 +22,7 @@ mod consumers;
 mod containers;
 mod dictionary;
 mod dominance;
+mod dynamic;
 mod fixed;
 mod heap;
 mod host;
@@ -35,6 +36,7 @@ mod operations;
 mod optional;
 mod origins;
 mod parameters;
+mod persistent;
 mod points;
 mod props;
 mod provenance;
@@ -59,6 +61,9 @@ const UNKNOWN: Kind = "unknown";
 #[derive(Default)]
 pub(super) struct Definitions {
     stores: store::Stores,
+    persistent: persistent::Persistent,
+    dynamic: dynamic::Dynamic,
+    abrupt: std::collections::BTreeSet<u32>,
     points: points::Points,
     consumers: consumers::Consumers,
     flow: origins::Origins,
@@ -530,6 +535,17 @@ impl Bindings {
             )
         {
             return;
+        }
+        if exits.is_empty()
+            && !asynchronous
+            && body.is_some_and(|b| {
+                matches!(
+                    b.statements.last(),
+                    Some(oxc_ast::ast::Statement::ThrowStatement(_))
+                )
+            })
+        {
+            self.defs.abrupt.insert(slot);
         }
         if exits.is_empty() || exits.iter().any(|e| matches!(e, Term::Value(UNKNOWN))) {
             return;
@@ -1013,6 +1029,13 @@ impl Evaluation<'_> {
     ) -> Result<Kind, String> {
         let mut joined = None;
         for exit in exits {
+            if let Term::Call(target, _) = exit
+                && let Some((owner, id)) = self.callee(path, *target, depth)?
+                && self.sites.modules[owner].defs.abrupt.contains(&id)
+                && self.record(owner, self.sites.modules[owner].functions[&id].0, "return")?
+            {
+                continue;
+            }
             let next = self.eval(path, exit, frame, depth + 1)?;
             if next == UNKNOWN || joined.is_some_and(|ty| ty != next) {
                 return Ok(UNKNOWN);

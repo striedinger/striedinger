@@ -45,6 +45,9 @@ fn entry(path: &str) -> bool {
 
 impl Bindings {
     pub(super) fn application_uses(&mut self, sem: &Semantic<'_>) {
+        if self.profile.is_some_and(|p| p.standard_globals) {
+            self.dynamic_uses(sem);
+        }
         let scope = sem.scoping();
         for symbol in scope.symbol_ids() {
             let slot = scope.symbol_span(symbol).start;
@@ -114,7 +117,9 @@ impl Consumers {
 
 impl Sites {
     fn open_modules<'a>(&self, index: &'a Index) -> std::collections::BTreeSet<&'a str> {
-        let mut blocked = self.opaque_modules(index, |_, _, _| false);
+        let mut blocked = self.opaque_modules(index, |caller, spec, _| {
+            caller.defs.dynamic.closed.contains(spec)
+        });
         let mut roots = index
             .keys()
             .filter(|p| entry(p))
@@ -139,6 +144,7 @@ impl Sites {
         index: &Index,
         budget: &mut usize,
     ) -> Result<BTreeMap<String, Vec<CallerSet>>, String> {
+        let dynamic = self.dynamic_links(index, budget)?;
         let blocked = self.open_modules(index);
         let mut candidates = BTreeMap::new();
         for (path, m) in &self.modules {
@@ -169,6 +175,15 @@ impl Sites {
                 {
                     uses.observe(path, slot, m.defs.application.uses.get(&slot));
                 }
+            }
+        }
+        for (caller, slot, target, id) in &dynamic {
+            if let Some(uses) = candidates.get_mut(&(target.as_str(), *id)) {
+                uses.observe(
+                    caller,
+                    *slot,
+                    self.modules[caller].defs.application.uses.get(slot),
+                );
             }
         }
         let mut graph = BTreeMap::<String, Vec<CallerSet>>::new();

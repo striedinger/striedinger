@@ -14,6 +14,12 @@ impl Bindings {
         for node in sem.nodes().iter() {
             if let AstKind::BindingIdentifier(id) = node.kind()
                 && let Some(slot) = stable(sem.scoping(), id)
+                && !self.effects.exports.contains(&slot)
+            {
+                self.defs.persistent.aliases(sem, id, slot);
+            }
+            if let AstKind::BindingIdentifier(id) = node.kind()
+                && let Some(slot) = stable(sem.scoping(), id)
                 && matches!(
                     self.defs.constants.get(&slot),
                     Some((_, super::Term::FreshRecord(..)))
@@ -48,7 +54,8 @@ impl Bindings {
                 && (self.defs.flow.formals.contains_key(&slot)
                     || self.defs.constants.contains_key(&slot))
                 && !self.effects.exports.contains(&slot)
-                && let Some(loans) = Self::loans(sem, id)
+                && let Some(loans) =
+                    Self::loans(sem, id, self.defs.persistent.captured.contains(&slot))
             {
                 self.defs.flow.loans.insert(slot, loans);
             }
@@ -201,7 +208,11 @@ impl Evaluation<'_> {
 }
 
 impl Bindings {
-    fn loans(sem: &Semantic<'_>, id: &super::BindingIdentifier<'_>) -> Option<Vec<Borrow>> {
+    fn loans(
+        sem: &Semantic<'_>,
+        id: &super::BindingIdentifier<'_>,
+        allow_capture: bool,
+    ) -> Option<Vec<Borrow>> {
         let nodes = sem.nodes();
         let scope = sem.scoping();
         let mut uses = vec![];
@@ -235,6 +246,13 @@ impl Bindings {
                 {
                     continue;
                 }
+                AstKind::ObjectProperty(p)
+                    if allow_capture
+                        && p.value.span() == span
+                        && super::persistent::capture(sem, p) =>
+                {
+                    continue;
+                }
                 AstKind::IfStatement(f) if f.test.span() == span => continue,
                 AstKind::UnaryExpression(u) if u.operator.as_str() == "!" => continue,
                 _ => return None,
@@ -247,6 +265,7 @@ impl Bindings {
                     parent,
                     AstKind::StaticMemberExpression(_) | AstKind::ComputedMemberExpression(_)
                 )
+                && !matches!(parent,AstKind::SwitchStatement(f) if f.discriminant.span()==access)
                 && !matches!(parent,AstKind::ForOfStatement(f) if f.right.span()==access)
             {
                 return None;
@@ -257,7 +276,12 @@ impl Bindings {
 }
 
 impl Evaluation<'_> {
-    fn read_only_loan(&mut self, path: &str, slot: u32, depth: u8) -> Result<bool, String> {
+    pub(super) fn read_only_loan(
+        &mut self,
+        path: &str,
+        slot: u32,
+        depth: u8,
+    ) -> Result<bool, String> {
         if self.remaining == 0 || depth >= 24 {
             return Ok(false);
         }
@@ -282,7 +306,9 @@ impl Evaluation<'_> {
                 .defs
                 .functions
                 .get(&id)
-                .and_then(|s| s.params.get(b.index))
+                .map(|s| &s.params)
+                .or_else(|| m.defs.points.params.get(&id))
+                .and_then(|params| params.get(b.index))
                 .copied()
                 .flatten()
             else {

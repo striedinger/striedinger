@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v56");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v58");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -8852,4 +8852,190 @@ fn contexts_link_only_resolved_stable_dynamic_imports() {
     let report = closed_calls(dir.path(), 2);
     assert_eq!(checks(&report, "binding_state").len(), 4);
     expect_record_checks(&report, "binding_state", &[0]);
+}
+
+#[test]
+fn lazy_callers_audit_every_namespace_and_fulfillment() {
+    let dir = tree(&[
+        (
+            "app/lib.ts",
+            "let result=1;export function write(x){result=x}",
+        ),
+        ("app/api.ts", "export {write as save} from './lib';"),
+        (
+            "app/main.ts",
+            r"
+        export function open(x){let n=1;n=x}
+        export async function run(){
+            const {save:put}=await import('./api');
+            put(1);
+            return import('./api').then(function receive({save}){
+                const send=save;
+                send(2);
+            });
+        }
+        ",
+        ),
+    ]);
+    let report = closed_calls(dir.path(), 2);
+    let graph = &report["project"]["caller_graph"]["lib.js"][0];
+    assert_eq!(graph["reason"], "direct_calls");
+    assert_eq!(graph["calls"].as_array().unwrap().len(), 2);
+    expect_record_checks(&report, "binding_state", &[0]);
+    for extra in [
+        "import('./api').then(({save})=>save('wrong'))",
+        "import('./api').then(function receive({save}){receive({save:other});save(1)})",
+        "import('./api').then(function receive({save}){leak(arguments);save(1)})",
+        "import('./api').then(({save,...rest})=>save(1))",
+        "import('./api').then(({save})=>leak(save))",
+        "import('./api').then(ns=>leak(ns))",
+        "import('./api').then(({save})=>save(...args))",
+        "async function test(){const ns=await import('./api');ns.save('wrong')}",
+    ] {
+        fs::write(dir.path().join("app/extra.ts"), extra).unwrap();
+        expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
+    }
+    fs::write(dir.path().join("app/extra.ts"), "").unwrap();
+    fs::write(
+        dir.path().join("app/api.ts"),
+        "export {write as save} from './lib';export function then(resolve){resolve({save:other})}",
+    )
+    .unwrap();
+    expect_record_checks(&closed_calls(dir.path(), 2), "binding_state", &[]);
+}
+
+#[test]
+fn lazy_callers_preserve_only_audited_hook_fields_across_callbacks() {
+    let hook = r"
+        import {useState} from 'react';
+        export function useDelayed(value){
+            const [current,send]=useState(value);
+            schedule(()=>send(value));
+            return current;
+        }
+    ";
+    let main = r"
+        import {useDelayed} from './hook';
+        import {useState,useEffect} from 'react';
+        export function View({ready}){
+            const [title,edit]=useState('a');
+            const [last,remember]=useState(null);
+            const request=useDelayed(ready ? {title} : null);
+            useEffect(function load(){
+                if(request===null)return;
+                const active=request;
+                import('./worker').then(({publish})=>publish(active));
+                remember({ticket:active});
+            },[request]);
+            return last?.ticket===request;
+        }
+        export function unknown(x){let n=0;n=x;return n}
+    ";
+    let worker = r"
+        export function publish(options){forward(options)}
+        function forward(input){
+            let displayed='';
+            displayed=input.title;
+            return displayed;
+        }
+    ";
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/main.ts", main),
+        ("app/hook.ts", hook),
+        ("app/worker.ts", worker),
+    ]);
+    let verified = |a: &str, b: &str, c: &str| {
+        for (path, text) in [("main", a), ("hook", b), ("worker", c)] {
+            fs::write(dir.path().join(format!("app/{path}.ts")), text).unwrap();
+        }
+        let r = closed_calls(dir.path(), 2);
+        let state = &r["project"]["modules"]["worker.js"]["checks"][0];
+        assert_eq!(state["kind"], "binding_state");
+        state["status"] == "MODEL_CHECKED"
+    };
+    assert!(verified(main, hook, worker));
+    for src in [
+        main.replace("remember({ticket:active});", "active.title=42;"),
+        main.replace("remember({ticket:active});", "unknown(active);"),
+        main.replace(
+            "remember({ticket:active});",
+            "remember({ticket:active});remember(x=>{x.ticket.title=7;return x});",
+        ),
+        main.replace("{title}", "{title:ready}"),
+        main.replace("return last", "edit(ready);return last"),
+        main.replace("{title}", "{title,toJSON(){this.title=4}}"),
+        main.replace(
+            "{ticket:active}",
+            "{ticket:active,get data(){this.ticket.title=2}}",
+        ),
+        main.replace("if(request===null)return;", ""),
+        main.replace(
+            "const active=request;",
+            "const bad=request;bad.title=42;const active=request;",
+        ),
+    ] {
+        assert!(!verified(&src, hook, worker), "{src}");
+    }
+    for src in [
+        hook.replace("send(value)", "send({title:1})"),
+        hook.replace("schedule", "value.title=3;schedule"),
+        hook.replace("return current", "mutate(current);return current"),
+    ] {
+        assert!(!verified(main, &src, worker), "{src}");
+    }
+    assert!(!verified(
+        main,
+        hook,
+        &worker.replace("forward(options)", "options.title=1;forward(options)")
+    ));
+}
+
+#[test]
+fn lazy_callers_distinguish_throw_only_exits_from_rejections_and_returns() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        function fail(){throw Error()}
+        function sometimes(flag){if(flag)return bad();throw Error()}
+        async function reject(){throw Error()}
+        function caught(){try{throw 1}catch(e){return bad()}throw Error()}
+        function a(flag){if(flag)return 'x';return fail()}
+        function b(flag){if(flag)return 'x';return sometimes(flag)}
+        function c(flag){if(flag)return 'x';return reject()}
+        function d(flag){if(flag)return 'x';return caught()}
+        export function run(flag){
+            let first='',second='',third='',fourth='';
+            first=a(flag);second=b(flag);third=c(flag);fourth=d(flag);
+            return [first,second,third,fourth]
+        }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn lazy_callers_revoke_mutated_regexp_and_match_provenance() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function run(input,other){
+            let a=0,b=0,c=0,d=0;
+            const r=new RegExp(input,'i');
+            const first=r.exec(input);
+            a=first?first.index:0;
+            const t=new RegExp(input);t.exec=other;
+            const second=t.exec(input);b=second?second.index:0;
+            const s=/a/;
+            const third=s.exec(input);other(third);c=third?third.index:0;
+            const last=s.exec(input);if(last)last.index=other;d=last?last.index:0;
+            return [a,b,c,d];
+        }
+    ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
 }
