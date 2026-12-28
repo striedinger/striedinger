@@ -100,9 +100,10 @@ fn aliases<'a>(
                         && own(m.property.name.as_str())
                         && read_only(nodes.parent_kind(m.node_id.get()), m.span) => {}
                 AstKind::ComputedMemberExpression(m)
-                    if m.object.span() == span
-                        && own(&key(&m.expression)?)
-                        && read_only(nodes.parent_kind(m.node_id.get()), m.span) => {}
+                    if m.object.span() == span && own(&key(&m.expression)?) && {
+                        let id = access(sem, m.node_id.get());
+                        read_only(nodes.parent_kind(id), nodes.kind(id).span())
+                    } => {}
                 AstKind::VariableDeclarator(v)
                     if v.init.as_ref()?.span() == span
                         && matches!(nodes.parent_kind(v.node_id.get()),AstKind::VariableDeclaration(d) if d.kind==VariableDeclarationKind::Const) =>
@@ -472,7 +473,18 @@ impl Definitions {
         let slots = if frozen.is_some() {
             vec![stable(sem.scoping(), id)?]
         } else {
-            aliases(sem, id, exports, &mut |k| shape.data.contains_key(k), flow)?
+            let matched =
+                globals && matches!(expr.without_parentheses(), Expression::CallExpression(_));
+            aliases(
+                sem,
+                id,
+                exports,
+                &mut |k| {
+                    shape.data.contains_key(k)
+                        || matched && k.parse::<u8>().is_ok_and(|n| n.to_string() == k)
+                },
+                flow,
+            )?
         };
         for slot in slots {
             self.aliases.insert(slot, id.span.start);

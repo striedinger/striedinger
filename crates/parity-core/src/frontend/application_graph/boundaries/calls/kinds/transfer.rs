@@ -208,6 +208,15 @@ impl<'g> Evaluation<'g> {
             return Ok("string");
         }
         self.trace.truncate(start);
+        if let Some(k) = self.table_field(path, slot, key, depth)? {
+            return Ok(k);
+        }
+        self.trace.truncate(start);
+        let k = self.cell_field(path, slot, key, depth)?;
+        if k != UNKNOWN {
+            return Ok(k);
+        }
+        self.trace.truncate(start);
         let k = self.persistent_field(path, slot, key, depth)?;
         if k != UNKNOWN {
             return Ok(k);

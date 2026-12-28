@@ -21,6 +21,11 @@ impl Evaluation<'_> {
             return Ok(Values::Top);
         }
         self.remaining -= 1;
+        if let Term::Reference(id) = receiver
+            && let Some(kind) = self.table_field(path, *id, key, depth)?
+        {
+            return Ok(Values::one(kind));
+        }
         match receiver {
             Term::Method(m)
                 if m.name == "exec"
@@ -86,27 +91,37 @@ impl Evaluation<'_> {
             }
             _ => {
                 let source = self.values(path, receiver, frame, depth + 1)?;
-                let Values::Set(kinds, n) = source else {
-                    return Ok(Values::Top);
-                };
-                let mut v = Values::BOTTOM;
-                for &kind in &kinds[..n] {
-                    let k = match (kind, key) {
-                        ("undefined" | "null", _) => "undefined",
-                        ("array" | "string", "length") => "number",
-                        ("typed_array", "length" | "byteLength" | "byteOffset")
-                        | ("map" | "set", "size")
-                        | ("array_buffer", "byteLength")
-                            if self.record(path, span, "collection")? =>
-                        {
-                            "number"
-                        }
-                        _ => return Ok(Values::Top),
-                    };
-                    v = v.join(Values::one(k));
-                }
-                Ok(v)
+                self.optional_kind(path, span, key, source)
             }
         }
+    }
+
+    fn optional_kind(
+        &mut self,
+        path: &str,
+        span: Range,
+        key: &str,
+        source: Values,
+    ) -> Result<Values, String> {
+        let Values::Set(kinds, n) = source else {
+            return Ok(Values::Top);
+        };
+        let mut v = Values::BOTTOM;
+        for &kind in &kinds[..n] {
+            let k = match (kind, key) {
+                ("undefined" | "null", _) => "undefined",
+                ("array" | "string", "length") => "number",
+                ("typed_array", "length" | "byteLength" | "byteOffset")
+                | ("map" | "set", "size")
+                | ("array_buffer", "byteLength")
+                    if self.record(path, span, "collection")? =>
+                {
+                    "number"
+                }
+                _ => return Ok(Values::Top),
+            };
+            v = v.join(Values::one(k));
+        }
+        Ok(v)
     }
 }

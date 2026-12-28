@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v58");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v60");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -9034,6 +9034,146 @@ fn lazy_callers_revoke_mutated_regexp_and_match_provenance() {
             return [a,b,c,d];
         }
     ",
+    )]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn value_origins_audit_record_replacements_and_missing_receivers() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.tsx",
+            r"
+        import {useState} from 'react';
+        function copy(input){let displayed='';displayed=input;return displayed}
+        export function Panel({dynamic}){
+            const [active,setActive]=useState({text:'initial'});
+            const [draft,setDraft]=useState();
+            const [changed,setChanged]=useState({text:''});
+            const [escaped,setEscaped]=useState({text:''});
+            const [indirect,send]=useState({text:''});
+            const [partial,setPartial]=useState({text:''});
+            const [mixed,replace]=useState({text:''});
+            const [functional,update]=useState({text:''});
+            const [accessor,setAccessor]=useState({text:''});
+            setActive({text:'next'}); setDraft({text:'new'}); setDraft(undefined);
+            setChanged({text:'new'}); changed.text=42;
+            setEscaped({text:'new'}); leak(escaped);
+            send({text:'new'}); pass(send);
+            setPartial({other:'other'});
+            replace({text:42});
+            update(prev=>({text:dynamic}));
+            setAccessor({get text(){return dynamic}});
+            let exact='',optional='',a='',b='',c='',d='',e='',f='',g='',h='';
+            exact=draft.text; optional=draft?.text;
+            a=changed.text;b=escaped.text;c=indirect.text;d=partial.text;
+            e=mixed.text;f=functional.text;g=accessor.text;h=active.text;
+            return copy(active.text);
+        }
+        ",
+        ),
+    ]);
+    let r = closed_calls(dir.path(), 2);
+    assert_eq!(checks(&r, "binding_state").len(), 11);
+    expect_record_checks(&r, "binding_state", &[0, 1, 10]);
+}
+
+#[test]
+fn value_origins_require_complete_table_and_callback_evidence() {
+    let table = r"export const rows=[{title:String.raw`one`},{title:'two'}];";
+    let picker = r"
+        import {rows} from './table';
+        export function Picker({onSelect}){
+            return rows.map(function render(row){
+                return <button onClick={()=>onSelect(row)}>{row.title}</button>
+            })
+        }";
+    let main = r"
+        import {rows} from './table';
+        import {Picker} from './picker';
+        import {useState} from 'react';
+        const first=rows[0];
+        export function View(){
+            const [value,send]=useState(first?.title??'');
+            function select(item){send(item.title)}
+            return <Picker onSelect={select}/>
+        }
+        export function unknown(x){let n=0;n=x;return n}
+    ";
+    let dir = tree(&[("app/package.json", PINS)]);
+    let verify = |source: &str, child: &str, caller: &str| {
+        for (name, src) in [
+            ("table.ts", source),
+            ("picker.tsx", child),
+            ("main.tsx", caller),
+        ] {
+            fs::write(dir.path().join("app").join(name), src).unwrap();
+        }
+        let mut flags = DATA_FLAGS.to_vec();
+        flags.insert(1, "--react-events");
+        flags.push("--closed-calls");
+        let code = if child.contains("onSelect({title:42})") {
+            1
+        } else {
+            2
+        };
+        let r = run(dir.path(), &flags, code);
+        let sites = checks(&r, "hook_state");
+        assert_eq!(sites.len(), 1);
+        sites[0]["status"] == "MODEL_CHECKED"
+    };
+    assert!(verify(table, picker, main));
+    for source in [
+        table.replace("title:'two'", "title:2"),
+        table.replace("title:'two'", "get title(){return 2}"),
+        table.replace("title:'two'", "other:'two'"),
+        table.replace("},{", "},, {"),
+        format!("const String={{raw:()=>3}};{table}"),
+        format!("{table}unknown(rows)"),
+    ] {
+        assert!(!verify(&source, picker, main), "{source}");
+    }
+    for child in [
+        picker.replace("return <button", "row.title=42;return <button"),
+        picker
+            .replace("render(row)", "render(row,index,all)")
+            .replace("return <button", "all[0].title=42;return <button"),
+        picker.replace("return <button", "leak(arguments);return <button"),
+        picker.replace("onSelect(row)", "onSelect({title:42})"),
+    ] {
+        assert!(!verify(table, &child, main), "{child}");
+    }
+    for caller in [
+        main.replace("send(item.title)", "item.title=3;send(item.title)"),
+        main.replace("send(item.title)", "mutate(item);send(item.title)"),
+        main.replace("rows[0];", "rows[0];first.title=42;"),
+        main.replace("rows[0];", "rows[0];rows[1].title=42;"),
+        main.replace("rows[0];", "rows[0];rows.map(x=>{x.title=3});"),
+    ] {
+        assert!(!verify(table, picker, &caller), "{caller}");
+    }
+}
+
+#[test]
+fn value_origins_separate_full_matches_from_nullable_captures() {
+    let dir = tree(&[(
+        "app/main.ts",
+        r"
+        export function run(text){
+            let offset=0,unknown=0,leaked=0,changed=0;
+            const hit=/(a)?/.exec(text);
+            if(hit?.[1]) use(hit[1]);
+            offset=hit[0].length+hit.index;
+            unknown=hit[1];
+            const escaped=/(a)/.exec(text);
+            mutate(escaped);leaked=escaped[0].length;
+            const modified=/(a)/.exec(text);
+            modified[0]=other;changed=modified[0].length;
+            return [offset,unknown,leaked,changed]
+        }",
     )]);
     let r = closed_calls(dir.path(), 2);
     assert_eq!(checks(&r, "binding_state").len(), 4);

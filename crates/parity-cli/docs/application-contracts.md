@@ -261,6 +261,43 @@ The compiler also uses the following evidence for state updates.
 - A component can receive a record of translated strings. Each traced message must be available through every supported loader alternative and each JSX input must agree. This says nothing about translation quality.
 - With standard globals, `const { build } = await import("./provider")` can supply a call target through a resolved module and reexports. The resolver must exclude a namespace export named `then` because it can alter [dynamic import fulfillment](https://tc39.es/ecma262/#sec-finishdynamicimport). A fulfilled result gives no guarantee that loading or calling will succeed.
 
+### Trace the origin of a field
+
+A string initializer is only half the evidence for a string state slot. Consider a picker that passes an entire row to its parent.
+
+```tsx
+// choices.ts
+export const rows = [{ title: "One" }, { title: "Two" }];
+
+// picker.tsx
+import { rows } from "./choices";
+export function Picker({ onPick }) {
+  return rows.map(function render(row) {
+    return <button onClick={() => onPick(row)}>{row.title}</button>;
+  });
+}
+
+// view.tsx
+import { useState } from "react";
+
+import { rows } from "./choices";
+import { Picker } from "./picker";
+const first = rows[0];
+export function View() {
+  const [title, setTitle] = useState(first?.title ?? "");
+  function select(item) {
+    setTitle(item.title);
+  }
+  return <Picker onPick={select} />;
+}
+```
+
+Under the pinned React profile with `--react-events --standard-globals --standard-collections --closed-jsx --closed-collections --immutable-data --closed-calls`, inspect the `hook_state` check for `title`. The initializer uses an in-range literal index. For the setter, follow `state.sources` through the JSX prop, the callback argument and the table declaration. The analysis requires one resolved JSX delivery for this callback, a dense literal table and a common primitive field across all rows. It checks the other readers of the table too. Passing a row to an unknown function, changing a field or exposing the array through a third callback parameter can invalidate that evidence. Standard globals cover the result of an unshadowed `String.raw` tag on normal completion.
+
+Local record state has a similar check. For `const [draft, setDraft] = useState()` with only `setDraft({ text: "new" })` and `setDraft(undefined)`, a successful direct read of `draft.text` produces a string. The read can throw before a write occurs. An optional read `draft?.text` can also produce `undefined`. Parity keeps those cases separate. A missing field, functional update, escaped setter or incompatible replacement blocks this inference.
+
+For a supported regular expression result, reading `match?.[1]` does not invalidate the full match. After a successful match, `match[0].length` is numeric even when capture 1 did not participate. The capture itself has no such guarantee. These checks establish kinds of completed writes. They leave reachability, exception freedom and the correctness of the chosen values open.
+
 ### Trace a write through a lazy import
 
 Suppose a module has a string slot and exports a writer.

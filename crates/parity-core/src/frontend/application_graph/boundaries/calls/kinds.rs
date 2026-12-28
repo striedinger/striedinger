@@ -45,6 +45,7 @@ mod rows;
 mod selections;
 mod store;
 mod streams;
+mod tables;
 mod transfer;
 mod values;
 mod variants;
@@ -60,6 +61,7 @@ const UNKNOWN: Kind = "unknown";
 
 #[derive(Default)]
 pub(super) struct Definitions {
+    tables: tables::Tables,
     stores: store::Stores,
     persistent: persistent::Persistent,
     dynamic: dynamic::Dynamic,
@@ -234,6 +236,16 @@ impl Bindings {
                 _ => (),
             }
         }
+        self.collection_origins(sem, p, &flow);
+        flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
+    }
+
+    fn collection_origins(
+        &mut self,
+        sem: &Semantic<'_>,
+        p: super::super::framework::Profile,
+        flow: &heap::Flow,
+    ) {
         if p.policy.immutable_data && p.standard_collections {
             self.rows(sem);
             if p.standard_globals {
@@ -241,12 +253,14 @@ impl Bindings {
                     self.factory_parameters();
                 }
                 self.closed_receivers(sem);
-                self.stores(sem, &flow);
+                self.stores(sem, flow);
                 self.borrows(sem);
+                if p.policy.closed_collections && p.policy.closed_calls {
+                    self.table_uses(sem);
+                }
                 self.containers(sem, p.react);
             }
         }
-        flow.finish(&mut self.defs, sem, &exports, p.standard_globals);
     }
 
     fn collection_call(
