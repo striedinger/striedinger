@@ -529,6 +529,14 @@ impl Term {
     }
 
     fn direct(sem: &Semantic<'_>, e: &Expression<'_>, depth: u8, left: &mut usize) -> Option<Self> {
+        if let Expression::TaggedTemplateExpression(t) = e.without_parentheses()
+            && let Expression::StaticMemberExpression(m) = t.tag.without_parentheses()
+            && !m.optional
+            && m.property.name == "raw"
+            && super::operations::unbound(sem, &m.object) == Some("String")
+        {
+            return Some(Self::Global(bytes(t.span), "string"));
+        }
         if let Expression::StringLiteral(literal) = e.without_parentheses()
             && let Some(text) = literal.value.as_str()
             && text.len() <= 128

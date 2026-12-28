@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Relays {
+    records: BTreeMap<u32, Vec<Term>>,
     pub(super) selections: BTreeMap<u32, (String, Vec<(Range, Term)>)>,
     sources: BTreeMap<u32, Range>,
     deferred: std::collections::BTreeSet<u32>,
@@ -76,8 +77,9 @@ impl Bindings {
             return None;
         }
         let span = bytes(body.span);
-        let first = c.arguments.first()?.as_expression()?;
+        let first = c.arguments.first().and_then(|v| v.as_expression());
         if let BindingPattern::BindingIdentifier(id) = &d.id {
+            let first = first?;
             self.defs.persistent.call(sem, id, first);
             let input = read(scope, first)?;
             if self.defs.relays.sources.get(&input) == Some(&span) {
@@ -105,13 +107,17 @@ impl Bindings {
             return None;
         };
         if pair.rest.is_some()
-            || c.arguments.len() != 1
+            || c.arguments.len() > 1
             || imported(sem, &c.callee) != Some(("react", "useState"))
         {
             return None;
         }
         let state = value;
         let value = stable(scope, value)?;
+        self.defs
+            .relays
+            .record_cell(sem, first, state, setter, value);
+        let first = first?;
         self.defs.relays.sources.insert(value, span);
         self.defs.relays.selection(sem, first, setter, value)?;
         let AstKind::Function(f) = nodes.parent_kind(body.node_id.get()) else {
@@ -185,5 +191,139 @@ impl Evaluation<'_> {
             return Ok(kind);
         }
         Ok(UNKNOWN)
+    }
+}
+
+impl Relays {
+    fn record_cell(
+        &mut self,
+        sem: &Semantic<'_>,
+        first: Option<&Expression<'_>>,
+        state: &oxc_ast::ast::BindingIdentifier<'_>,
+        setter: &oxc_ast::ast::BindingIdentifier<'_>,
+        value: u32,
+    ) -> Option<()> {
+        if first.is_some_and(|v| {
+            !matches!(
+                v.without_parentheses(),
+                Expression::ObjectExpression(_) | Expression::NullLiteral(_)
+            )
+        }) {
+            return None;
+        }
+        let scope = sem.scoping();
+        let nodes = sem.nodes();
+        stable(scope, setter)?;
+        for (i, r) in scope
+            .get_resolved_references(state.symbol_id.get()?)
+            .enumerate()
+        {
+            let AstKind::StaticMemberExpression(m) = nodes.parent_kind(r.node_id()) else {
+                return None;
+            };
+            if i >= 64 || m.object.span() != nodes.kind(r.node_id()).span() {
+                return None;
+            }
+            let member = super::heap::access(sem, m.node_id.get());
+            let outer = nodes.parent_kind(member);
+            let at = nodes.kind(member).span();
+            if !super::heap::read_only(outer, at)
+                && !matches!(outer,AstKind::StaticMemberExpression(next) if next.object.span()==at)
+            {
+                return None;
+            }
+        }
+        let lower = |expr: &Expression<'_>| {
+            let Expression::ObjectExpression(o) = expr.without_parentheses() else {
+                return None;
+            };
+            if o.properties.len() > 24
+                || crate::frontend::emitted_jsx::fields(o)?.len() != o.properties.len()
+            {
+                return None;
+            }
+            Some(Term::lower(sem, expr))
+        };
+        let mut records = Vec::new();
+        if let Some(seed) = first
+            && !matches!(seed.without_parentheses(), Expression::NullLiteral(_))
+        {
+            records.push(lower(seed)?);
+        }
+        for (i, r) in scope
+            .get_resolved_references(setter.symbol_id.get()?)
+            .enumerate()
+        {
+            let AstKind::CallExpression(c) = nodes.parent_kind(r.node_id()) else {
+                return None;
+            };
+            if i >= 16 || c.optional || c.callee.span() != nodes.kind(r.node_id()).span() {
+                return None;
+            }
+            let [arg] = c.arguments.as_slice() else {
+                return None;
+            };
+            let rhs = arg.as_expression()?.without_parentheses();
+            if matches!(rhs, Expression::NullLiteral(_))
+                || super::operations::unbound(sem, rhs) == Some("undefined")
+            {
+                continue;
+            }
+            records.push(lower(rhs)?);
+        }
+        self.records.insert(value, records);
+        Some(())
+    }
+}
+
+impl Evaluation<'_> {
+    pub(super) fn cell_field(
+        &mut self,
+        path: &str,
+        slot: u32,
+        key: &str,
+        depth: u8,
+    ) -> Result<Kind, String> {
+        let d = &self.sites.modules[path].defs;
+        let Some(records) = d.relays.records.get(&slot) else {
+            return Ok(UNKNOWN);
+        };
+        let Some(state) = d
+            .established
+            .get(&slot)
+            .filter(|(_, k)| *k == "record")
+            .map(|x| x.0)
+            .or_else(|| {
+                d.nullable
+                    .get(&slot)
+                    .filter(|(_, domain)| domain.payload == Some("record"))
+                    .map(|x| x.0)
+            })
+        else {
+            return Ok(UNKNOWN);
+        };
+        if depth >= 20 || !super::props::ordinary(key) || !self.record(path, state, "state")? {
+            return Ok(UNKNOWN);
+        }
+        let mut result = None;
+        for record in records {
+            let Term::FreshRecord(at, fields) = record else {
+                return Ok(UNKNOWN);
+            };
+            let Some((span, term)) = fields.get(key) else {
+                return Ok(UNKNOWN);
+            };
+            if !self.record(path, *at, "immutable_data")? || !self.record(path, *span, "field")? {
+                return Ok(UNKNOWN);
+            }
+            let kind = self.eval(path, term, &super::Frame::default(), depth + 1)?;
+            if !matches!(kind, "string" | "number" | "boolean" | "bigint")
+                || result.is_some_and(|p| p != kind)
+            {
+                return Ok(UNKNOWN);
+            }
+            result = Some(kind);
+        }
+        Ok(result.unwrap_or(UNKNOWN))
     }
 }

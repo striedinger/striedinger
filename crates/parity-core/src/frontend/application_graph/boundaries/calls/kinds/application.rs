@@ -144,6 +144,7 @@ impl Sites {
         index: &Index,
         budget: &mut usize,
     ) -> Result<BTreeMap<String, Vec<CallerSet>>, String> {
+        self.link_tables(index, budget)?;
         let dynamic = self.dynamic_links(index, budget)?;
         let blocked = self.open_modules(index);
         let mut candidates = BTreeMap::new();

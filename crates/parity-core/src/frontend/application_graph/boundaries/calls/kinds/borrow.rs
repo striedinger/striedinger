@@ -297,7 +297,33 @@ impl Evaluation<'_> {
             return Ok(false);
         };
         for b in loans {
-            let Some((owner, id)) = self.callee(path, b.callee, depth)? else {
+            let target = if let Some((component, key)) = module.defs.props.get(&b.callee) {
+                if module.defs.prop_defaults.contains_key(&b.callee) {
+                    return Ok(false);
+                }
+                let Some(([(caller, site)], rule)) = module.prop_inputs(*component) else {
+                    return Ok(false);
+                };
+                let Some((span, super::Term::Reference(slot))) = self.sites.modules[caller]
+                    .defs
+                    .configs
+                    .get(site)
+                    .and_then(|c| c.get(key))
+                else {
+                    return Ok(false);
+                };
+                if self.index[caller]
+                    .barriers
+                    .contains("noncanonical_jsx_runtime")
+                    || !self.record(caller, *span, rule)?
+                {
+                    return Ok(false);
+                }
+                self.callee(caller, *slot, depth)?
+            } else {
+                self.callee(path, b.callee, depth)?
+            };
+            let Some((owner, id)) = target else {
                 return Ok(false);
             };
             let m = &self.sites.modules[owner];
