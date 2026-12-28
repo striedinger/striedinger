@@ -8,10 +8,38 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Relays {
+    pub(super) selections: BTreeMap<u32, (String, Vec<Range>)>,
     sources: BTreeMap<u32, Range>,
     deferred: std::collections::BTreeSet<u32>,
     pub(super) uses: BTreeMap<u32, (Range, u32, u32)>,
     outputs: BTreeMap<u32, Range>,
+}
+
+impl Relays {
+    fn selection(
+        &mut self,
+        sem: &Semantic<'_>,
+        first: &Expression<'_>,
+        setter: &oxc_ast::ast::BindingIdentifier<'_>,
+        value: u32,
+    ) -> Option<()> {
+        let scope = sem.scoping();
+        let nodes = sem.nodes();
+        if let Expression::StringLiteral(seed) = first.without_parentheses()
+            && let Some(name) = seed.value.as_str().filter(|n| n.len() <= 128)
+            && stable(scope, setter).is_some()
+        {
+            let deliveries = scope
+                .get_resolved_references(setter.symbol_id.get()?)
+                .take(17)
+                .map(|r| bytes(nodes.kind(r.node_id()).span()))
+                .collect::<Vec<_>>();
+            if (1..=16).contains(&deliveries.len()) {
+                self.selections.insert(value, (name.to_owned(), deliveries));
+            }
+        }
+        Some(())
+    }
 }
 
 impl Bindings {
@@ -70,6 +98,7 @@ impl Bindings {
         }
         let value = stable(scope, value)?;
         self.defs.relays.sources.insert(value, span);
+        self.defs.relays.selection(sem, first, setter, value)?;
         let AstKind::Function(f) = nodes.parent_kind(body.node_id.get()) else {
             return None;
         };

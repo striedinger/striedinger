@@ -227,7 +227,8 @@ impl Evaluation<'_> {
         if !self.record(path, module.functions[&owner].0, "application_argument")? {
             return Ok(Some(UNKNOWN));
         }
-        if chain.is_empty() && !module.defs.defaults.contains_key(&parameter) && sources.len() > 1 {
+        if chain.is_empty() && !module.defs.defaults.contains_key(&parameter) && !sources.is_empty()
+        {
             let k = self.invariant(path, parameter, false)?;
             if k != UNKNOWN {
                 return Ok(Some(k));

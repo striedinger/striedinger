@@ -177,7 +177,9 @@ pub(super) fn web_result(sem: &Semantic<'_>, value: &Expression<'_>) -> Option<K
 pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term> {
     let key = match c.callee.without_parentheses() {
         Expression::StaticMemberExpression(m) if !m.optional => {
-            if let Some(term) = super::web::nullable(sem, c, m) {
+            if let Some(term) =
+                super::web::audio(sem, c, m).or_else(|| super::web::nullable(sem, c, m))
+            {
                 return Some(term);
             }
             if let Expression::NewExpression(n) = m.object.without_parentheses() {
@@ -209,6 +211,9 @@ pub(super) fn browser(sem: &Semantic<'_>, c: &CallExpression<'_>) -> Option<Term
                         ) =>
                 {
                     return Some(Term::Browser(bytes(c.span), "dom_element"));
+                }
+                ("Translator" | "LanguageDetector", "create" | "availability") => {
+                    return Some(Term::Browser(bytes(c.span), "promise"));
                 }
                 ("performance", "now") => return Some(Term::Browser(bytes(c.span), "number")),
                 ("URL", "createObjectURL") | ("crypto", "randomUUID") => {
@@ -249,7 +254,7 @@ pub(super) fn constant(sem: &Semantic<'_>, m: &StaticMemberExpression<'_>) -> Op
     .then(|| Term::Global(bytes(m.span), "number"))
 }
 
-fn primitive(receiver: Kind, member: &str) -> Option<Kind> {
+pub(super) fn primitive(receiver: Kind, member: &str) -> Option<Kind> {
     match (receiver, member) {
         ("number" | "boolean" | "string" | "bigint", "toString" | "toLocaleString")
         | ("number", "toFixed" | "toExponential" | "toPrecision")

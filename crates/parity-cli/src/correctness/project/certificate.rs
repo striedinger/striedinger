@@ -57,6 +57,10 @@ fn tag(value: &Json) -> Result<usize, String> {
         "media_track",
         "fetch_response",
         "file",
+        "oscillator_node",
+        "stereo_panner_node",
+        "gain_node",
+        "audio_buffer_source",
     ]
     .iter()
     .position(|t| value == *t)

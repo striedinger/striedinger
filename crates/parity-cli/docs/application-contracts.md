@@ -222,6 +222,37 @@ python3 crates/parity-cli/applications/state_corpus.py before/web-state.json aft
 
 The comparison follows each original check with one unresolved write, even if the number of pending writes changes. It rejects different snapshots, compiler settings, policies, assumptions or state and write identities. Supply two package-linked reports to compare a linked deployment configuration. Comparing a linked report with an unlinked one would conflate dependency changes with compiler changes.
 
+### Check a recursive field
+
+With models v53 and v54, save this example as `app/main.ts`. It deliberately leaves one field unknown.
+
+```ts
+function label(n, other) {
+  if (!n) return { text: "ready", other };
+  return { text: label(n - 1, other).text.trim() };
+}
+
+export function show(n, other) {
+  let message = "";
+  const result = label(n, other);
+  message = result.text;
+  return message;
+}
+```
+
+```sh
+parity verify --root app --application --standard-globals --standard-collections \
+  --closed-jsx --closed-collections --immutable-data --closed-calls > report.json
+jq '.project.modules["main.js"].checks[] | select(.kind == "binding_state") |
+    {status, reason, sources: .state.sources}' report.json
+```
+
+The base return supplies a string for `text`. A normal return from the recursive step reads that field and calls the standard string method `trim`. Parity revisits dependent reads until no set of possible kinds grows. The field stays a string even though `other` has no known kind. This checks the write to `message`. It leaves termination, exceptions, the contents of the string and unrelated obligations open.
+
+Replace the base value with `other ? 42 : "ready"`, remove the base return, or pass `result` to an unknown consumer before the read. Each change removes the evidence needed by this rule. The analysis distinguishes bindings and return sites by module, symbol and requested field. It supports one field at a time. A fresh record with a method can also supply a field through shallow destructuring if every exit provides all requested fields and every receiver call resolves to a stable function independent of its receiver.
+
+A recursive JSX prop uses the same worklist under `--closed-jsx`. Every delivery must have a known source, including recursive deliveries. With `--react-events` and the collection policies above, a menu can map a closed literal string array to option records and forward an option field to a callback. Parity checks each possible key against the lookup table, including the initial key when reading state. Imported arrays need a closed chain of uses. An escaped array, an unaccounted setter use or a missing own key prevents this inference. See the regression cases named `summaries_` in [the boundary tests](../tests/boundaries.rs).
+
 ### Trace a write back to its producer
 
 Models v51 and v52 can follow a state write through a returned method. Run this two-file example in a directory named `src`.
@@ -264,6 +295,12 @@ The analysis requires all of the following evidence.
 - All relevant invocations supply an argument of the same established kind. For a callback parameter invoked without arguments, Parity can also follow the normal returns of inline synchronous zero-parameter functions supplied at every closed call.
 
 For a private cache, Parity can use induction over the stored values. An initially empty Map can return `undefined` or an earlier value. If every insertion stores the same local that was read and every assignment to it preserves the inferred kind, a later lookup still has that kind or is absent. An empty array with `push` or `unshift` and `at`, `pop` or `shift` follows the same rule. A final return can publish the cache after the last internal observation. Passing it to an unknown consumer, scheduling a reader that survives publication or adding another writer loses the guarantee.
+
+#### Host calls and method results
+
+The browser policy assumes standard implementations and unmodified receivers. Direct creation through [Web Audio](https://webaudio.github.io/web-audio-api/) can establish the outer kind of an oscillator, stereo panner, gain node or buffer source. The compiler follows direct construction or a stable private context binding and rejects visible method replacement. Assume that indirect references such as a node’s `context` preserve those APIs. The experimental [Translator and Language Detector APIs](https://developer.mozilla.org/en-US/docs/Web/API/Translator_and_Language_Detector_APIs) must also follow their standard contracts where used. A normal `create` or `availability` call supplies only the promise kind. Feature availability, rejection and fulfillment values remain separate questions.
+
+With `--node-builtins --standard-globals`, Parity recognizes named imports of selected [path operations](https://nodejs.org/api/path.html), `fileURLToPath` and promise-returning filesystem operations. For example, a successful `dirname` call yields a string. `path.format` remains open because its result can depend on the runtime type of the supplied base. Recognizing a promise does not establish that an operation succeeds or that its effects are safe.
 
 #### Browser and React results
 

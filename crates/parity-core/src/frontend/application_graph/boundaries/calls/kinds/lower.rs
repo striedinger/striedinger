@@ -49,6 +49,7 @@ pub(super) enum Term {
     Then(Range, Box<Self>),
     WebResult(Range, Kind),
     BrowserMaybe(Range, Range, Kind),
+    HostProduct(Range, Range, Kind),
     WebPromise(Range, Kind),
     Restricted(Range, u32, Kind),
     Present(Range, u32),
@@ -851,19 +852,16 @@ pub(super) fn block(
             }
             Statement::SwitchStatement(sw) => {
                 let mut complete = sw.cases.iter().any(|case| case.test.is_none());
-                for (i, case) in sw.cases.iter().enumerate() {
+                let mut tail_exits = false;
+                for case in &sw.cases {
                     *budget = budget.checked_sub(1)?;
-                    block(sem, &case.consequent, exits, depth + 1, budget)?;
-                    complete &= match case.consequent.as_slice() {
-                        [] => i + 1 < sw.cases.len(),
-                        [Statement::BlockStatement(b)] => matches!(
-                            b.body.as_slice(),
-                            [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)]
-                        ),
-                        [Statement::ReturnStatement(_) | Statement::ThrowStatement(_)] => true,
-                        _ => false,
-                    };
+                    tail_exits = block(sem, &case.consequent, exits, depth + 1, budget)?;
+                    complete &= case
+                        .consequent
+                        .iter()
+                        .all(|stmt| no_break(stmt, depth + 1, budget));
                 }
+                complete &= tail_exits;
                 if complete {
                     return Some(true);
                 }

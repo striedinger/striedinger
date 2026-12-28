@@ -143,18 +143,7 @@ impl Evaluation<'_> {
         depth: u8,
     ) -> Result<Kind, String> {
         let m = &self.sites.modules[path];
-        let (callers, rule) = if m.profile.is_some_and(|p| p.policy.immutable_data) {
-            let inputs = m.forwarded.immutable_callers(component);
-            let rule = if inputs == m.forwarded.callers(component) {
-                "prop"
-            } else {
-                "immutable_data"
-            };
-            (inputs, rule)
-        } else {
-            (m.forwarded.callers(component), "prop")
-        };
-        let Some(callers) = callers else {
+        let Some((callers, rule)) = m.prop_inputs(component) else {
             return Ok(UNKNOWN);
         };
         let mut result = None;
@@ -216,5 +205,23 @@ pub(super) type Config = super::BTreeMap<String, (Range, Term)>;
 impl super::Definitions {
     pub(in super::super) fn default_components(&self) -> impl Iterator<Item = &u32> {
         self.prop_defaults.values().map(|(slot, ..)| slot)
+    }
+}
+
+type Deliveries<'a> = (&'a [(String, Range)], Kind);
+
+impl Bindings {
+    pub(super) fn prop_inputs(&self, component: u32) -> Option<Deliveries<'_>> {
+        let direct = self.forwarded.callers(component);
+        if self.profile.is_some_and(|p| p.policy.immutable_data) {
+            let inputs = self.forwarded.immutable_callers(component);
+            let rule = if inputs == direct {
+                "prop"
+            } else {
+                "immutable_data"
+            };
+            return Some((inputs?, rule));
+        }
+        Some((direct?, "prop"))
     }
 }

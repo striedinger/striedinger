@@ -45,6 +45,7 @@ impl Evaluation<'_> {
                 a.extend(b);
                 Ok((a.len() <= 64).then_some(a))
             }
+            Term::Incoming(span) => self.choice_names(path, *span, depth),
             Term::Text(name) => Ok(Some(Names::from([name.clone()]))),
             Term::Reference(slot) if frame.params.contains(&Some(*slot)) => {
                 if let Some(c) = &frame.caller
@@ -65,26 +66,13 @@ impl Evaluation<'_> {
                 if let Some((component, key)) = m.defs.props.get(slot) {
                     return self.prop_names(path, *component, key, depth);
                 }
-                let Some(inputs) = m.defs.inputs.get(slot) else {
-                    return self.fulfilled_names(path, *slot, depth);
-                };
-                if m.defs.defaults.contains_key(slot) {
-                    return Ok(None);
+                if let Some((seed, sends)) = m.defs.relays.selections.get(slot)
+                    && let Some(&(at, "string")) = m.defs.established.get(slot)
+                    && self.record(path, at, "state")?
+                {
+                    return self.selection_names(path, seed, sends, depth);
                 }
-                let mut keys = Names::new();
-                for (span, input) in inputs {
-                    if !self.record(path, *span, "argument")? {
-                        return Ok(None);
-                    }
-                    let Some(items) = self.names(path, input, &Frame::default(), depth + 1)? else {
-                        return Ok(None);
-                    };
-                    keys.extend(items);
-                    if keys.len() > 64 {
-                        return Ok(None);
-                    }
-                }
-                Ok(Some(keys))
+                self.argument_names(path, *slot, depth)
             }
             Term::Iterated(it)
                 if let Some((span, array)) = it.row()
@@ -104,6 +92,72 @@ impl Evaluation<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    fn argument_names(
+        &mut self,
+        path: &str,
+        slot: u32,
+        depth: u8,
+    ) -> Result<Option<Names>, String> {
+        let m = &self.sites.modules[path];
+        let Some(inputs) = m.defs.inputs.get(&slot) else {
+            return self.fulfilled_names(path, slot, depth);
+        };
+        if m.defs.defaults.contains_key(&slot) {
+            return Ok(None);
+        }
+        let mut keys = Names::new();
+        for (span, input) in inputs {
+            if !self.record(path, *span, "argument")? {
+                return Ok(None);
+            }
+            let Some(items) = self.names(path, input, &Frame::default(), depth + 1)? else {
+                return Ok(None);
+            };
+            keys.extend(items);
+            if keys.len() > 64 {
+                return Ok(None);
+            }
+        }
+        Ok(Some(keys))
+    }
+
+    fn choice_names(
+        &mut self,
+        path: &str,
+        send: Range,
+        depth: u8,
+    ) -> Result<Option<Names>, String> {
+        if self.incoming(path, send, &[], depth + 1)? == "string"
+            && let Some(choice) = self
+                .sites
+                .literal_choice(path, send, self.index, self.budget)?
+            && self.record(choice.provider, choice.span, "collection")?
+        {
+            return Ok(Some(choice.values));
+        }
+        Ok(None)
+    }
+
+    fn selection_names(
+        &mut self,
+        path: &str,
+        seed: &str,
+        sends: &[Range],
+        depth: u8,
+    ) -> Result<Option<Names>, String> {
+        let mut keys = Names::from([seed.to_owned()]);
+        for &send in sends {
+            let Some(values) = self.choice_names(path, send, depth)? else {
+                return Ok(None);
+            };
+            keys.extend(values);
+            if keys.len() > 64 {
+                return Ok(None);
+            }
+        }
+        Ok(Some(keys))
     }
 
     fn returned_names(

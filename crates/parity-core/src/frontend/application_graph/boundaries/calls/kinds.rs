@@ -79,6 +79,7 @@ pub(super) struct Definitions {
     parameters: BTreeMap<u32, parameters::Parameter>,
     asynchronous: std::collections::BTreeSet<u32>,
     resolvers: BTreeMap<u32, Range>,
+    pub(super) node_functions: BTreeMap<u32, (Range, Kind)>,
     defaults: BTreeMap<u32, (Range, Term)>,
     aliases: BTreeMap<u32, u32>,
     allocations: BTreeMap<u32, heap::Allocation>,
@@ -633,6 +634,18 @@ impl Evaluation<'_> {
             self.trace.truncate(start);
             return self.parameter(path, slot, "");
         }
+        if inferred == UNKNOWN
+            && depth < 6
+            && frame.previous.is_none_or(|(s, _)| s != slot)
+            && self.sites.modules[path]
+                .defs
+                .flow
+                .formals
+                .contains_key(&slot)
+        {
+            self.trace.truncate(start);
+            return self.invariant(path, slot, false);
+        }
         Ok(inferred)
     }
 
@@ -704,6 +717,15 @@ impl Evaluation<'_> {
             );
         }
         if let Some((component, key)) = defs.props.get(&id) {
+            if depth < 5
+                && let Some((inputs, _)) = self.sites.modules[owner].prop_inputs(*component)
+                && inputs.len() > 1
+            {
+                let result = self.invariant(owner, id, false)?;
+                if result != UNKNOWN {
+                    return Ok(result);
+                }
+            }
             return self.prop(owner, *component, key, None, depth);
         }
         if let Some(inputs) = defs.inputs.get(&id) {
@@ -823,6 +845,17 @@ impl Evaluation<'_> {
         depth: u8,
         awaited: bool,
     ) -> Result<Kind, String> {
+        let caller = &self.sites.modules[path];
+        if matches!(term, Term::Call(..))
+            && !caller.effects.dynamic
+            && caller
+                .profile
+                .is_some_and(|p| p.node_builtins && p.standard_globals)
+            && let Some(&(at, kind)) = caller.defs.node_functions.get(&slot)
+            && self.record(path, at, "global")?
+        {
+            return Ok(kind);
+        }
         let target = self
             .called(path, slot, frame, depth)?
             .and_then(|(provider, id)| {
@@ -1171,6 +1204,16 @@ impl Evaluation<'_> {
             Term::Transform(..) | Term::BrowserMaybe(..) | Term::OptionalJoin(..) => Ok(UNKNOWN),
             Term::StreamItem(span, src) => self.stream_item(path, *span, src, frame, depth),
             Term::Host(span) => self.host_read(path, *span),
+            Term::HostProduct(at, call, kind) => Ok(
+                if module.profile.is_some_and(|p| p.browser_globals)
+                    && self.record(path, *at, "browser")?
+                    && self.record(path, *call, "browser")?
+                {
+                    kind
+                } else {
+                    UNKNOWN
+                },
+            ),
             Term::FreshArray(..) => Ok("array"),
             Term::FreshRecord(..) | Term::PartialRecord(..) | Term::Factory(_) => Ok("record"),
             Term::Promise(span) => Ok(if self.record(path, *span, "async_return")? {
@@ -1534,5 +1577,29 @@ impl Bindings {
         }
         self.promise_executor(sem, n);
         self.observer_input(sem, n);
+    }
+}
+
+pub(super) fn node_output(spec: &str, key: &str) -> Option<Kind> {
+    match (spec, key) {
+        (
+            "node:path",
+            "dirname" | "basename" | "extname" | "normalize" | "relative" | "resolve" | "join",
+        )
+        | ("node:url", "fileURLToPath") => Some("string"),
+        ("node:path", "isAbsolute") => Some("boolean"),
+        ("node:path", "parse") => Some("record"),
+        (
+            "node:fs/promises",
+            "readFile" | "writeFile" | "copyFile" | "mkdir" | "readdir" | "stat" | "unlink"
+            | "rename" | "rm",
+        ) => Some("promise"),
+        _ => None,
+    }
+}
+
+impl Bindings {
+    pub(super) fn literal_strings(&self, id: u32) -> Option<std::collections::BTreeSet<String>> {
+        self.defs.rows.keys.get(&id).cloned()
     }
 }
