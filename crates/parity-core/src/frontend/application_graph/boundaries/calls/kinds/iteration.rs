@@ -105,6 +105,7 @@ impl Definitions {
             && let [d] = v.declarations.as_slice()
         {
             if let BindingPattern::BindingIdentifier(id) = &d.id {
+                self.patterns.match_iteration(sem, id, &f.right);
                 self.iterated_binding(sem, id, &f.right, bytes(f.span), Role::Iterator);
             } else if let BindingPattern::ArrayPattern(pattern) = &d.id
                 && let Expression::CallExpression(c) = f.right.without_parentheses()

@@ -172,7 +172,7 @@ impl Evaluation<'_> {
         depth: u8,
     ) -> Result<bool, String> {
         Ok(m.name == "match"
-            && m.plain_search
+            && self.search_safe(path, m, depth)?
             && self.sites.modules[path]
                 .profile
                 .is_some_and(|p| p.standard_globals && p.standard_collections)
@@ -270,10 +270,26 @@ impl Evaluation<'_> {
         {
             return Ok(domain);
         }
+        if let Some((owner, _, _)) = defs.flow.formals.get(&id)
+            && let Some((span, _)) = self.sites.modules[path].functions.get(owner)
+            && self.file_element(path, id, None, frame, depth)?
+            && self.record(path, *span, "argument")?
+        {
+            return Ok(Domain {
+                payload: Some("file"),
+                empty: Some("undefined"),
+            });
+        }
         if let Some((at, source, fields)) = defs.flow.destructured.get(&id)
             && matches!(fields.as_slice(), [super::origins::Part::Index(_)])
             && self.record(path, *at, "binding")?
-            && self.file_element(path, id, &defs.flow.initializers[source], frame, depth)?
+            && self.file_element(
+                path,
+                id,
+                Some(&defs.flow.initializers[source]),
+                frame,
+                depth,
+            )?
         {
             return Ok(Domain {
                 payload: Some("file"),

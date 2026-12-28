@@ -192,6 +192,14 @@ impl<'a> Resolver<'a> {
             self.step(owner, source, "array_field")?;
             return Ok(true);
         }
+        if let Some((owner, selector, table)) =
+            self.sites
+                .lookup_array(path, id, key, self.index, self.budget)?
+        {
+            self.step(&owner, selector, "record")?;
+            self.step(&owner, table, "array_field")?;
+            return Ok(true);
+        }
         Ok(false)
     }
 

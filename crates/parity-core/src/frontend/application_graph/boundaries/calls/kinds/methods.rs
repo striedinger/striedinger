@@ -159,6 +159,13 @@ impl Bindings {
 }
 
 impl Methods {
+    pub(super) fn uses_receiver(&self, span: Range) -> bool {
+        self.receiver_sensitive
+            .range(span[0]..span[1])
+            .next()
+            .is_some()
+    }
+
     pub(super) fn sensitive(&mut self, start: u32) {
         self.receiver_sensitive.insert(start);
     }

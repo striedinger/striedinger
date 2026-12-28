@@ -146,6 +146,11 @@ impl<'g> Evaluation<'g> {
             self.remaining -= 1;
             return self.called(call.path, *target, call.parent, depth + 1);
         }
+        if let Some((owner, i, fields)) = m.defs.flow.formals.get(&slot)
+            && fields.is_empty()
+        {
+            return self.captured_callee(path, *owner, *i, depth);
+        }
         self.callee(path, slot, depth)
     }
 
@@ -208,7 +213,15 @@ impl<'g> Evaluation<'g> {
             return Ok("string");
         }
         self.trace.truncate(start);
+        if let Some(origin) = self.lookup_field(path, slot, key, depth)? {
+            return Ok(origin.kind);
+        }
+        self.trace.truncate(start);
         if let Some(k) = self.table_field(path, slot, key, depth)? {
+            return Ok(k);
+        }
+        self.trace.truncate(start);
+        if let Some(k) = self.match_field(path, slot, key, frame, depth)? {
             return Ok(k);
         }
         self.trace.truncate(start);

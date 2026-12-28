@@ -45,6 +45,7 @@ pub(super) fn feature(sem: &Semantic<'_>, c: &ConditionalExpression<'_>) -> Opti
 
 #[derive(Default)]
 pub(super) struct Patterns {
+    pub(super) matches: std::collections::BTreeMap<u32, (Range, Term)>,
     pub(super) exec: std::collections::BTreeSet<Range>,
     pub(super) indices: std::collections::BTreeSet<Range>,
 }
@@ -252,5 +253,138 @@ impl super::Evaluation<'_> {
             return Ok("class_instance");
         }
         Ok(super::UNKNOWN)
+    }
+}
+
+pub(super) fn plain_search(sem: &Semantic<'_>, expr: &Expression<'_>) -> Option<()> {
+    let Expression::Identifier(pattern) = expr.without_parentheses() else {
+        return matches!(
+            expr.without_parentheses(),
+            Expression::RegExpLiteral(_) | Expression::StringLiteral(_)
+        )
+        .then_some(());
+    };
+    let nodes = sem.nodes();
+    let scope = sem.scoping();
+    let symbol = scope
+        .get_reference(pattern.reference_id.get()?)
+        .symbol_id()?;
+    let AstKind::VariableDeclarator(d) = sem.symbol_declaration(symbol).kind() else {
+        return None;
+    };
+    let BindingPattern::BindingIdentifier(id) = &d.id else {
+        return None;
+    };
+    if id.symbol_id.get() != Some(symbol)
+        || !matches!(nodes.parent_kind(d.node_id.get()),AstKind::VariableDeclaration(v) if v.kind==VariableDeclarationKind::Const)
+        || matches!(
+            nodes.parent_kind(nodes.parent_id(d.node_id.get())),
+            AstKind::ExportNamedDeclaration(_)
+        )
+        || scope.get_resolved_references(symbol).take(2).count() != 1
+    {
+        return None;
+    }
+    matches!(
+        d.init.as_ref()?.without_parentheses(),
+        Expression::RegExpLiteral(_) | Expression::StringLiteral(_)
+    )
+    .then_some(())
+}
+
+impl Patterns {
+    pub(super) fn match_iteration(
+        &mut self,
+        sem: &Semantic<'_>,
+        id: &oxc_ast::ast::BindingIdentifier<'_>,
+        expr: &Expression<'_>,
+    ) -> Option<()> {
+        let Expression::CallExpression(c) = expr.without_parentheses() else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(m) = c.callee.without_parentheses() else {
+            return None;
+        };
+        let [arg] = c.arguments.as_slice() else {
+            return None;
+        };
+        if m.property.name != "matchAll" || m.optional || c.optional {
+            return None;
+        }
+        let scope = sem.scoping();
+        let nodes = sem.nodes();
+        plain_search(sem, arg.as_expression()?)?;
+        for (i, r) in scope
+            .get_resolved_references(id.symbol_id.get()?)
+            .enumerate()
+        {
+            if i >= 64 || r.is_write() {
+                return None;
+            }
+            let at = nodes.kind(r.node_id()).span();
+            let member = match nodes.parent_kind(r.node_id()) {
+                AstKind::StaticMemberExpression(m)
+                    if m.object.span() == at
+                        && matches!(m.property.name.as_str(), "input" | "index" | "length") =>
+                {
+                    m.node_id.get()
+                }
+                AstKind::ComputedMemberExpression(m)
+                    if m.object.span() == at
+                        && super::heap::key(&m.expression)?.parse::<u8>().is_ok() =>
+                {
+                    m.node_id.get()
+                }
+                AstKind::VariableDeclarator(d)
+                    if d.init.as_ref()?.span() == at
+                        && matches!(&d.id, BindingPattern::ArrayPattern(_)) =>
+                {
+                    continue;
+                }
+                _ => return None,
+            };
+            let access = super::heap::access(sem, member);
+            let outer = nodes.parent_kind(access);
+            let span = nodes.kind(access).span();
+            if !super::heap::read_only(outer, span) {
+                return None;
+            }
+        }
+        self.matches.insert(
+            stable(scope, id)?,
+            (bytes(c.span), Term::lower(sem, &m.object)),
+        );
+        Some(())
+    }
+}
+
+impl super::Evaluation<'_> {
+    pub(super) fn match_field(
+        &mut self,
+        path: &str,
+        id: u32,
+        key: &str,
+        frame: &super::Frame<'_>,
+        depth: u8,
+    ) -> Result<Option<Kind>, String> {
+        let module = &self.sites.modules[path];
+        let Some((span, receiver)) = module.defs.patterns.matches.get(&id) else {
+            return Ok(None);
+        };
+        let kind = match key {
+            "0" | "input" => "string",
+            "index" | "length" => "number",
+            _ => return Ok(None),
+        };
+        if !module.profile.is_some_and(|p| {
+            p.standard_globals && p.standard_collections && p.policy.immutable_data
+        }) || !self.record(path, *span, "global")?
+            || !self.record(path, *span, "collection")?
+            || self.eval(path, receiver, &super::Frame::default(), depth + 1)? != "string"
+            || self.eval(path, receiver, frame, depth + 1)? != "string"
+        {
+            return Ok(None);
+        }
+        Ok(Some(kind))
     }
 }

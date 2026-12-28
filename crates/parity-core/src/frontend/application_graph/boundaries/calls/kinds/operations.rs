@@ -353,6 +353,22 @@ impl Evaluation<'_> {
         }
     }
 
+    pub(super) fn search_safe(
+        &mut self,
+        path: &str,
+        method: &super::lower::Method,
+        depth: u8,
+    ) -> Result<bool, String> {
+        Ok(method.plain_search
+            && (!method.named_search
+                || (self.sites.modules[path]
+                    .profile
+                    .is_some_and(|p| p.standard_globals)
+                    && self.receiver_kind(path, &method.receiver, &Frame::default(), depth)?
+                        == "string"
+                    && self.record(path, method.span, "global")?)))
+    }
+
     pub(super) fn receiver_kind(
         &mut self,
         path: &str,
@@ -464,7 +480,13 @@ impl Evaluation<'_> {
         {
             return Ok("promise");
         }
-        if receiver == "string" && method.plain_search {
+        if receiver == "string"
+            && matches!(
+                method.name.as_str(),
+                "replace" | "replaceAll" | "split" | "search"
+            )
+            && self.search_safe(path, method, depth)?
+        {
             match method.name.as_str() {
                 "replace" | "replaceAll" => return Ok("string"),
                 "split" => return Ok("array"),

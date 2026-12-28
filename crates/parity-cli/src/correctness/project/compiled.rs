@@ -364,7 +364,7 @@ fn policy(report: &mut Json, options: Options) {
     report["resource_budget"]["callback_nodes_per_reference"] = json!(64);
     report["schema_version"] = json!("parity.application-contracts.v1");
     report["mode"] = json!("application");
-    report["semantic_model"] = json!("compiled-application-contracts-v59");
+    report["semantic_model"] = json!("compiled-application-contracts-v61");
     report["scope"] = json!(
         "Conjunction of emitted export contracts (normal return for routines, normal initialization only for non-callable data under framework startup with required initialization and no explicit postconditions), local linking, JSX configuration, loader targets, direct parameter binding and state kind invariants. Each site is checked conditionally on reaching it. Local initialization assumes linked, initialized imports. Static dependency closure is independently reported and gates approval only when requested."
     );
@@ -378,7 +378,7 @@ fn policy(report: &mut Json, options: Options) {
         json!("Each modeled hook is a stable independent React state cell with the standard dispatch protocol. All recorded writes and setters may run in any order. Data arguments retain their shape until binding.")
     ]);
     report["limitations"].as_array_mut().expect("array").push(json!("Record and array state checks cover only the outer kind. No general proof of field contents, element types, nonempty state before reads, reachability, rendering, hook ordering, host effects, heap mutations, arbitrary callbacks, progress or unspecified business requirements. No application code executed. Bindings and framework interfaces are conditional on reported assumptions."));
-    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, guarded control flow, primitive fulfillment and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, mapped collection provenance, closed history and finite key analysis, dynamic namespace consumers, persistent hook inputs, record replacements, imported table readers and normal exits, awaited helper, returned record, lazy component and finite dictionary summaries, module-wide escape checks and callback use analysis and coverage aggregation"));
+    report["trusted_computing_base"].as_array_mut().expect("array").push(json!("Oxc symbol and export resolution, framework profiles, guarded control flow, primitive fulfillment and closed-input summaries, ESM startup closure, allocation and escape analysis, ECMAScript result-kind rules, transition abstraction, mapped collection provenance, closed history and finite key analysis, dynamic namespace consumers, persistent hook inputs, record replacements, imported table readers, selector and callback summaries, indexed file inputs, match iterators and normal exits, awaited helper, returned record, lazy component and finite dictionary summaries, module-wide escape checks and callback use analysis and coverage aggregation"));
     report["resource_budget"]["forwarding_steps"] = json!(12);
     report["resource_budget"]["provider_and_return_budget"] = json!(1_000_000);
 }

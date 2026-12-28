@@ -3952,7 +3952,7 @@ fn snapshot_tracks_actual_bindings_and_preserves_startup() {
     );
     let baseline = run(dir.path(), &["--application"], 2);
     let r = run(dir.path(), &SNAPSHOT, 2);
-    assert_eq!(r["semantic_model"], "compiled-application-contracts-v60");
+    assert_eq!(r["semantic_model"], "compiled-application-contracts-v62");
     let found = checks(&r, "module");
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -8945,19 +8945,33 @@ fn lazy_callers_preserve_only_audited_hook_fields_across_callbacks() {
         ("app/hook.ts", hook),
         ("app/worker.ts", worker),
     ]);
-    let verified = |a: &str, b: &str, c: &str| {
+    let check = |a: &str, b: &str, c: &str, code| {
         for (path, text) in [("main", a), ("hook", b), ("worker", c)] {
             fs::write(dir.path().join(format!("app/{path}.ts")), text).unwrap();
         }
-        let r = closed_calls(dir.path(), 2);
+        let r = closed_calls(dir.path(), code);
+        if code == 1 {
+            let changed = r["project"]["modules"]["main.js"]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["kind"] == "binding_state")
+                .unwrap();
+            assert_eq!(changed["status"], "VIOLATED");
+            assert_eq!(changed["reason"], "primitive_kind_change");
+            assert_eq!(changed["state"]["invariant"], "number");
+            assert_eq!(changed["state"]["transitions"][0]["output"], "record");
+        }
         let state = &r["project"]["modules"]["worker.js"]["checks"][0];
         assert_eq!(state["kind"], "binding_state");
         state["status"] == "MODEL_CHECKED"
     };
+    let escape = main.replace("remember({ticket:active});", "unknown(active);");
+    assert!(!check(&escape, hook, worker, 1));
+    let verified = |a: &str, b: &str, c: &str| check(a, b, c, 2);
     assert!(verified(main, hook, worker));
     for src in [
         main.replace("remember({ticket:active});", "active.title=42;"),
-        main.replace("remember({ticket:active});", "unknown(active);"),
         main.replace(
             "remember({ticket:active});",
             "remember({ticket:active});remember(x=>{x.ticket.title=7;return x});",
@@ -9177,5 +9191,297 @@ fn value_origins_separate_full_matches_from_nullable_captures() {
     )]);
     let r = closed_calls(dir.path(), 2);
     assert_eq!(checks(&r, "binding_state").len(), 4);
+    expect_record_checks(&r, "binding_state", &[0]);
+}
+
+#[test]
+fn producer_callbacks_bind_one_function_across_imports_and_escaped_closures() {
+    let lib = r"
+        export function factory(make) {
+            let slot=new Uint8Array(1);
+            return function later(){slot=make(2);return slot}
+        }
+        export function bytes(n){return new Uint8Array(n)}
+        export function other(n){return String(n)}
+    ";
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        ("app/lib.ts", lib),
+        (
+            "app/a.ts",
+            "import {factory,bytes} from './lib'; export const first=factory(bytes);",
+        ),
+        (
+            "app/b.ts",
+            "import {factory,bytes as f} from './lib';export const second=factory(f);",
+        ),
+        (
+            "app/z.ts",
+            "export function unknown(x){let s=0;s=x;return s}",
+        ),
+    ]);
+    let check = |expected: &[usize]| {
+        let r = provenance(dir.path());
+        assert_eq!(checks(&r, "binding_state").len(), 2);
+        expect_record_checks(&r, "binding_state", expected);
+    };
+    check(&[0]);
+    for input in [
+        "factory(other)",
+        "factory()",
+        "expose(factory)",
+        "factory(dynamic)",
+        "factory(...inputs)",
+    ] {
+        fs::write(
+            dir.path().join("app/b.ts"),
+            format!("import {{factory,other}} from './lib';{input}"),
+        )
+        .unwrap();
+        check(&[]);
+    }
+}
+
+#[test]
+fn producer_file_inputs_follow_optional_notifications_and_reject_mixed_sources() {
+    let file = r#"
+    import {useState} from 'react';
+    function Pick({notify,update}){
+        async function read(file){
+            if(!file)return;
+            if(file.size>5)return;
+            update(await file.text());
+            notify?.(file.name)
+        }
+        function receive(files){void read(files[0])}
+        return <Button send={receive}/>
+    }
+    function Button({send}){
+        return <input type="file" onChange={e=>{
+            const files=Array.from(e.currentTarget.files??[]);
+            if(files.length>0)send(files)
+        }}/>
+    }
+    export function View(){
+        const [a,setA]=useState('');
+        const [b,setB]=useState('');
+        return <Pick update={setA} notify={name=>setB(name)}/>
+    }
+    export function unknown(x){let s=0;s=x;return s}
+    "#;
+    let dir = tree(&[("app/package.json", PINS)]);
+    let run = |s: &str, expected: &[usize]| {
+        fs::write(dir.path().join("app/main.tsx"), s).unwrap();
+        let r = provenance(dir.path());
+        assert_eq!(checks(&r, "hook_state").len(), 2);
+        expect_record_checks(&r, "hook_state", expected);
+    };
+    run(file, &[0, 1]);
+    for mutation in [
+        file.replace("void read", "files[0]=bad;void read"),
+        file.replace("void read", "expose(arguments);void read"),
+        file.replace("if(!file)", "expose(file);if(!file)"),
+        file.replace("return <Button", "receive(unknownFiles);return <Button"),
+        file.replace("file.size", "(file.name=5),file.size"),
+        file.replace("e.currentTarget.files", "e.dataTransfer.files"),
+    ] {
+        run(&mutation, &[]);
+    }
+}
+
+#[test]
+fn producer_matches_separate_full_results_from_captures_and_untrusted_iterators() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+    const pattern=/(a)?/gu;
+    function parse(text){
+        let off=0,full='',unknown='',mutated='',escaped='',custom='';
+        for(const hit of text.matchAll(pattern)){
+            const [,group]=hit;
+            off=hit.index+hit[0].length;
+            full=hit[0];
+            unknown=hit[1];
+        }
+        for(const hit of text.matchAll(/./g)){hit[0]=null;mutated=hit[0]}
+        for(const hit of text.matchAll(/./g)){leak(hit);escaped=hit[0]}
+        for(const hit of text.matchAll(dynamic)){custom=hit[0]}
+    }
+    parse('a');
+    ",
+        ),
+    ]);
+    let r = provenance(dir.path());
+    assert_eq!(checks(&r, "binding_state").len(), 6);
+    expect_record_checks(&r, "binding_state", &[0, 1]);
+}
+
+#[test]
+fn producer_lookups_require_total_rows_factories_and_audited_consumers() {
+    let lib = r"
+    function make(id){return {id,scale:function(x){return x+1}}}
+    export const rows=[{key:'a',items:[make('x')]},{key:'b',items:[make('y')]}];
+    export function root(key){return rows.find(x=>x.key===key)??rows[0]}
+    export function child(row,id){return row.items.find(x=>x.id===id)??row.items[0]}
+    export function use(item){return item.scale(1)}
+    ";
+    let app = r"
+    import {root,child,use,rows} from './lib';
+    const names=rows.map(x=>x.key);
+    export function run(k){
+        const top=root(k);
+        const found=child(top,k);
+        let first='',second='',unknown=0;
+        first=top.key;
+        second=found.id;
+        unknown=k;
+        return use(found);
+    }";
+    let dir = tree(&[("app/package.json", PINS)]);
+    let run = |src: &str, client: &str, other: &str| {
+        for (name, content) in [("lib", src), ("main", client), ("other", other)] {
+            fs::write(dir.path().join(format!("app/{name}.ts")), content).unwrap();
+        }
+        let r = provenance(dir.path());
+        let sites = checks(&r, "binding_state");
+        assert_eq!(sites.len(), 3);
+        (
+            sites[0]["status"] == "MODEL_CHECKED",
+            sites[1]["status"] == "MODEL_CHECKED",
+        )
+    };
+    assert_eq!(run(lib, app, ""), (true, true));
+    for changed in [
+        lib.replace("make('y')", "make(9)"),
+        lib.replace("make('y')", "make('y'),,make('z')"),
+        lib.replace("return x+1", "this.id=9;return x+1"),
+        lib.replace("row.items[0]", "row.items[4]"),
+        lib.replace("x=>x.id===id", "x=>{x.id=4;return true}"),
+        lib.replace("return item.scale", "leak(item);return item.scale"),
+    ] {
+        assert!(!run(&changed, app, "").1, "{changed}");
+    }
+    assert!(!run(&lib.replace("key:'a'", "key:4"), app, "").0);
+    assert!(
+        !run(
+            lib,
+            &app.replace("const found", "top.key=9;const found"),
+            ""
+        )
+        .0
+    );
+    assert!(!run(lib, app, "import {root} from './lib'; leak(root('a'));").0);
+    assert!(!run(lib, app, "import {rows} from './lib'; rows[0].key=9;").0);
+}
+
+#[test]
+fn producer_handler_inputs_require_exclusive_dispatch_and_a_consistent_first_argument() {
+    let src = r"
+    import {useState} from 'react';
+    function Child({push}){push(true,0);push(false,1);return null}
+    export function View(){
+        const [a,setA]=useState('');
+        const [b,setB]=useState(false);
+        function accept(e){const value=e.currentTarget.value;setA(value)}
+        function notify(next,time){setB(next)}
+        return <><textarea onChange={accept}/><Child push={notify}/></>
+    }
+    export function unknown(x){let s=0;s=x;return s}
+    ";
+    let dir = tree(&[("app/package.json", PINS)]);
+    let run = |s: &str, expected: &[usize]| {
+        fs::write(dir.path().join("app/main.tsx"), s).unwrap();
+        let r = provenance(dir.path());
+        assert_eq!(checks(&r, "hook_state").len(), 2);
+        expect_record_checks(&r, "hook_state", expected);
+    };
+    run(src, &[0, 1]);
+    for extra in [
+        "expose(accept);",
+        "accept(opaque);",
+        "accept({currentTarget:{value:1}});",
+    ] {
+        run(
+            &src.replace("return <>", &format!("{extra}return <>")),
+            &[1],
+        );
+    }
+    for extra in [
+        "push(opaque,2);",
+        "push('no',2);",
+        "push(...values);",
+        "leak(push);",
+    ] {
+        run(
+            &src.replace("return null", &format!("{extra}return null")),
+            &[0],
+        );
+    }
+}
+
+#[test]
+fn producer_nullable_inputs_include_every_caller_and_retract_dependent_collections() {
+    let src = r"
+    import {useState} from 'react';
+    export function View(){
+        const [side,setSide]=useState(null);
+        function settle(next){setSide(next)}
+        settle('left');settle(null);
+        const [items,setItems]=useState(null);
+        const [text,setText]=useState('');
+        setItems(text.split(','));
+        if(items)setText(items.join(','));
+        return side;
+    }
+    export function unknown(x){let s=0;s=x;return s}
+    ";
+    let dir = tree(&[("app/package.json", PINS)]);
+    let run = |s: &str, expected: &[usize]| {
+        fs::write(dir.path().join("app/main.ts"), s).unwrap();
+        let r = provenance(dir.path());
+        assert_eq!(checks(&r, "hook_state").len(), 3);
+        expect_record_checks(&r, "hook_state", expected);
+    };
+    run(src, &[0, 1, 2]);
+    for extra in ["settle(opaque);", "settle(()=>42);", "leak(settle);"] {
+        run(
+            &src.replace("return side", &format!("{extra}return side")),
+            &[1, 2],
+        );
+    }
+    run(
+        &src.replace("return side", "setItems(opaque);return side"),
+        &[0],
+    );
+    run(
+        &src.replace("return side", "setText(opaque);return side"),
+        &[0],
+    );
+}
+
+#[test]
+fn producer_shared_regex_requires_all_receivers_to_be_strings() {
+    let dir = tree(&[
+        ("app/package.json", PINS),
+        (
+            "app/main.ts",
+            r"
+        const local=/ab/g, shared=/cd/g, exposed=/ef/g;
+        function split(text){return text.split(local)}
+        function unsafeSplit(text){return text.split(shared)}
+        function escaped(text){return text.split(exposed)}
+        let a=[],b=[],c=[];
+        unsafeSplit(unknown);
+        leak(exposed);
+        a=split('abc');
+        b=unsafeSplit('abc');
+        c=escaped('abc');
+    ",
+        ),
+    ]);
+    let r = provenance(dir.path());
+    assert_eq!(checks(&r, "binding_state").len(), 3);
     expect_record_checks(&r, "binding_state", &[0]);
 }

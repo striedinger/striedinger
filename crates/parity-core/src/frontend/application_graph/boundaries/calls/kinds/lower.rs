@@ -67,10 +67,24 @@ pub(super) struct Method {
     pub(super) arguments: Option<Vec<Term>>,
     pub(super) name: String,
     pub(super) plain_search: bool,
+    pub(super) named_search: bool,
     pub(super) split_strings: bool,
 }
 
 impl Query {
+    pub(in crate::frontend::application_graph::boundaries) fn collection_proposal(
+        &self,
+    ) -> Option<Kind> {
+        let Term::Method(m) = &self.term else {
+            return None;
+        };
+        matches!(
+            m.name.as_str(),
+            "map" | "flatMap" | "filter" | "split" | "toSorted" | "toReversed" | "concat"
+        )
+        .then_some("array")
+    }
+
     pub(in crate::frontend::application_graph::boundaries) fn new(
         sem: &Semantic<'_>,
         e: &Expression<'_>,
@@ -483,16 +497,17 @@ impl Term {
                             matches!(e.without_parentheses(), Expression::RegExpLiteral(r)
                             if !r.regex.pattern.text.contains('('))
                         }),
+                named_search: c
+                    .arguments
+                    .first()
+                    .and_then(|a| a.as_expression())
+                    .is_some_and(|v| matches!(v.without_parentheses(), Expression::Identifier(_))),
                 plain_search: c.arguments.is_empty()
                     || c.arguments
                         .first()
                         .and_then(|a| a.as_expression())
-                        .is_some_and(|arg| {
-                            matches!(
-                                arg.without_parentheses(),
-                                Expression::StringLiteral(_) | Expression::RegExpLiteral(_)
-                            )
-                        }),
+                        .and_then(|v| super::intrinsics::plain_search(sem, v))
+                        .is_some(),
             }));
         }
         Self::Value(UNKNOWN)
